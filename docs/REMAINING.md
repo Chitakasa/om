@@ -203,4 +203,42 @@ What exists: the `om.domain` label, `OM_DOMAINS`, `om public enable|disable|stat
 5. **Lifecycle.** `om public disable` removes the sites and the edge stops answering the name; renewal after 60 days (or force it with a short-lived staging cert); an edge restart keeps the certificates (check that `om_caddy`'s data volume is not wiped by `om core restart`).
 6. **Home NAT and IPv6.** Port-forward from a router to a machine whose LAN address is private; confirm it works and that `AAAA` records need the same forward. Not run on rootful Podman, SELinux, macOS or Windows.
 
+### Real-domain trial (runbook for items 2 to 5)
+
+**Needs:** a cheap VPS with a public IPv4 (Linux, a normal user, rootless Podman, om installed from this branch's binary), a domain you own with access to its DNS, and 30 minutes. Use a throwaway subdomain (`trial.example.com`). There is no `OM_ACME_CA` yet, so this uses Let's Encrypt **production**: its limit is 5 duplicate certificates per name per week, so do not repeat the issuance step more than twice (add `OM_ACME_CA` first if you need to repeat it).
+
+**0. Prepare**
+1. DNS: an `A` record `trial.example.com` → the VPS's public IP (and no `AAAA` unless the host has IPv6 and you want it tested). Wait until `dig +short trial.example.com` from elsewhere shows it.
+2. Provider firewall / security group: allow TCP 80 and 443 (and UDP 443 for HTTP/3). On the host: `om firewall apply` (the front door ports are open to every source by default).
+3. Root-less low ports: `om doctor` must show **Ports** PASS (a rootless engine may bind 80/443; if not, `sysctl net.ipv4.ip_unprivileged_port_start=80`).
+4. `om core start`, then `om doctor`: no FAIL before you begin. Note the LAN address om detected (`om doctor`, *LAN tier*): it must be the public IP, otherwise the engine does not publish 80/443 where the internet arrives.
+
+**1. Serve one service**
+1. In a scratch workspace: `om add site --image nginx:alpine --port 80`, then add the label `om.domain=trial.example.com` to its compose file (`om edit site --label om.domain=trial.example.com`).
+2. `om public enable`. Expected: `✓ Public domains on.`, and `om public status` lists `trial.example.com`.
+3. `om doctor`: *Public domains* PASS (WARN "no DNS record yet" means step 0.1 is not finished).
+
+**2. Check what the outside sees** (from a machine that is not the VPS, not on its LAN or VPN)
+| # | Command | Expected |
+|---|---|---|
+| a | `curl -sv https://trial.example.com/ 2>&1 \| grep -E 'issuer\|subject\|HTTP/'` | A Let's Encrypt certificate for the name (the first request may take a few seconds while it is issued), `HTTP/2 200`, nginx's page |
+| b | `curl -sI https://trial.example.com/ \| grep -i 'x-access-scope\|strict-transport'` | the public scope reaches the service as designed; no `X-Om-Edge-Token` anywhere |
+| c | `curl -sk --resolve evil.example:443:<ip> https://evil.example/` and `curl -sk https://<ip>/` | no content: connection closed / aborted (the `:8443` catch-all) |
+| d | `curl -s http://<ip>/` and `curl -s http://trial.example.com/` | nothing useful (no redirect to HTTPS is a known gap) |
+| e | `curl -s --connect-timeout 5 http://<ip>:20000/`, `:21000`, `:22000` | closed (own ports are loopback/VPN/LAN-tier only; check `om firewall` if one answers) |
+| f | `curl -s -H 'X-Om-Edge-Token: 0000000000000000000000000000000000000000000000000000000000000000' https://trial.example.com/` | the same page as without it: the edge replaces the header, the router never sees a client token |
+| g | `curl -s https://trial.example.com/dashboard/` and `/api/` | the dashboard's public view only, no private data (`X-Access-Scope: public`) |
+
+**3. Logs and privacy:** `podman logs om_caddy 2>&1 | tail -20` must show the issuance (`certificate obtained successfully`) and access entries without URL, headers or client address; `om firewall log` shows the connection with its real source address.
+
+**4. Lifecycle**
+1. `om public disable`; repeat 2a: the name no longer answers (connection closed), `om public status` says `no domain is served`, no `.domain` file is left in `<state>/routes/`.
+2. `om public enable` again: the same certificate is reused (no new issuance in the log), proving the data volume survives.
+3. `om core restart`; repeat 2a: still served, certificate kept.
+4. Optional, 60 days later or by hand: renewal (`podman logs om_caddy | grep -i renew`).
+
+**5. Record the result:** per row of 2: pass/fail with the output; the Podman version, the VPS image, whether the LAN address was the public IP, and whether TLS-ALPN-01 or HTTP-01 was used (the issuance log line says which). Then update this section: tick what passed, and for anything that failed open an issue with the log. If the issuance fails with a connection error from the CA, the likeliest cause is the `alt_http_port` / `alt_tlsalpn_port` pair: try one at a time (edit `RenderDomain`).
+
+**Second trial, behind home NAT:** same steps with the router forwarding TCP 80/443 (and UDP 443) to the machine's LAN address; the A record points at the router's public IP. Expect failure behind CGNAT (the ISP does not give a public address): that case is the tunnel work in *Known gaps*.
+
 **Known gaps to decide or build:** no `OM_ACME_EMAIL` / `OM_ACME_CA` / DNS-01 settings (wildcards impossible); no rate limit or body limit on a domain; the real client address is not passed to the service (the edge sees one internal address); `om.net.deny` is not applied to domain traffic; a service behind CGNAT needs a tunnel contract (not designed); `dashboard.port` is used as for every route, with no check that the service answers; HTTP→HTTPS redirect is off (`auto_https disable_redirects`), so `http://<name>/` gets nothing.
