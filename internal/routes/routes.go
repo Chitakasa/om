@@ -207,7 +207,7 @@ type Options struct {
 	NetProblems    []string
 	Log            string   // "off": no access log at the edge and no connection log in the firewall
 	Snippet        string   // the service's om.caddy, already validated
-	Domains        []string // om.domain, validated; served only with OM_PUBLIC=on
+	Domains        []string // om.domain, validated; served only with OM_DOMAINS=on
 }
 
 // RouteOptions reads a service's options from its compose file text, or from labels if given.

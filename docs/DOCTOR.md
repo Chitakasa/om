@@ -169,4 +169,4 @@ Listed only while the feature is in use.
 
 ### Public domains
 
-Only listed while `OM_PUBLIC=on` or a domain route exists. No domain route may exist while `OM_PUBLIC=off`; every `om.domain` name is a valid public host name and has a DNS record.
+Only listed while `OM_DOMAINS=on` or a domain route exists. No domain route may exist while `OM_DOMAINS=off`; every `om.domain` name is a valid public host name and has a DNS record.

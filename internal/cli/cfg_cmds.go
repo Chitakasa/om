@@ -163,7 +163,7 @@ var configSchema = map[string]schemaEntry{
 	"OM_FIREWALL_EXTRA_TCP": {portList, "om firewall apply"},
 	"OM_FIREWALL_EXTRA_UDP": {portList, "om firewall apply"},
 	"OM_POLICY":             {oneOf("enforce", "warn"), ""},
-	"OM_PUBLIC":             {oneOf("off", "on"), "om core reload"},
+	"OM_DOMAINS":            {oneOf("off", "on"), "om core reload"},
 	"OM_SIGNED":             {oneOf("auto", "warn", "enforce"), ""},
 }
 

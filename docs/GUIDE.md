@@ -479,7 +479,7 @@ until you switch it on, and it serves the **public** view only (what a LAN guest
    from the internet (a VPS needs nothing more; behind a home router, forward both to this machine).
 2. Label the service: `om.domain=app.example.com` (a comma list, at most 10 names; no wildcards, no IP
    addresses, no `.local`/`.internal`-style names: an invalid name means no domain at all).
-3. `om public enable`. It sets `OM_PUBLIC=on` and rewrites every workspace's routes; the first request
+3. `om public enable`. It sets `OM_DOMAINS=on` and rewrites every workspace's routes; the first request
    to the name gets a Let's Encrypt certificate automatically. `om public status` lists what is served,
    `om public disable` removes every domain route again.
 

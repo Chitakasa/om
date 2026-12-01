@@ -1289,7 +1289,7 @@ func (a *App) docHost() []docCheck {
 	}
 }
 
-// docOptional are the checks listed only while their feature is in use: public domains (OM_PUBLIC=on, or a domain
+// docOptional are the checks listed only while their feature is in use: public domains (OM_DOMAINS=on, or a domain
 // route is left behind).
 func (a *App) docOptional() []docCheck {
 	if files, _ := filepath.Glob(filepath.Join(a.D.Routes, "*.domain")); len(files) > 0 || a.publicOn() {
@@ -1298,15 +1298,15 @@ func (a *App) docOptional() []docCheck {
 	return nil
 }
 
-func (a *App) publicOn() bool { return strings.ToLower(a.Settings().Get("OM_PUBLIC", "off")) == "on" }
+func (a *App) publicOn() bool { return strings.ToLower(a.Settings().Get("OM_DOMAINS", "off")) == "on" }
 
-// docPublicDomains checks the om.domain routes against OM_PUBLIC: none may exist while it is off, every name must be
+// docPublicDomains checks the om.domain routes against OM_DOMAINS: none may exist while it is off, every name must be
 // a valid public host name that resolves, and no private route may share a name with one.
 func (a *App) docPublicDomains(string) docResult {
 	files, _ := filepath.Glob(filepath.Join(a.D.Routes, "*.domain"))
 	if !a.publicOn() {
 		if len(files) > 0 {
-			return dr(docFail, fmt.Sprintf("%d domain route(s) exist while OM_PUBLIC=off", len(files)), "om public disable")
+			return dr(docFail, fmt.Sprintf("%d domain route(s) exist while OM_DOMAINS=off", len(files)), "om public disable")
 		}
 		return dr(docPass, "off", "")
 	}

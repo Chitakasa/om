@@ -25,7 +25,7 @@ func TestDomainRouteOffByDefault(t *testing.T) {
 	exp := map[string]string{}
 	s.domainRoute("ws", domainSvc("a.example.com"), exp, map[string]string{})
 	if len(exp) != 0 {
-		t.Fatalf("OM_PUBLIC off must serve nothing: %v", exp)
+		t.Fatalf("OM_DOMAINS off must serve nothing: %v", exp)
 	}
 }
 

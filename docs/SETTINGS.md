@@ -3,6 +3,15 @@
 
 Machine settings live in `~/.config/om/om.env` (`$OM_CONFIG_DIR/om.env`), one `KEY=value` per line, written readable by you only. Read and change them with `om config show`, `om config set KEY=value` and `om config unset KEY`: every value is checked, and `OM_NOTIFY_URL` is shown as `***` unless you ask. `auto` means "detect it"; `off` means "switch it off". Most changes take effect after the command named under *Then run*.
 
+## `OM_DOMAINS`
+
+Serves the `om.domain` names of services on the internet over HTTPS (automatic Let's Encrypt certificates, public view only). `off` (default): no domain is served and every domain route is removed. See docs/adr/0007-public-domains.md.
+
+- **Default:** `off`
+- **Accepts:** `off` or `on`
+- **Change it with:** `om config set OM_DOMAINS=<value>`
+- **Then run:** `om core reload`
+
 ## `OM_FIREWALL_EXTRA_TCP`
 
 Extra inbound TCP ports the host firewall lets through, for example `1714-1764`.
@@ -80,15 +89,6 @@ The first port of the block of 200 that gives each private web service its own p
 - **Accepts:** 1024-65335, default 20000
 - **Change it with:** `om config set OM_PRIVATE_PORT_BASE=<value>`
 - **Then run:** `om core restart, then om firewall apply`
-
-## `OM_PUBLIC`
-
-Serves the `om.domain` names of services on the internet over HTTPS (automatic Let's Encrypt certificates, public view only). `off` (default): no domain is served and every domain route is removed. See docs/adr/0007-public-domains.md.
-
-- **Default:** `off`
-- **Accepts:** `off` or `on`
-- **Change it with:** `om config set OM_PUBLIC=<value>`
-- **Then run:** `om core reload`
 
 ## `OM_PUBLIC_PORT_BASE`
 

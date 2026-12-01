@@ -192,7 +192,7 @@ Decided on 2026-11-24 to leave this for a fresh start: it is the biggest change 
 
 ## 6. Public domains (`om.domain`, ADR 0007): built 2026-12-01, never run against a real certificate authority
 
-What exists: the `om.domain` label, `OM_PUBLIC`, `om public enable|disable|status`, the `.domain` route files (a site on edge `:8443` with `alt_http_port 8080` / `alt_tlsalpn_port 8443`), the one-owner-per-name rule, and the "Public domains" doctor check. What has not been seen to work: the Caddy syntax in a running edge, and any certificate issued. Caddy is not installed on the author's machine; CI's `caddy-config` job validates the static Caddyfile, but no job renders a `.domain` file.
+What exists: the `om.domain` label, `OM_DOMAINS`, `om public enable|disable|status`, the `.domain` route files (a site on edge `:8443` with `alt_http_port 8080` / `alt_tlsalpn_port 8443`), the one-owner-per-name rule, and the "Public domains" doctor check. What has not been seen to work: the Caddy syntax in a running edge, and any certificate issued. Caddy is not installed on the author's machine; CI's `caddy-config` job validates the static Caddyfile, but no job renders a `.domain` file.
 
 **Test plan (in this order):**
 

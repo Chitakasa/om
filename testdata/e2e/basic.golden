@@ -289,6 +289,7 @@ $ om config show
 
 SETTINGS  (OUT/home/.config/om/om.env)
 
+  OM_DOMAINS               off
   OM_FIREWALL_EXTRA_TCP    (empty)
   OM_FIREWALL_EXTRA_UDP    (empty)
   OM_HTTPS_PORT            443
@@ -297,7 +298,6 @@ SETTINGS  (OUT/home/.config/om/om.env)
   OM_NOTIFY                auto
   OM_NOTIFY_URL            (empty)
   OM_POLICY                enforce
-  OM_PUBLIC                off
   OM_SIGNED                auto
   OM_TRUSTED_USERS         (empty)
   OM_VPN                   (empty)

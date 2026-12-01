@@ -16,7 +16,7 @@ om cannot host anything for other people.
 - A service label `om.domain=app.example.com[,www.example.com]` names the hosts it answers on. No wildcards,
   no IP addresses, no internal or local names (`localhost`, `.local`, `.internal`, `.lan`, `.home.arpa`, ...),
   at most 10 names; an invalid value is a warning and the service gets no domain (fail closed).
-- Off by default. Nothing is served for a domain until the host-wide switch `OM_PUBLIC=on` is set by an explicit
+- Off by default. Nothing is served for a domain until the host-wide switch `OM_DOMAINS=on` is set by an explicit
   command (`om public enable`), like `om firewall` and `om boot`.
 - A domain serves the **public** view only: `X-Access-Scope: public`, the dashboard's public paths, no
   `private_auth` bypass. Traffic still reaches the service only through the router with the edge token

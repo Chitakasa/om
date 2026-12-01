@@ -41,7 +41,7 @@ type Syncer struct {
 	Run policy.RunFunc
 	// VPNAllow is OM_VPN_ALLOW (what `om.net.allow=vpn` means).
 	VPNAllow func() []string
-	// PublicDomains reports OM_PUBLIC=on: only then are om.domain names served.
+	// PublicDomains reports OM_DOMAINS=on: only then are om.domain names served.
 	PublicDomains func() bool
 	// NetPolicyEnforced reports whether the host firewall carries a service's address rule.
 	NetPolicyEnforced func(key string, pol map[string]any) bool
@@ -600,7 +600,7 @@ func (s *Syncer) sync(root, runtime string, reload bool, configs map[string]map[
 	return changed, nil
 }
 
-// domainRoute adds the service's om.domain site to expected. Fail closed: nothing without OM_PUBLIC=on, and no
+// domainRoute adds the service's om.domain site to expected. Fail closed: nothing without OM_DOMAINS=on, and no
 // name another service already serves (Caddy refuses an ambiguous site and would take the whole edge's reload
 // down with it).
 func (s *Syncer) domainRoute(wsID string, sv service, expected map[string]string, claimed map[string]string) {

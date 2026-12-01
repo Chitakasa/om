@@ -8,11 +8,11 @@ import (
 	"github.com/Chitakasa/om/internal/settings"
 )
 
-// cmdPublic switches OM_PUBLIC (docs/adr/0007-public-domains.md) and regenerates every workspace's routes, so
+// cmdPublic switches OM_DOMAINS (docs/adr/0007-public-domains.md) and regenerates every workspace's routes, so
 // the om.domain sites appear or disappear at once.
 func (a *App) cmdPublic(ns Namespace) error {
 	rt := a.Runtime()
-	on := strings.ToLower(a.Settings().Get("OM_PUBLIC", "off")) == "on"
+	on := strings.ToLower(a.Settings().Get("OM_DOMAINS", "off")) == "on"
 	switch ns.Str("action") {
 	case "enable", "disable":
 		want := "off"
@@ -23,7 +23,7 @@ func (a *App) cmdPublic(ns Namespace) error {
 			a.p("  Public domains are already %s.", want)
 			return nil
 		}
-		if err := settings.Set(a.D, "OM_PUBLIC", want); err != nil {
+		if err := settings.Set(a.D, "OM_DOMAINS", want); err != nil {
 			return Die("%s", err)
 		}
 		a.resyncAllRoutes(rt)
