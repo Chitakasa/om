@@ -198,14 +198,16 @@ func (a *App) doctorMD() string {
 	}
 	total := 0
 	for _, s := range stages {
-		total += len(s.checks)
+		if s.title != "Optional" { // listed on top of the count, only while the feature is in use
+			total += len(s.checks)
+		}
 	}
 	var b strings.Builder
 	b.WriteString(refNotice + "# What `om doctor` checks\n\n")
 	fmt.Fprintf(&b, "`om doctor` runs %d checks and prints one line each: **PASS**, **WARN** (works, but look at it) or **FAIL** "+
 		"(fix it; the line says how). It exits 1 when any check fails, and `om doctor --json` prints the same results for "+
 		"scripts. Run it after any change to the network or the core. For symptoms and their fixes, see "+
-		"[TROUBLESHOOTING.md](TROUBLESHOOTING.md).\n", total)
+		"[TROUBLESHOOTING.md](TROUBLESHOOTING.md). A further check is listed only while its feature is in use (see *Optional*).\n", total)
 	for _, s := range stages {
 		fmt.Fprintf(&b, "\n## %s\n\n%s\n", s.title, s.blurb)
 		for _, c := range s.checks {
