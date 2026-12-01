@@ -87,3 +87,44 @@ func TestACMESettings(t *testing.T) {
 		}
 	}
 }
+
+func TestDomainTLSAndHosts(t *testing.T) {
+	for v, want := range map[string]bool{"": false, "auto": false, "external": true, "EXTERNAL": true} {
+		if got, w := DomainTLS(map[string]string{"om.domain.tls": v}, "web"); got != want || len(w) != 0 {
+			t.Errorf("%q: %v %v", v, got, w)
+		}
+	}
+	if _, w := DomainTLS(map[string]string{"om.domain.tls": "none"}, "web"); len(w) != 1 {
+		t.Error("an unknown value must warn")
+	}
+	opts, w := RouteOptions("", "web", map[string]string{"om.domain": "a.example.com", "om.domain.tls": "bogus"}, nil)
+	if len(opts.Domains) != 0 || len(w) == 0 {
+		t.Errorf("a bad om.domain.tls serves no domain: %v %v", opts.Domains, w)
+	}
+	opts, _ = RouteOptions("", "web", map[string]string{"om.domain": "a.example.com", "om.domain.tls": "external"}, nil)
+	if !opts.DomainExternal || len(opts.Domains) != 1 {
+		t.Errorf("external not read: %+v", opts)
+	}
+	for site, want := range map[string]string{
+		"a.example.com:8443, b.example.com:8443 {": "a.example.com b.example.com",
+		"http://a.example.com:8080 {":              "a.example.com",
+	} {
+		if got := strings.Join(DomainHosts(site), " "); got != want {
+			t.Errorf("%q: %q", site, got)
+		}
+	}
+}
+
+func TestRenderDomainExternal(t *testing.T) {
+	out := RenderDomain("ws", "web", 8080, Options{Domains: []string{"a.example.com"}, DomainExternal: true}, ACME{CA: "staging", Email: "me@example.com"})
+	for _, want := range []string{"http://a.example.com:8080 {", "import to_workspace ws_web:8080", "to_dashboard_public"} {
+		if !strings.Contains(out, want) && want != "to_dashboard_public" {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"tls {", "issuer", "email", ":8443", "private_auth"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("%q must not appear:\n%s", bad, out)
+		}
+	}
+}

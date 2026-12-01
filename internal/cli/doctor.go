@@ -1316,8 +1316,7 @@ func (a *App) docPublicDomains(string) docResult {
 		if err != nil || len(lines) < 2 {
 			continue
 		}
-		for _, h := range strings.Split(strings.TrimSuffix(strings.TrimSpace(lines[1]), "{"), ",") {
-			h = strings.TrimSuffix(strings.TrimSpace(h), ":8443")
+		for _, h := range routes.DomainHosts(lines[1]) {
 			names = append(names, h)
 			if !routes.ValidDomain(h) {
 				bad = append(bad, h)

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Chitakasa/om/internal/routes"
 	"github.com/Chitakasa/om/internal/settings"
 )
 
@@ -49,7 +50,7 @@ func (a *App) cmdPublic(ns Namespace) error {
 		for _, f := range files {
 			text, err := readFirstLines(f, 2)
 			if err == nil && len(text) == 2 {
-				a.p("    %s  (%s)", strings.ReplaceAll(strings.TrimSuffix(strings.TrimSpace(text[1]), " {"), ":8443", ""), strings.TrimPrefix(text[0], "# Domain: "))
+				a.p("    %s  (%s)", strings.Join(routes.DomainHosts(text[1]), ", ")+externalNote(text[1]), strings.TrimPrefix(text[0], "# Domain: "))
 			}
 		}
 		if len(files) == 0 {
@@ -69,4 +70,12 @@ func readFirstLines(path string, n int) ([]string, error) {
 		lines = lines[:n]
 	}
 	return lines, nil
+}
+
+// externalNote marks a name served behind a tunnel or CDN (plain HTTP on the public tier).
+func externalNote(site string) string {
+	if strings.HasPrefix(strings.TrimSpace(site), "http://") {
+		return " [TLS ends in front of om]"
+	}
+	return ""
 }

@@ -23,7 +23,10 @@ om cannot host anything for other people.
   (ADR 0004 and the security model are unchanged); the edge never joins a workspace network.
 - Certificates: Caddy's automatic ACME (HTTP-01; DNS-01 through a module named in `OM_ACME_DNS`, its secret in
   the state folder). No provider is special-cased in om's code.
-- Tunnels (CGNAT, home servers) are a separate contract: an outbound-dialing sidecar service, not built in.
+- Tunnels (CGNAT, home servers): `om.domain.tls=external` serves the name as plain HTTP on the public tier
+  (`http://<name>:8080`, reached through the LAN address's port 80) and asks for no certificate, for a tunnel or
+  CDN that ends TLS in front of om. om runs and names no tunnel; the client runs on the host, never on a workspace
+  network. Any other value of the label serves no domain.
 
 ## Consequences
 

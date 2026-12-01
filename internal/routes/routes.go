@@ -208,6 +208,7 @@ type Options struct {
 	Log            string   // "off": no access log at the edge and no connection log in the firewall
 	Snippet        string   // the service's om.caddy, already validated
 	Domains        []string // om.domain, validated; served only with OM_DOMAINS=on
+	DomainExternal bool     // om.domain.tls=external: plain HTTP on the public tier, a tunnel or CDN in front
 }
 
 // RouteOptions reads a service's options from its compose file text, or from labels if given.
@@ -219,6 +220,11 @@ func RouteOptions(content, sname string, labels map[string]string, vpnAllow []st
 	al, w1 := aliases(labels, sname)
 	dp, w2 := LabelPaths(labels, "om.route.dashboard_paths", sname)
 	domains, w3 := Domains(labels, sname)
+	external, w4 := DomainTLS(labels, sname)
+	if len(w4) > 0 {
+		domains = nil
+	}
+	w3 = append(w3, w4...)
 	log := "on"
 	if strings.ToLower(py.Strip(labels["om.log"])) == "off" {
 		log = "off"
@@ -231,6 +237,7 @@ func RouteOptions(content, sname string, labels map[string]string, vpnAllow []st
 		NetProblems:    netProblems,
 		Log:            log,
 		Domains:        domains,
+		DomainExternal: external,
 	}, append(append(w1, w2...), w3...)
 }
 
