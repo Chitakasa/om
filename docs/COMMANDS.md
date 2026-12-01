@@ -429,6 +429,20 @@ om public [action]
 | :--- | :--- |
 | `action` | enable, disable or status (default) One of: enable, disable, status. |
 
+### `om ui`
+
+Open a read-only control page for this machine (loopback only, until you stop it)
+
+```text
+om ui [--port PORT] [--no-open] [--idle IDLE]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `--port PORT` | Loopback port (default: any free one) Default: 0. |
+| `--no-open` | Print the address; do not open the browser |
+| `--idle IDLE` | Minutes without a request before it ends itself (default 30) Default: 30. |
+
 ### `om firewall`
 
 Host firewall: only om's ingress reachable; `log`: who was refused, who connected

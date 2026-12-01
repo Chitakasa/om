@@ -96,6 +96,8 @@ func (a *App) Dispatch(ns Namespace) error {
 		return a.cmdBoot(ns)
 	case "public":
 		return a.cmdPublic(ns)
+	case "ui":
+		return a.cmdUI(ns)
 	case "secrets":
 		return a.cmdSecrets(root, ns)
 	case "vpn":
