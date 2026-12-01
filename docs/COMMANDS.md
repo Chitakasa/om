@@ -431,7 +431,7 @@ om public [action]
 
 ### `om ui`
 
-Open a read-only control page for this machine (loopback only, until you stop it)
+Open the control panel for this machine (loopback only, until you stop it)
 
 ```text
 om ui [--port PORT] [--no-open] [--idle IDLE]

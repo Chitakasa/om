@@ -3,16 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>om</title>
+<title>om control</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header><strong>om</strong> <span class="muted">this machine only · read-only</span></header>
-<nav id="nav" aria-label="Views"></nav>
-<main>
-<h1 id="title">Pick a view</h1>
-<div id="out" role="region" aria-live="polite"></div>
-</main>
+<header class="top">
+  <div class="brand"><strong>om</strong> <span class="muted">control · this machine only</span></div>
+  <button type="button" id="refresh" class="ghost">Refresh</button>
+</header>
+<div class="layout">
+  <nav id="nav" aria-label="Sections">
+    <button type="button" data-tab="overview" aria-current="true">Overview</button>
+    <button type="button" data-tab="core">Core</button>
+    <button type="button" data-tab="domains">Domains</button>
+    <button type="button" data-tab="settings">Settings</button>
+    <button type="button" data-tab="reports">Reports</button>
+  </nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+
+<section id="activity" class="drawer" hidden aria-labelledby="activity-title">
+  <div class="drawer-head">
+    <h2 id="activity-title">Activity</h2>
+    <span id="activity-state" class="pill"></span>
+    <button type="button" id="activity-close" class="ghost">Close</button>
+  </div>
+  <pre id="activity-out" aria-live="polite"></pre>
+</section>
+
+<section id="logs" class="drawer" hidden aria-labelledby="logs-title">
+  <div class="drawer-head">
+    <h2 id="logs-title">Logs</h2>
+    <label class="check"><input type="checkbox" id="logs-follow" checked> Follow</label>
+    <button type="button" id="logs-close" class="ghost">Close</button>
+  </div>
+  <pre id="logs-out"></pre>
+</section>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title">Confirm</h2>
+    <p id="confirm-text"></p>
+    <label for="confirm-input">Type <code id="confirm-word"></code> to continue</label>
+    <input id="confirm-input" autocomplete="off" spellcheck="false">
+    <div class="row end">
+      <button type="button" id="confirm-cancel" class="ghost">Cancel</button>
+      <button type="submit" id="confirm-ok" class="danger" disabled>Confirm</button>
+    </div>
+  </form>
+</dialog>
 <script src="/app.js"></script>
 </body>
 </html>
