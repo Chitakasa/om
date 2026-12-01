@@ -352,6 +352,15 @@ var commands = []*Command{
 		},
 	},
 	{
+		Name: "ui",
+		Help: "Open a read-only control page for this machine (loopback only, until you stop it)",
+		Args: []Arg{
+			{Flags: []string{"--port"}, Dest: "port", Default: "0", Help: "Loopback port (default: any free one)"},
+			{Flags: []string{"--no-open"}, Dest: "no_open", Action: "store_true", Help: "Print the address; do not open the browser"},
+			{Flags: []string{"--idle"}, Dest: "idle", Default: "30", Help: "Minutes without a request before it ends itself (default 30)"},
+		},
+	},
+	{
 		Name: "public",
 		Help: "Serve services' om.domain names on the internet over HTTPS (off by default)",
 		Args: []Arg{
@@ -434,7 +443,7 @@ var helpGroups = []HelpGroup{
 	{"Everyday", []string{"init", "add", "start", "stop", "restart", "status", "logs", "doctor"}},
 	{"Services", []string{"edit", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
 	{"Deploy and GitOps", []string{"sync", "autosync", "drift", "lock", "log", "rollback", "fsck", "secrets", "policy"}},
-	{"Network and security", []string{"exposure", "vpn", "public", "firewall", "auth", "links", "network", "egress", "ports"}},
+	{"Network and security", []string{"exposure", "vpn", "public", "ui", "firewall", "auth", "links", "network", "egress", "ports"}},
 	{"Platform and upkeep", []string{"core", "config", "boot", "notify", "list", "prune", "scan", "reload", "down", "docs", "completion", "version", "upgrade", "uninstall"}},
 }
 

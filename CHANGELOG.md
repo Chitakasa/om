@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### `om ui`: a read-only control page for this machine (2026-12-02)
+- **`om ui`** serves a page on `127.0.0.1` until you stop it (Ctrl-C, or 30 quiet minutes): workspaces, core, public domains, who can reach what, ports, firewall, doctor, version. It is not the dashboard, runs no daemon, and can only read: each view is a fixed om command run in-process. Every request needs this session's token (in the address' `#` part), a loopback peer and this server's Host. Decision: `docs/adr/0008-local-control-page.md`.
+
 ### Public domains (2026-12-01)
 - **`om.domain=<name>[,<name>]`** serves a service on the internet over HTTPS (Caddy's automatic certificates, public view only, still through the router and its edge token). Off by default: `om public enable` sets `OM_DOMAINS=on` and regenerates every workspace's routes; `om public disable` removes them. A name another service already serves is refused. Decision: `docs/adr/0007-public-domains.md`. Not yet verified against a real certificate authority. **`om.domain.tls=external`** serves the name as plain HTTP on the public tier for a tunnel or CDN that ends TLS in front of om (CGNAT); no certificate is asked for.
 

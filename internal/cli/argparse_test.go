@@ -116,7 +116,7 @@ func TestParseMatchesPython(t *testing.T) {
 }
 
 // goOnly are commands the Go program has and the Python original, whose output these tests replay, did not.
-var goOnly = []string{"upgrade", "public"}
+var goOnly = []string{"upgrade", "public", "ui"}
 
 // dropGoOnly takes the Go-only commands out of a help text, an error message that lists the commands, or a shell
 // completion word list, so the rest can be compared with the recording.
@@ -131,7 +131,8 @@ func dropGoOnly(s string) string {
 		s = strings.ReplaceAll(s, " "+c+" version", " version")
 		s = strings.ReplaceAll(s, " "+c+",", "")
 	}
-	s = strings.ReplaceAll(s, " prune public reload", " prune reload") // completion word lists
+	s = strings.ReplaceAll(s, " prune public reload", " prune reload")
+	s = strings.ReplaceAll(s, " status stop sync ui", " status stop sync") // completion word lists
 	s = strings.ReplaceAll(s, "\x00scope\x00", "public,private")
 	return strings.ReplaceAll(s, "\x00choices\x00", "'public', 'private'")
 }
