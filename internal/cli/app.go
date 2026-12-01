@@ -220,6 +220,7 @@ func (a *App) wire() {
 	a.Syncer = &routesync.Syncer{D: d, Reg: a.Reg, Eng: a.Eng, Stream: a.Stream, Out: a.Out,
 		Run:               func(cmd []string, dir string, env []string) state.Result { return a.RunIn(cmd, dir, env) },
 		VPNAllow:          func() []string { return a.Settings().VPNAllow() },
+		PublicDomains:     func() bool { return strings.ToLower(a.Settings().Get("OM_PUBLIC", "off")) == "on" },
 		NetPolicyEnforced: func(key string, pol map[string]any) bool { return a.FW.NetPolicyEnforced(key, pol) },
 		ReloadCaddy:       func(rt, ws string, quiet bool) bool { return a.Core.ReloadCaddy(rt, ws, quiet) }}
 	a.Parser = NewParser(a.Version, a.D)

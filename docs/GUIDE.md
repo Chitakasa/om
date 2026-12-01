@@ -470,6 +470,25 @@ camera/clipboard access) off there.
   the engine discards its own output (a search engine logs failed upstream URLs, query included), so
   `om logs` shows nothing for it; refusals are still logged, since a refused connection never used it.
 
+### A real domain on the internet: `om.domain`
+
+For a service other people should reach, over HTTPS, with a certificate every browser trusts. It is off
+until you switch it on, and it serves the **public** view only (what a LAN guest sees), never the private tier.
+
+1. Point a DNS record for your name (`app.example.com`) at this machine, and make ports 80 and 443 reach it
+   from the internet (a VPS needs nothing more; behind a home router, forward both to this machine).
+2. Label the service: `om.domain=app.example.com` (a comma list, at most 10 names; no wildcards, no IP
+   addresses, no `.local`/`.internal`-style names: an invalid name means no domain at all).
+3. `om public enable`. It sets `OM_PUBLIC=on` and rewrites every workspace's routes; the first request
+   to the name gets a Let's Encrypt certificate automatically. `om public status` lists what is served,
+   `om public disable` removes every domain route again.
+
+A name can belong to one service only: a second service claiming it is refused with a message. `om doctor`
+gets a "Public domains" line while this is in use: a name that is not valid, or has no DNS record yet.
+The host firewall already lets ports 80/443 in from any source, so `om firewall apply` needs no change.
+Reasons and limits: `docs/adr/0007-public-domains.md`. Use `om.net.allow` or a VPN for anything that must
+stay private; a domain is for the whole internet.
+
 ---
 
 ## 10. Connect services across workspaces

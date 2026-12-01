@@ -417,6 +417,18 @@ om vpn [action] [name] [--json] [--no-apply]
 | `--json` | Machine-readable output (list) |
 | `--no-apply` | allow/disallow: leave the host firewall alone (the VPN's private tier closes until `om firewall apply`) |
 
+### `om public`
+
+Serve services' om.domain names on the internet over HTTPS (off by default)
+
+```text
+om public [action]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `action` | enable, disable or status (default) One of: enable, disable, status. |
+
 ### `om firewall`
 
 Host firewall: only om's ingress reachable; `log`: who was refused, who connected

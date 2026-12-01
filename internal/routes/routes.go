@@ -205,8 +205,9 @@ type Options struct {
 	DashboardPaths []string
 	Net            *NetPolicy
 	NetProblems    []string
-	Log            string // "off": no access log at the edge and no connection log in the firewall
-	Snippet        string // the service's om.caddy, already validated
+	Log            string   // "off": no access log at the edge and no connection log in the firewall
+	Snippet        string   // the service's om.caddy, already validated
+	Domains        []string // om.domain, validated; served only with OM_PUBLIC=on
 }
 
 // RouteOptions reads a service's options from its compose file text, or from labels if given.
@@ -217,6 +218,7 @@ func RouteOptions(content, sname string, labels map[string]string, vpnAllow []st
 	net, netProblems := ParseNetPolicy(labels, vpnAllow)
 	al, w1 := aliases(labels, sname)
 	dp, w2 := LabelPaths(labels, "om.route.dashboard_paths", sname)
+	domains, w3 := Domains(labels, sname)
 	log := "on"
 	if strings.ToLower(py.Strip(labels["om.log"])) == "off" {
 		log = "off"
@@ -228,7 +230,8 @@ func RouteOptions(content, sname string, labels map[string]string, vpnAllow []st
 		Net:            net,
 		NetProblems:    netProblems,
 		Log:            log,
-	}, append(w1, w2...)
+		Domains:        domains,
+	}, append(append(w1, w2...), w3...)
 }
 
 // atoi is int() for digits-only text; a value too large for int saturates (it can never be a usable port).

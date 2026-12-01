@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Public domains (2026-12-01)
+- **`om.domain=<name>[,<name>]`** serves a service on the internet over HTTPS (Caddy's automatic certificates, public view only, still through the router and its edge token). Off by default: `om public enable` sets `OM_PUBLIC=on` and regenerates every workspace's routes; `om public disable` removes them. A name another service already serves is refused. Decision: `docs/adr/0007-public-domains.md`. Not yet verified against a real certificate authority.
+
 ### Interactive everywhere, and complete import (2026-11-24)
 - **`om edit <service>`** in a terminal asks the same questions as `om add`, starting from the current answers, and works on any compose file layout. New `--label KEY=VALUE` and `--unset KEY`. The edit is checked against the compose engine and the file is put back if anything but those labels changed.
 - **`om add --run 'docker run …'`** brings in a container you started by hand; **`om check <file|folder>`** shows what `om add --from` would change and what the deploy gate would refuse, and writes nothing (exit 1 when something would be refused).

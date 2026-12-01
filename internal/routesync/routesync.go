@@ -26,9 +26,9 @@ import (
 
 // RouteSuffixes of generated route files. The *_subpath ones are routes of om before per-service ports; they are
 // still listed so a sync prunes them.
-var RouteSuffixes = []string{".caddy", ".private_alias", ".public_alias", ".public_subpath", ".private_subpath"}
+var RouteSuffixes = []string{".caddy", ".private_alias", ".public_alias", ".public_subpath", ".private_subpath", ".domain"}
 
-var ownerRE = regexp.MustCompile(`^# (?:Service|Public Alias|Private Alias|Public Subpath|Private Subpath): [a-z0-9-]+ \(([a-z0-9-]+)\)`)
+var ownerRE = regexp.MustCompile(`^# (?:Service|Domain|Public Alias|Private Alias|Public Subpath|Private Subpath): [a-z0-9-]+ \(([a-z0-9-]+)\)`)
 
 // Syncer carries what route generation needs from the rest of om.
 type Syncer struct {
@@ -41,6 +41,8 @@ type Syncer struct {
 	Run policy.RunFunc
 	// VPNAllow is OM_VPN_ALLOW (what `om.net.allow=vpn` means).
 	VPNAllow func() []string
+	// PublicDomains reports OM_PUBLIC=on: only then are om.domain names served.
+	PublicDomains func() bool
 	// NetPolicyEnforced reports whether the host firewall carries a service's address rule.
 	NetPolicyEnforced func(key string, pol map[string]any) bool
 	// ReloadCaddy hot-reloads the edge's route table.
@@ -398,6 +400,7 @@ func (s *Syncer) httpRoutes(wsID string, services []service, slots map[string]in
 	expected := map[string]string{}
 	netPolicies := map[string]map[string]any{}
 	noLog := map[string][]int{}
+	claimed := map[string]string{}
 	for _, sv := range services {
 		slot, hasSlot := slots[wsID+"/"+sv.name]
 		var own []int
@@ -425,6 +428,9 @@ func (s *Syncer) httpRoutes(wsID string, services []service, slots map[string]in
 			slotArg = slot
 		}
 		expected[wsID+"-"+sv.name+".caddy"] = routes.RenderVhost(wsID, sv.name, sv.port, sv.opts, slotArg, sv.public)
+		if len(sv.opts.Domains) > 0 {
+			s.domainRoute(wsID, sv, expected, claimed)
+		}
 		if !hasSlot {
 			continue
 		}
@@ -592,4 +598,51 @@ func (s *Syncer) sync(root, runtime string, reload bool, configs map[string]map[
 		s.ReloadCaddy(runtime, wsID, false)
 	}
 	return changed, nil
+}
+
+// domainRoute adds the service's om.domain site to expected. Fail closed: nothing without OM_PUBLIC=on, and no
+// name another service already serves (Caddy refuses an ambiguous site and would take the whole edge's reload
+// down with it).
+func (s *Syncer) domainRoute(wsID string, sv service, expected map[string]string, claimed map[string]string) {
+	if s.PublicDomains == nil || !s.PublicDomains() {
+		return
+	}
+	for _, d := range sv.opts.Domains {
+		if other := claimed[d]; other != "" {
+			s.refuse(sv.name+": om.domain "+d+" is already served by "+other+"; no domain for "+wsID+"/"+sv.name+".", nil)
+			return
+		}
+		if other := s.domainOwner(d, wsID+"-"+sv.name+".domain"); other != "" {
+			s.refuse(sv.name+": om.domain "+d+" is already served by "+other+"; no domain for "+wsID+"/"+sv.name+".", nil)
+			return
+		}
+	}
+	for _, d := range sv.opts.Domains {
+		claimed[d] = wsID + "/" + sv.name
+	}
+	expected[wsID+"-"+sv.name+".domain"] = routes.RenderDomain(wsID, sv.name, sv.port, sv.opts)
+}
+
+// domainOwner returns the file (without suffix) of another generated domain route that serves name, "" if none.
+func (s *Syncer) domainOwner(name, self string) string {
+	for _, f := range sortedDir(s.confD()) {
+		base := filepath.Base(f)
+		if filepath.Ext(base) != ".domain" || base == self {
+			continue
+		}
+		text, err := py.ReadText(f)
+		if err != nil {
+			continue
+		}
+		lines := strings.Split(text, "\n")
+		if len(lines) < 2 {
+			continue
+		}
+		for _, h := range strings.Split(strings.TrimSuffix(strings.TrimSpace(lines[1]), "{"), ",") {
+			if strings.TrimSuffix(strings.TrimSpace(h), ":8443") == name {
+				return strings.TrimSuffix(base, ".domain")
+			}
+		}
+	}
+	return ""
 }

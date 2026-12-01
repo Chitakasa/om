@@ -194,6 +194,7 @@ func (a *App) doctorMD() string {
 		{"Basics", "Always run. If these fail, the perimeter checks are skipped.", a.docBasic()},
 		{"Perimeter", "Need a running core; they attack the setup the way an outsider or a compromised container would.", a.docPerimeter()},
 		{"This machine", "Always run.", a.docHost()},
+		{"Optional", "Listed only while the feature is in use.", []docCheck{{"Public domains", a.docPublicDomains}}},
 	}
 	total := 0
 	for _, s := range stages {

@@ -96,7 +96,7 @@ func TestReferenceCoversEverything(t *testing.T) {
 	if len(settingAbout) != len(configSchema)+len(ownCommand) {
 		t.Errorf("settingAbout names %d settings, the schema has %d", len(settingAbout), len(configSchema)+len(ownCommand))
 	}
-	for _, cs := range [][]docCheck{a.docBasic(), a.docPerimeter(), a.docHost()} {
+	for _, cs := range [][]docCheck{a.docBasic(), a.docPerimeter(), a.docHost(), {{"Public domains", a.docPublicDomains}}} {
 		for _, c := range cs {
 			if strings.TrimSpace(doctorDocs[c.title]) == "" {
 				t.Errorf("doctor check %q has no text in doctorDocs", c.title)
@@ -104,7 +104,7 @@ func TestReferenceCoversEverything(t *testing.T) {
 		}
 	}
 	titles := map[string]bool{}
-	for _, cs := range [][]docCheck{a.docBasic(), a.docPerimeter(), a.docHost()} {
+	for _, cs := range [][]docCheck{a.docBasic(), a.docPerimeter(), a.docHost(), {{"Public domains", a.docPublicDomains}}} {
 		for _, c := range cs {
 			titles[c.title] = true
 		}
