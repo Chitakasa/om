@@ -78,7 +78,15 @@ var (
 	serviceRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 	coreRE    = regexp.MustCompile(`^(om_)?[a-z][a-z_]{0,30}$`)
 	keyRE     = regexp.MustCompile(`^OM_[A-Z0-9_]{1,40}$`)
+	stampRE   = regexp.MustCompile(`^\d{8}T\d{6}Z$`)
 )
+
+func backupName(r Request) error {
+	if !stampRE.MatchString(r.Value) {
+		return errors.New("not a backup name")
+	}
+	return nil
+}
 
 func lifecycle(verb string) action {
 	return action{workspace: true, argv: func(r Request) ([]string, error) {
@@ -105,6 +113,23 @@ var Actions = map[string]action{
 			return []string{"core", "restart", r.Target}, nil
 		},
 		confirm: func(r Request) string { return r.Target },
+	},
+	"backup": {workspace: true, argv: func(Request) ([]string, error) { return []string{"backup", "now"}, nil }},
+	"backup.verify": {workspace: true, argv: func(r Request) ([]string, error) {
+		if err := backupName(r); err != nil {
+			return nil, err
+		}
+		return []string{"backup", "verify", r.Value}, nil
+	}},
+	"restore": {
+		workspace: true,
+		argv: func(r Request) ([]string, error) {
+			if err := backupName(r); err != nil {
+				return nil, err
+			}
+			return []string{"restore", r.Value, "--yes"}, nil
+		},
+		confirm: func(r Request) string { return r.Workspace },
 	},
 	"domains.enable": {
 		argv:    func(Request) ([]string, error) { return []string{"public", "enable"}, nil },
@@ -251,6 +276,14 @@ func (s *Server) Handler() http.Handler {
 		s.jsonOf(w, r, "", "config", "show", "--json")
 	}))
 	mux.HandleFunc("GET /api/stats", s.api(s.stats))
+	mux.HandleFunc("GET /api/backups/{id}", s.api(func(w http.ResponseWriter, r *http.Request) {
+		dir := s.workspaceDir(r, r.PathValue("id"))
+		if dir == "" {
+			http.NotFound(w, r)
+			return
+		}
+		s.jsonOf(w, r, dir, "backup", "list", "--json")
+	}))
 	mux.HandleFunc("GET /api/logs/{ws}/{svc}", s.api(s.logsOf))
 	mux.HandleFunc("POST /api/action", s.api(s.action))
 	return s.guard(mux)

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Backups: `om backup` and `om restore` (2026-12-02)
+- **`om backup`** copies a workspace's named volumes and its git-untracked data folders into `~/.local/state/om/backups/<workspace>/<time>/` (`OM_BACKUP_DIR`), with a manifest of every file's SHA-256. The services that hold data stop for the copy and start again (`--live` skips that). A locked-down helper container does the copy, so files owned by a container's sub-users keep their owners. `om backup list`, `om backup verify <name>`, `om backup schedule daily|weekly|off`; the newest 7 are kept (`OM_BACKUP_KEEP`, `--keep`).
+- **`om restore <name>`** refuses a backup that does not check out, asks for the workspace's name (or `--yes`), backs up the current data first (so it can be undone), then puts the data back and starts what was running.
+- The control panel (`om ui`) has a **Backups** section: back up now, verify, restore. Decision: `docs/adr/0009-backups.md`.
+
 ### `om ui`: a control panel for this machine (2026-12-02)
 - **`om ui`** serves a control panel on `127.0.0.1` until you stop it (Ctrl-C, or 30 quiet minutes): an overview of every workspace and service with state, address, CPU and memory; start, stop and restart a service or workspace; live logs; restart a core container; public domains on/off and their certificate settings; every `om.env` setting; reports (exposure, ports, firewall, doctor). Each button runs the om command you would type, as a child process in the workspace's folder, with its output streamed. Risky buttons need a typed word the server checks; nothing that needs sudo is a button. Every request needs this session's token (in the address' `#` part), a loopback peer and this server's Host. Decision: `docs/adr/0008-local-control-page.md`.
 

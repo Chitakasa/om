@@ -291,6 +291,8 @@ SETTINGS  (OUT/home/.config/om/om.env)
 
   OM_ACME_CA               default
   OM_ACME_EMAIL            (empty)
+  OM_BACKUP_DIR            auto
+  OM_BACKUP_KEEP           7
   OM_DOMAINS               off
   OM_FIREWALL_EXTRA_TCP    (empty)
   OM_FIREWALL_EXTRA_UDP    (empty)

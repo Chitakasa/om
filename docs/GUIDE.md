@@ -510,6 +510,27 @@ private tier, which answers only this machine's own names. The client is not an 
 network (the edge never does). Anyone on your LAN can also reach the name over plain HTTP, which is no more than the
 public view they already have. The tunnel provider sees the traffic in clear text: that is the price of CGNAT.
 
+### Back up and restore your data
+
+```
+om backup                    # this workspace: every named volume and untracked data folder
+om backup web                # one service
+om backup list               # newest first
+om backup verify <name>      # re-checks every file against its SHA-256
+om restore <name>            # type the workspace's name to confirm
+om backup schedule daily     # every workspace, by om's scheduler (weekly, off, status)
+```
+
+A backup stops the services that hold data for the few seconds their data is copied, then starts them again
+(`--live` copies without stopping: fine for files, risky for a database). It goes to
+`~/.local/state/om/backups/<workspace>/<time>/` (`OM_BACKUP_DIR`), and the newest 7 are kept (`OM_BACKUP_KEEP`,
+`--keep`). What git already holds is not copied; neither is anything outside the workspace folder (a media library
+mounted from elsewhere): `om backup` prints what it left out. Copy the backup folder off the machine with what you use
+for that (borg, restic, rclone): a backup on the same disk does not survive the disk.
+
+`om restore` checks the backup first, backs up the current data (so `om restore <that one>` undoes it), then puts
+the volumes and folders back and starts what was running. The panel (`om ui`) has the same under **Backups**.
+
 ### A control panel for this machine: `om ui`
 
 `om ui` prints an address like `http://127.0.0.1:41233/#<secret>` and opens it:

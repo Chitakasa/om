@@ -163,10 +163,22 @@ var configSchema = map[string]schemaEntry{
 	"OM_FIREWALL_EXTRA_TCP": {portList, "om firewall apply"},
 	"OM_FIREWALL_EXTRA_UDP": {portList, "om firewall apply"},
 	"OM_POLICY":             {oneOf("enforce", "warn"), ""},
-	"OM_ACME_CA":            {func(v string) error { return routes.ValidACMECA(v) }, "om public enable"},
-	"OM_ACME_EMAIL":         {func(v string) error { return routes.ValidACMEEmail(v) }, "om public enable"},
-	"OM_DOMAINS":            {oneOf("off", "on"), "om core reload"},
-	"OM_SIGNED":             {oneOf("auto", "warn", "enforce"), ""},
+	"OM_BACKUP_DIR": {func(v string) error {
+		if v != "auto" && !filepath.IsAbs(v) {
+			return fmt.Errorf("must be auto or an absolute folder path")
+		}
+		return nil
+	}, ""},
+	"OM_BACKUP_KEEP": {func(v string) error {
+		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 365 {
+			return fmt.Errorf("must be a number from 1 to 365")
+		}
+		return nil
+	}, ""},
+	"OM_ACME_CA":    {func(v string) error { return routes.ValidACMECA(v) }, "om public enable"},
+	"OM_ACME_EMAIL": {func(v string) error { return routes.ValidACMEEmail(v) }, "om public enable"},
+	"OM_DOMAINS":    {oneOf("off", "on"), "om core reload"},
+	"OM_SIGNED":     {oneOf("auto", "warn", "enforce"), ""},
 }
 
 var ownCommand = map[string]string{"OM_VPN": "om vpn trust|untrust <interface>", "OM_VPN_ALLOW": "om vpn allow|disallow <device>"}

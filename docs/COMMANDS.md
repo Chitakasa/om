@@ -573,6 +573,37 @@ om boot [action]
 | :--- | :--- |
 | `action` | enable, disable or status (default) One of: enable, disable, status. |
 
+### `om backup`
+
+Back up a workspace's data (volumes and data folders); list, verify, or schedule backups
+
+```text
+om backup [action] [arg] [--live] [--all] [--keep KEEP] [--json] [--scheduled]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `action` | now (default), list, verify <backup> or schedule daily\|weekly\|off\|status One of: now, list, verify, schedule. |
+| `arg` | now: only this service; verify: a backup (its name or folder); schedule: daily, weekly, off or status |
+| `--live` | Copy without stopping the services (a database may not like the copy) |
+| `--all` | now: every registered workspace |
+| `--keep KEEP` | Keep this many backups per workspace (default OM_BACKUP_KEEP, 7) |
+| `--json` | list: machine-readable output |
+| `--scheduled` | (used by the scheduler) notify on failure |
+
+### `om restore`
+
+Put a backup's data back (the current data is backed up first)
+
+```text
+om restore <backup> [--yes]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `backup` | The backup: its name (from `om backup list`) or its folder |
+| `--yes` | Do not ask (for scripts) |
+
 ### `om notify`
 
 Notifications about image updates: `om notify test` sends one on every channel

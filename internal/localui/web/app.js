@@ -293,6 +293,48 @@
     return el("div", { class: "scroll" }, [t]);
   }
 
+  // ---------- Backups ----------
+  function backups() {
+    main.replaceChildren.apply(main, heading("Backups", "Each workspace's volumes and data folders, copied while its services stop for a moment. Restoring backs up the current data first."));
+    var holder = el("div");
+    main.append(holder, note(["Back up every workspace on a timer: ", code("om backup schedule daily"), ". Copy the backup folder off this machine with borg, restic or rclone."]));
+    holder.append(el("p", { class: "muted", text: "Loading…" }));
+    return getJSON("/api/workspaces").then(function (list) {
+      holder.replaceChildren();
+      list.filter(function (w) { return w.exists; }).forEach(function (w) {
+        var body = el("div", { class: "card-body" }, [el("p", { class: "empty", text: "Loading…" })]);
+        holder.append(el("section", { class: "card", "aria-label": "Backups of " + w.id }, [
+          el("div", { class: "card-head" }, [el("h2", { class: "grow", text: w.id }),
+            button("Back up now", function () { run("Back up " + w.id, { action: "backup", workspace: w.id }); }, "small primary")]),
+          body]));
+        getJSON("/api/backups/" + encodeURIComponent(w.id)).then(function (rows) {
+          if (!rows.length) { body.replaceChildren(el("p", { class: "empty", text: "No backup yet." })); return; }
+          var t = el("table");
+          t.append(el("thead", null, [el("tr", null, ["Backup", "Files", "Size", "", ""].map(function (h) { return el("th", { scope: "col", text: h }); }))]));
+          var tb = el("tbody");
+          rows.forEach(function (b) {
+            tb.append(el("tr", null, [
+              el("td", null, [code(b.name), b.live ? el("span", { class: "muted", text: " live" }) : null, b.ok ? null : el("span", { class: "pill bad", text: "unreadable" })]),
+              el("td", { class: "num", text: String(b.files) }),
+              el("td", { class: "num", text: human(b.size) }),
+              el("td", { class: "muted", text: b.commit ? "commit " + String(b.commit).slice(0, 8) : "" }),
+              el("td", null, b.ok ? [el("div", { class: "svc-actions" }, [
+                button("Verify", function () { run("Verify " + b.name, { action: "backup.verify", workspace: w.id, value: b.name }); }, "small"),
+                button("Restore", function () {
+                  confirmWord("Restore " + w.id + " from " + b.name, "Replaces this workspace's data with the backup's. The current data is backed up first, so this can be undone.", w.id).then(function (word) {
+                    if (word) run("Restore " + w.id + " from " + b.name, { action: "restore", workspace: w.id, value: b.name, confirm: word });
+                  });
+                }, "small danger"),
+              ])] : []),
+            ]));
+          });
+          t.append(tb);
+          body.replaceChildren(el("div", { class: "scroll" }, [t]));
+        }).catch(function (e) { fail(body, e); });
+      });
+    }).catch(function (e) { fail(holder, e); });
+  }
+
   // ---------- Domains ----------
   function domains() {
     main.replaceChildren.apply(main, heading("Public domains", "Serve a service on the internet under a name you own, over HTTPS. Off by default."));
@@ -387,7 +429,7 @@
   }
 
   // ---------- tabs ----------
-  var tabs = { overview: overview, core: core, domains: domains, settings: settings, reports: reports };
+  var tabs = { overview: overview, core: core, backups: backups, domains: domains, settings: settings, reports: reports };
   function show(name) {
     current = name;
     Array.prototype.forEach.call(nav.querySelectorAll("button"), function (b) {

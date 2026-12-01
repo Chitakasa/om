@@ -345,6 +345,27 @@ var commands = []*Command{
 		},
 	},
 	{
+		Name: "backup",
+		Help: "Back up a workspace's data (volumes and data folders); list, verify, or schedule backups",
+		Args: []Arg{
+			{Dest: "action", Nargs: "?", Choices: []string{"now", "list", "verify", "schedule"}, Default: "now", Help: "now (default), list, verify <backup> or schedule daily|weekly|off|status"},
+			{Dest: "arg", Nargs: "?", Help: "now: only this service; verify: a backup (its name or folder); schedule: daily, weekly, off or status"},
+			{Flags: []string{"--live"}, Dest: "live", Action: "store_true", Help: "Copy without stopping the services (a database may not like the copy)"},
+			{Flags: []string{"--all"}, Dest: "all", Action: "store_true", Help: "now: every registered workspace"},
+			{Flags: []string{"--keep"}, Dest: "keep", Type: "int", Help: "Keep this many backups per workspace (default OM_BACKUP_KEEP, 7)"},
+			{Flags: []string{"--json"}, Dest: "json", Action: "store_true", Help: "list: machine-readable output"},
+			{Flags: []string{"--scheduled"}, Dest: "scheduled", Action: "store_true", Help: "(used by the scheduler) notify on failure"},
+		},
+	},
+	{
+		Name: "restore",
+		Help: "Put a backup's data back (the current data is backed up first)",
+		Args: []Arg{
+			{Dest: "backup", Help: "The backup: its name (from `om backup list`) or its folder"},
+			{Flags: []string{"--yes"}, Dest: "yes", Action: "store_true", Help: "Do not ask (for scripts)"},
+		},
+	},
+	{
 		Name: "boot",
 		Help: "Start containers automatically at boot",
 		Args: []Arg{
@@ -444,7 +465,7 @@ var helpGroups = []HelpGroup{
 	{"Services", []string{"edit", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
 	{"Deploy and GitOps", []string{"sync", "autosync", "drift", "lock", "log", "rollback", "fsck", "secrets", "policy"}},
 	{"Network and security", []string{"exposure", "vpn", "public", "ui", "firewall", "auth", "links", "network", "egress", "ports"}},
-	{"Platform and upkeep", []string{"core", "config", "boot", "notify", "list", "prune", "scan", "reload", "down", "docs", "completion", "version", "upgrade", "uninstall"}},
+	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "prune", "scan", "reload", "down", "docs", "completion", "version", "upgrade", "uninstall"}},
 }
 
 // NewParser builds the `om` command line. Help texts that name om's folders get this machine's (d).

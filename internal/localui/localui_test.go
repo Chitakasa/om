@@ -38,6 +38,9 @@ func (f *fake) run(ctx context.Context, dir string, argv []string, w io.Writer) 
 	case "routes --json":
 		io.WriteString(w, `{"routes":[{"service":"web","urls":{"this_machine":"http://lab.web.localhost/"}}]}`)
 		return 0
+	case "backup list --json":
+		io.WriteString(w, `[]`)
+		return 0
 	case "config show --json":
 		io.WriteString(w, `{"OM_DOMAINS":"off"}`)
 		return 0
@@ -169,6 +172,14 @@ func TestActionsAreCheckedAndConfirmed(t *testing.T) {
 		{"set: newline", `{"action":"config.set","key":"OM_POLICY","value":"warn\nOM_SIGNED=warn"}`, 400, ""},
 		{"set: too long", `{"action":"config.set","key":"OM_POLICY","value":"` + strings.Repeat("a", 1025) + `"}`, 400, ""},
 		{"unset", `{"action":"config.unset","key":"OM_POLICY"}`, 200, "$ config unset OM_POLICY"},
+		{"back up", `{"action":"backup","workspace":"lab"}`, 200, "/srv/lab$ backup now"},
+		{"verify", `{"action":"backup.verify","workspace":"lab","value":"20261202T010203Z"}`, 200, "/srv/lab$ backup verify 20261202T010203Z"},
+		{"verify a path", `{"action":"backup.verify","workspace":"lab","value":"/etc"}`, 400, ""},
+		{"restore without confirm", `{"action":"restore","workspace":"lab","value":"20261202T010203Z"}`, 412, ""},
+		{"restore, wrong word", `{"action":"restore","workspace":"lab","value":"20261202T010203Z","confirm":"yes"}`, 412, ""},
+		{"restore a path", `{"action":"restore","workspace":"lab","value":"../../x","confirm":"lab"}`, 400, ""},
+		{"restore an option", `{"action":"restore","workspace":"lab","value":"--yes","confirm":"lab"}`, 400, ""},
+		{"restore", `{"action":"restore","workspace":"lab","value":"20261202T010203Z","confirm":"lab"}`, 200, "/srv/lab$ restore 20261202T010203Z --yes"},
 	}
 	for _, c := range cases {
 		w := post(s, tok, c.body)
@@ -261,7 +272,7 @@ func TestWorkspaceAndJSONViews(t *testing.T) {
 	if !strings.HasPrefix(f.last(), "/srv/lab$ ") {
 		t.Errorf("workspace commands run in its folder: %q", f.last())
 	}
-	for _, p := range []string{"/api/workspaces", "/api/core", "/api/settings", "/api/stats", "/api/views"} {
+	for _, p := range []string{"/api/workspaces", "/api/core", "/api/settings", "/api/stats", "/api/views", "/api/backups/lab"} {
 		if w := do(s, "GET", p, s.host, loop, "", hdr); w.Code != 200 || w.Header().Get("Content-Type") != "application/json" {
 			t.Errorf("%s: %d %s", p, w.Code, w.Header().Get("Content-Type"))
 		}
@@ -279,7 +290,7 @@ func TestViewsAndActionsChangeNothingTheyDoNotName(t *testing.T) {
 		}
 	}
 	for name := range Actions {
-		for _, bad := range []string{"remove", "rm", "uninstall", "firewall", "boot", "secrets", "shell", "rollback", "update", "sync"} {
+		for _, bad := range []string{"remove", "rm", "uninstall", "firewall", "boot", "secrets", "shell", "rollback", "update", "sync", "schedule"} {
 			if strings.Contains(name, bad) {
 				t.Errorf("action %q is not in the first version", name)
 			}
