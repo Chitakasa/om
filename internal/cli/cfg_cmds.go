@@ -163,6 +163,8 @@ var configSchema = map[string]schemaEntry{
 	"OM_FIREWALL_EXTRA_TCP": {portList, "om firewall apply"},
 	"OM_FIREWALL_EXTRA_UDP": {portList, "om firewall apply"},
 	"OM_POLICY":             {oneOf("enforce", "warn"), ""},
+	"OM_ACME_CA":            {func(v string) error { return routes.ValidACMECA(v) }, "om public enable"},
+	"OM_ACME_EMAIL":         {func(v string) error { return routes.ValidACMEEmail(v) }, "om public enable"},
 	"OM_DOMAINS":            {oneOf("off", "on"), "om core reload"},
 	"OM_SIGNED":             {oneOf("auto", "warn", "enforce"), ""},
 }

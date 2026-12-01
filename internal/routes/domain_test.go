@@ -38,10 +38,10 @@ func TestDomainsFailClosed(t *testing.T) {
 }
 
 func TestRenderDomain(t *testing.T) {
-	if RenderDomain("ws", "web", 8080, Options{}) != "" {
+	if RenderDomain("ws", "web", 8080, Options{}, ACME{}) != "" {
 		t.Error("no domains, no output")
 	}
-	out := RenderDomain("ws", "web", 8080, Options{Domains: []string{"a.example.com", "b.example.com"}})
+	out := RenderDomain("ws", "web", 8080, Options{Domains: []string{"a.example.com", "b.example.com"}}, ACME{})
 	for _, want := range []string{"a.example.com:8443, b.example.com:8443 {", "alt_tlsalpn_port 8443", "import to_workspace ws_web:8080", "security_headers"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in\n%s", want, out)
@@ -49,5 +49,41 @@ func TestRenderDomain(t *testing.T) {
 	}
 	if strings.Contains(out, "private_auth") {
 		t.Error("a domain is public scope only")
+	}
+}
+
+func TestACMESettings(t *testing.T) {
+	good := []string{"", "default", "staging", "https://acme.example.org/directory", "https://ca.internal:9000/acme/acme/directory"}
+	bad := []string{"http://x.example/dir", "https://", "https://u:p@x.example/d", "https://x.example/d?a=b", "https://x.example/d#f",
+		"https://x.example/a b", "https://x.example/{x}", "ftp://x", "letsencrypt", "https://x.example/\"\n", "https://x.example/$x"}
+	for _, v := range good {
+		if ValidACMECA(v) != nil {
+			t.Errorf("CA %q should be valid", v)
+		}
+	}
+	for _, v := range bad {
+		if ValidACMECA(v) == nil {
+			t.Errorf("CA %q should be invalid", v)
+		}
+	}
+	for _, v := range []string{"", "me@example.com", "a.b+c@sub.example.org"} {
+		if ValidACMEEmail(v) != nil {
+			t.Errorf("email %q should be valid", v)
+		}
+	}
+	for _, v := range []string{"me", "me@", "@example.com", "me@example", "a b@example.com", "me@example.com\nx", "me@example.com {"} {
+		if ValidACMEEmail(v) == nil {
+			t.Errorf("email %q should be invalid", v)
+		}
+	}
+	o := Options{Domains: []string{"a.example.com"}}
+	if out := RenderDomain("ws", "web", 80, o, ACME{}); strings.Contains(out, "dir ") || strings.Contains(out, "email ") {
+		t.Errorf("defaults write no dir or email:\n%s", out)
+	}
+	out := RenderDomain("ws", "web", 80, o, ACME{CA: "staging", Email: "me@example.com"})
+	for _, want := range []string{"dir " + LetsEncryptStaging, "email me@example.com", "alt_http_port 8080"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
 	}
 }

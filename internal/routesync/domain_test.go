@@ -44,7 +44,7 @@ func TestDomainRouteConflicts(t *testing.T) {
 		t.Fatalf("a claimed name must be refused: %v %q", exp, out.String())
 	}
 	// same name, another workspace's file on disk
-	os.WriteFile(filepath.Join(s.D.Routes, "x-web.domain"), []byte(routes.RenderDomain("x", "web", 80, routes.Options{Domains: []string{"b.example.com", "c.example.com"}})), 0o644)
+	os.WriteFile(filepath.Join(s.D.Routes, "x-web.domain"), []byte(routes.RenderDomain("x", "web", 80, routes.Options{Domains: []string{"b.example.com", "c.example.com"}}, routes.ACME{})), 0o644)
 	exp2 := map[string]string{}
 	s.domainRoute("ws", domainSvc("c.example.com"), exp2, map[string]string{})
 	if len(exp2) != 0 {
@@ -52,5 +52,21 @@ func TestDomainRouteConflicts(t *testing.T) {
 	}
 	if RouteOwner(filepath.Join(s.D.Routes, "x-web.domain")) != "x" {
 		t.Error("domain files carry an owner header, so they are pruned with the workspace")
+	}
+}
+
+func TestDomainRouteACME(t *testing.T) {
+	s, out := domainSyncer(t, true)
+	s.ACME = func() routes.ACME { return routes.ACME{CA: "staging", Email: "me@example.com"} }
+	exp := map[string]string{}
+	s.domainRoute("ws", domainSvc("a.example.com"), exp, map[string]string{})
+	if !strings.Contains(exp["ws-web.domain"], "email me@example.com") || !strings.Contains(exp["ws-web.domain"], "acme-staging") {
+		t.Fatalf("settings missing:\n%s", exp["ws-web.domain"])
+	}
+	s.ACME = func() routes.ACME { return routes.ACME{CA: "https://x.example/d\nimport evil"} }
+	exp = map[string]string{}
+	s.domainRoute("ws", domainSvc("a.example.com"), exp, map[string]string{})
+	if len(exp) != 0 || !strings.Contains(out.String(), "OM_ACME_CA") {
+		t.Fatalf("an invalid value must serve no domain: %v %q", exp, out.String())
 	}
 }

@@ -3,6 +3,24 @@
 
 Machine settings live in `~/.config/om/om.env` (`$OM_CONFIG_DIR/om.env`), one `KEY=value` per line, written readable by you only. Read and change them with `om config show`, `om config set KEY=value` and `om config unset KEY`: every value is checked, and `OM_NOTIFY_URL` is shown as `***` unless you ask. `auto` means "detect it"; `off` means "switch it off". Most changes take effect after the command named under *Then run*.
 
+## `OM_ACME_CA`
+
+The certificate authority for `om.domain` sites. `default` is Let's Encrypt; `staging` is Let's Encrypt's test CA (certificates no browser trusts, generous limits: use it for a first trial); a URL is any other ACME directory. Takes effect on the next route sync (`om public enable`, which also refreshes when it is already on).
+
+- **Default:** `default`
+- **Accepts:** `default`, `staging` or an https:// URL
+- **Change it with:** `om config set OM_ACME_CA=<value>`
+- **Then run:** `om public enable`
+
+## `OM_ACME_EMAIL`
+
+The contact address given to the certificate authority for `om.domain` sites (expiry notices). Empty: none.
+
+- **Default:** (empty)
+- **Accepts:** an address, or empty
+- **Change it with:** `om config set OM_ACME_EMAIL=<value>`
+- **Then run:** `om public enable`
+
 ## `OM_DOMAINS`
 
 Serves the `om.domain` names of services on the internet over HTTPS (automatic Let's Encrypt certificates, public view only). `off` (default): no domain is served and every domain route is removed. See docs/adr/0007-public-domains.md.

@@ -1,7 +1,10 @@
 package routes
 
 import (
+	"fmt"
 	"net"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -76,9 +79,70 @@ func quote(s string) string {
 	}, s) + "'"
 }
 
+// LetsEncryptStaging is the directory OM_ACME_CA=staging stands for.
+const LetsEncryptStaging = "https://acme-staging-v02.api.letsencrypt.org/directory"
+
+var emailRE = regexp.MustCompile(`^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$`)
+
+// ACME is the certificate authority settings of the domain sites: OM_ACME_CA and OM_ACME_EMAIL, as set.
+type ACME struct{ CA, Email string }
+
+// Check refuses a value that could not be written into a Caddyfile as one plain word.
+func (a ACME) Check() error {
+	if err := ValidACMECA(a.CA); err != nil {
+		return err
+	}
+	return ValidACMEEmail(a.Email)
+}
+
+// ValidACMECA accepts "", "default", "staging" or an https:// directory URL without credentials, query or anything
+// that is not a plain URL character.
+func ValidACMECA(v string) error {
+	switch v {
+	case "", "default", "staging":
+		return nil
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("must be default, staging or an https:// directory URL")
+	}
+	for _, c := range v {
+		if c <= ' ' || c == 127 || strings.ContainsRune("\"'`{}\\#$<>|;", c) {
+			return fmt.Errorf("must be default, staging or an https:// directory URL")
+		}
+	}
+	return nil
+}
+
+// ValidACMEEmail accepts "" or a plain address.
+func ValidACMEEmail(v string) error {
+	if v == "" || (len(v) <= 254 && emailRE.MatchString(v)) {
+		return nil
+	}
+	return fmt.Errorf("must be empty or an address like you@example.com")
+}
+
+func (a ACME) issuerLines() string {
+	dir := a.CA
+	switch dir {
+	case "", "default":
+		dir = ""
+	case "staging":
+		dir = LetsEncryptStaging
+	}
+	out := ""
+	if dir != "" {
+		out += "            dir " + dir + "\n"
+	}
+	if a.Email != "" {
+		out += "            email " + a.Email + "\n"
+	}
+	return out
+}
+
 // RenderDomain renders the service's site for its om.domain names: HTTPS by Caddy's automatic ACME, the public
 // view only, through the router like every other route. Empty without domains.
-func RenderDomain(ws, sname string, port int, o Options) string {
+func RenderDomain(ws, sname string, port int, o Options, a ACME) string {
 	if len(o.Domains) == 0 {
 		return ""
 	}
@@ -95,6 +159,6 @@ func RenderDomain(ws, sname string, port int, o Options) string {
 	}
 	return "# Domain: " + sname + " (" + ws + ")\n" + strings.Join(hosts, ", ") + " {\n" +
 		"    import security_headers\n" +
-		"    tls {\n        issuer acme {\n            alt_http_port 8080\n            alt_tlsalpn_port 8443\n        }\n    }\n" +
+		"    tls {\n        issuer acme {\n" + a.issuerLines() + "            alt_http_port 8080\n            alt_tlsalpn_port 8443\n        }\n    }\n" +
 		body + "}\n"
 }
