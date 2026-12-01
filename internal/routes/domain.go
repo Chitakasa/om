@@ -67,6 +67,33 @@ func Domains(labels map[string]string, sname string) ([]string, []Warning) {
 	return out, nil
 }
 
+// DomainTLS reads om.domain.tls: "auto" (default, Caddy asks for a certificate) or "external" (a tunnel or CDN in
+// front ends TLS and reaches this machine over plain HTTP). Any other value is an error: no domain is served.
+func DomainTLS(labels map[string]string, sname string) (external bool, w []Warning) {
+	switch strings.ToLower(strings.TrimSpace(labels["om.domain.tls"])) {
+	case "", "auto":
+		return false, nil
+	case "external":
+		return true, nil
+	}
+	return false, []Warning{Warning(sname + ": om.domain.tls " + quote(labels["om.domain.tls"]) + " is not auto or external; no domain is served")}
+}
+
+// DomainHosts returns the host names of a domain route's site line ("a.example.com:8443, b.example.com:8443 {" or
+// "http://a.example.com:8080 {").
+func DomainHosts(line string) []string {
+	line = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), "{"))
+	var out []string
+	for _, h := range strings.Split(line, ",") {
+		h = strings.TrimPrefix(strings.TrimSpace(h), "http://")
+		h = strings.TrimSuffix(strings.TrimSuffix(h, ":8443"), ":8080")
+		if h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 func quote(s string) string {
 	if len(s) > 60 {
 		s = s[:60]
@@ -153,6 +180,14 @@ func RenderDomain(ws, sname string, port int, o Options, a ACME) string {
 	}
 	// Internet traffic reaches the edge on :8443 (host 443 → container 8443), so the site lives there; the CA still
 	// connects to 80/443, the alt ports tell Caddy where its challenges actually arrive.
+	if o.DomainExternal { // a tunnel or CDN ends TLS: plain HTTP on the public tier, no certificate asked for
+		hosts := make([]string, len(o.Domains))
+		for i, d := range o.Domains {
+			hosts[i] = "http://" + d + ":8080"
+		}
+		return "# Domain: " + sname + " (" + ws + ")\n" + strings.Join(hosts, ", ") + " {\n" +
+			"    import security_headers\n" + body + "}\n"
+	}
 	hosts := make([]string, len(o.Domains))
 	for i, d := range o.Domains {
 		hosts[i] = d + ":8443"

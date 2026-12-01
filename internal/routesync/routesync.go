@@ -613,7 +613,7 @@ func (s *Syncer) domainRoute(wsID string, sv service, expected map[string]string
 	if s.ACME != nil {
 		acme = s.ACME()
 	}
-	if err := acme.Check(); err != nil { // fail closed: nothing unchecked reaches the Caddyfile
+	if err := acme.Check(); err != nil && !sv.opts.DomainExternal { // fail closed: nothing unchecked reaches the Caddyfile
 		s.refuse(sv.name+": OM_ACME_CA / OM_ACME_EMAIL "+err.Error()+"; no domain for "+wsID+"/"+sv.name+".", nil)
 		return
 	}
@@ -648,8 +648,8 @@ func (s *Syncer) domainOwner(name, self string) string {
 		if len(lines) < 2 {
 			continue
 		}
-		for _, h := range strings.Split(strings.TrimSuffix(strings.TrimSpace(lines[1]), "{"), ",") {
-			if strings.TrimSuffix(strings.TrimSpace(h), ":8443") == name {
+		for _, h := range routes.DomainHosts(lines[1]) {
+			if h == name {
 				return strings.TrimSuffix(base, ".domain")
 			}
 		}

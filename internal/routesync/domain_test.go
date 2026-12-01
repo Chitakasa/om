@@ -70,3 +70,24 @@ func TestDomainRouteACME(t *testing.T) {
 		t.Fatalf("an invalid value must serve no domain: %v %q", exp, out.String())
 	}
 }
+
+func TestDomainRouteExternalConflicts(t *testing.T) {
+	s, out := domainSyncer(t, true)
+	s.ACME = func() routes.ACME { return routes.ACME{CA: "http://bad"} } // ignored for a name behind a tunnel
+	ext := domainSvc("a.example.com")
+	ext.opts.DomainExternal = true
+	exp := map[string]string{}
+	s.domainRoute("ws", ext, exp, map[string]string{})
+	if !strings.Contains(exp["ws-web.domain"], "http://a.example.com:8080") {
+		t.Fatalf("external site missing: %v %q", exp, out.String())
+	}
+	os.WriteFile(filepath.Join(s.D.Routes, "ws-web.domain"), []byte(exp["ws-web.domain"]), 0o644)
+	s.ACME = nil
+	other := domainSvc("a.example.com") // the same name in automatic mode, another service
+	other.name = "api"
+	exp2 := map[string]string{}
+	s.domainRoute("ws", other, exp2, map[string]string{})
+	if len(exp2) != 0 {
+		t.Fatalf("a name served behind a tunnel is taken: %v", exp2)
+	}
+}

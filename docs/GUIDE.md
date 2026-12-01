@@ -489,6 +489,27 @@ The host firewall already lets ports 80/443 in from any source, so `om firewall 
 Reasons and limits: `docs/adr/0007-public-domains.md`. Use `om.net.allow` or a VPN for anything that must
 stay private; a domain is for the whole internet.
 
+#### No public IP (CGNAT, a home line)? Put a tunnel in front
+
+If nobody can reach your ports, a tunnel or CDN that dials out from your side can: it owns the public name,
+ends TLS on its own edge, and sends plain HTTP to you. om runs no tunnel and names none; it only serves the name
+for one. Label the service:
+
+```
+om.domain=app.example.com
+om.domain.tls=external
+```
+
+Then `om public enable` as before. The name is served as plain HTTP on the public tier (`http://app.example.com:8080`
+on the edge) and no certificate is requested (`OM_ACME_CA` and `OM_ACME_EMAIL` do not apply). Same rules as any
+domain: public view only, one owner per name, nothing without `OM_DOMAINS=on`. `om public status` marks these names.
+
+Run the tunnel's client **on the host** (a systemd user unit, for instance) and point it at
+`http://<this machine's LAN address>:80`, sending `Host: app.example.com`. Not at `127.0.0.1`: port 80 there is the
+private tier, which answers only this machine's own names. The client is not an om service and joins no workspace
+network (the edge never does). Anyone on your LAN can also reach the name over plain HTTP, which is no more than the
+public view they already have. The tunnel provider sees the traffic in clear text: that is the price of CGNAT.
+
 ---
 
 ## 10. Connect services across workspaces
