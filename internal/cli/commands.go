@@ -353,7 +353,7 @@ var commands = []*Command{
 	},
 	{
 		Name: "ui",
-		Help: "Open a read-only control page for this machine (loopback only, until you stop it)",
+		Help: "Open the control panel for this machine (loopback only, until you stop it)",
 		Args: []Arg{
 			{Flags: []string{"--port"}, Dest: "port", Default: "0", Help: "Loopback port (default: any free one)"},
 			{Flags: []string{"--no-open"}, Dest: "no_open", Action: "store_true", Help: "Print the address; do not open the browser"},

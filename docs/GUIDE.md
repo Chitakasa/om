@@ -510,13 +510,22 @@ private tier, which answers only this machine's own names. The client is not an 
 network (the edge never does). Anyone on your LAN can also reach the name over plain HTTP, which is no more than the
 public view they already have. The tunnel provider sees the traffic in clear text: that is the price of CGNAT.
 
-### A page for this machine: `om ui`
+### A control panel for this machine: `om ui`
 
-`om ui` prints an address like `http://127.0.0.1:41233/#<secret>` and opens it: a read-only page with the same
-information as `om list`, `om core status`, `om public status`, `om exposure`, `om ports`, `om firewall status` and
-`om doctor`. It listens on this machine only, runs until Ctrl-C (or 30 minutes without a request, `--idle`), and
-cannot change anything. Keep the address to yourself: the part after `#` is the session's secret. To use it from
-another device, tunnel to the loopback port (`ssh -L 41233:127.0.0.1:41233 you@machine`) rather than exposing it.
+`om ui` prints an address like `http://127.0.0.1:41233/#<secret>` and opens it:
+
+- **Overview:** every workspace and its services with state, access, address, CPU and memory; start, stop, restart
+  a service or a whole workspace, and follow its logs live.
+- **Core:** om's containers, restart one (type its name to confirm), run `om doctor`.
+- **Domains:** turn public domains on or off (type `on` to confirm), set the certificate authority and contact.
+- **Settings:** every `om.env` value, checked by om before it is saved; secrets stay hidden.
+- **Reports:** who can reach what, ports, firewall, doctor, version.
+
+Each button runs the om command you would type, in that workspace's folder, and shows its output as it comes. It
+listens on this machine only, runs until Ctrl-C (or 30 minutes without a request, `--idle`), and never runs anything
+that needs sudo (`om firewall apply`, `om boot`: use a terminal). Keep the address to yourself: the part after `#`
+is the session's secret. On a server, reach it through SSH rather than exposing it:
+`ssh -L 41233:127.0.0.1:41233 you@server om ui --no-open --port 41233`, then open the printed address here.
 
 ---
 
