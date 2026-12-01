@@ -21,6 +21,22 @@ The contact address given to the certificate authority for `om.domain` sites (ex
 - **Change it with:** `om config set OM_ACME_EMAIL=<value>`
 - **Then run:** `om public enable`
 
+## `OM_BACKUP_DIR`
+
+Where `om backup` writes, one folder per workspace and per backup. `auto`: `backups/` in om's state folder. Backups hold your services' data: keep the folder private, and copy it off this machine with the tool you use for that (borg, restic, rclone).
+
+- **Default:** `auto`
+- **Accepts:** `auto` or an absolute path
+- **Change it with:** `om config set OM_BACKUP_DIR=<value>`
+
+## `OM_BACKUP_KEEP`
+
+How many backups `om backup` keeps per workspace; older ones are removed after a new one is written. `--keep` overrides it.
+
+- **Default:** `7`
+- **Accepts:** 1-365, default 7
+- **Change it with:** `om config set OM_BACKUP_KEEP=<value>`
+
 ## `OM_DOMAINS`
 
 Serves the `om.domain` names of services on the internet over HTTPS (automatic Let's Encrypt certificates, public view only). `off` (default): no domain is served and every domain route is removed. See docs/adr/0007-public-domains.md.

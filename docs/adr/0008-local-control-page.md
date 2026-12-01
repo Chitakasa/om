@@ -20,7 +20,8 @@ way such tools get taken over. om has no daemon and no login system, and must no
   reading). Reports: `list`, `status`, `routes`, `config show` (JSON), `exposure`, `ports`, `firewall status`,
   `public status`, `doctor --json`, `version`, plus the engine's `stats` for CPU and memory. Actions, from a fixed
   table: `start|stop|restart [service]`, `core restart <container>`, `public enable|disable`,
-  `config set|unset` and `logs [-f]`. Arguments are checked before om sees them (names by pattern, no leading `-`,
+  `config set|unset`, `logs [-f]`, `backup now`, `backup verify <name>` and `restore <name> --yes` (the
+  restore needs the workspace's name typed, checked by the server). Arguments are checked before om sees them (names by pattern, no leading `-`,
   one-line values), one action runs at a time, and the risky ones (`public enable`, `core restart`) need a word typed
   by the user that the **server** compares, not just the page.
 - Not offered: anything that needs sudo (`firewall apply`, `boot`), secrets' values (settings marked `***` stay

@@ -96,6 +96,8 @@ func (a *App) Dispatch(ns Namespace) error {
 		return a.cmdBoot(ns)
 	case "public":
 		return a.cmdPublic(ns)
+	case "backup":
+		return a.cmdBackup(root, ns)
 	case "ui":
 		return a.cmdUI(ns)
 	case "secrets":
@@ -142,6 +144,8 @@ func (a *App) Dispatch(ns Namespace) error {
 	switch cmd {
 	case "down":
 		return a.cmdDown(root, ns)
+	case "restore":
+		return a.cmdRestore(root, ns)
 	case "start":
 		return a.cmdStart(root, ns)
 	case "stop":
