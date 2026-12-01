@@ -81,6 +81,15 @@ The first port of the block of 200 that gives each private web service its own p
 - **Change it with:** `om config set OM_PRIVATE_PORT_BASE=<value>`
 - **Then run:** `om core restart, then om firewall apply`
 
+## `OM_PUBLIC`
+
+Serves the `om.domain` names of services on the internet over HTTPS (automatic Let's Encrypt certificates, public view only). `off` (default): no domain is served and every domain route is removed. See docs/adr/0007-public-domains.md.
+
+- **Default:** `off`
+- **Accepts:** `off` or `on`
+- **Change it with:** `om config set OM_PUBLIC=<value>`
+- **Then run:** `om core reload`
+
 ## `OM_PUBLIC_PORT_BASE`
 
 The first port of the block of 200 that serves public web services on the LAN and VPN addresses. See `OM_PRIVATE_PORT_BASE`.

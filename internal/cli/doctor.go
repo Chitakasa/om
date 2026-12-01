@@ -22,6 +22,7 @@ import (
 	"github.com/Chitakasa/om/internal/netdetect"
 	"github.com/Chitakasa/om/internal/policy"
 	"github.com/Chitakasa/om/internal/py"
+	"github.com/Chitakasa/om/internal/routes"
 	"github.com/Chitakasa/om/internal/settings"
 	"github.com/Chitakasa/om/internal/state"
 	"github.com/Chitakasa/om/internal/workspace"
@@ -1288,6 +1289,54 @@ func (a *App) docHost() []docCheck {
 	}
 }
 
+// docOptional are the checks listed only while their feature is in use: public domains (OM_PUBLIC=on, or a domain
+// route is left behind).
+func (a *App) docOptional() []docCheck {
+	if files, _ := filepath.Glob(filepath.Join(a.D.Routes, "*.domain")); len(files) > 0 || a.publicOn() {
+		return []docCheck{{"Public domains", a.docPublicDomains}}
+	}
+	return nil
+}
+
+func (a *App) publicOn() bool { return strings.ToLower(a.Settings().Get("OM_PUBLIC", "off")) == "on" }
+
+// docPublicDomains checks the om.domain routes against OM_PUBLIC: none may exist while it is off, every name must be
+// a valid public host name that resolves, and no private route may share a name with one.
+func (a *App) docPublicDomains(string) docResult {
+	files, _ := filepath.Glob(filepath.Join(a.D.Routes, "*.domain"))
+	if !a.publicOn() {
+		if len(files) > 0 {
+			return dr(docFail, fmt.Sprintf("%d domain route(s) exist while OM_PUBLIC=off", len(files)), "om public disable")
+		}
+		return dr(docPass, "off", "")
+	}
+	var names, bad, unresolved []string
+	for _, f := range files {
+		lines, err := readFirstLines(f, 2)
+		if err != nil || len(lines) < 2 {
+			continue
+		}
+		for _, h := range strings.Split(strings.TrimSuffix(strings.TrimSpace(lines[1]), "{"), ",") {
+			h = strings.TrimSuffix(strings.TrimSpace(h), ":8443")
+			names = append(names, h)
+			if !routes.ValidDomain(h) {
+				bad = append(bad, h)
+			} else if addrs, err := net.LookupHost(h); err != nil || len(addrs) == 0 {
+				unresolved = append(unresolved, h)
+			}
+		}
+	}
+	switch {
+	case len(bad) > 0:
+		return dr(docFail, "not a public host name: "+strings.Join(bad, ", "), "fix om.domain, then om reload")
+	case len(unresolved) > 0:
+		return dr(docWarn, "no DNS record yet: "+strings.Join(unresolved, ", "), "point an A/AAAA record at this machine; certificates cannot be issued until it resolves")
+	case len(names) == 0:
+		return dr(docPass, "on; no service has an om.domain", "")
+	}
+	return dr(docPass, fmt.Sprintf("%d name(s) served over HTTPS (%s)", len(names), strings.Join(names, ", ")), "")
+}
+
 type docRow struct {
 	title string
 	docResult
@@ -1312,6 +1361,7 @@ func (a *App) cmdDoctor(ns Namespace) error {
 		rows = append(rows, runDocChecks(a.docPerimeter(), rt)...)
 	}
 	rows = append(rows, runDocChecks(a.docHost(), rt)...)
+	rows = append(rows, runDocChecks(a.docOptional(), rt)...)
 	fails, warns := 0, 0
 	for _, r := range rows {
 		switch r.status {

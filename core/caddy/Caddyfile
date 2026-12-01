@@ -184,6 +184,7 @@ https://localhost, https://dashboard.localhost, https://*.dashboard.localhost, {
 # core.d: om's own routes (OM_HOME); conf.d: generated workspace routes (OM_STATE_DIR)
 import /etc/caddy/core.d/*.caddy
 import /etc/caddy/conf.d/*.caddy
+import /etc/caddy/conf.d/*.domain
 
 # ==============================================================================
 # 4. CATCH-ALLS — any other Host/SNI is dropped

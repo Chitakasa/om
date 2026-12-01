@@ -352,6 +352,13 @@ var commands = []*Command{
 		},
 	},
 	{
+		Name: "public",
+		Help: "Serve services' om.domain names on the internet over HTTPS (off by default)",
+		Args: []Arg{
+			{Dest: "action", Nargs: "?", Choices: []string{"enable", "disable", "status"}, Default: "status", Help: "enable, disable or status (default)"},
+		},
+	},
+	{
 		Name: "secrets",
 		Help: "Service secrets (age): init, set <project>/<name>, list, rekey; decrypt / migrate <file> <project>/<name> read and move old om-v2 files",
 		Args: []Arg{
@@ -427,7 +434,7 @@ var helpGroups = []HelpGroup{
 	{"Everyday", []string{"init", "add", "start", "stop", "restart", "status", "logs", "doctor"}},
 	{"Services", []string{"edit", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
 	{"Deploy and GitOps", []string{"sync", "autosync", "drift", "lock", "log", "rollback", "fsck", "secrets", "policy"}},
-	{"Network and security", []string{"exposure", "vpn", "firewall", "auth", "links", "network", "egress", "ports"}},
+	{"Network and security", []string{"exposure", "vpn", "public", "firewall", "auth", "links", "network", "egress", "ports"}},
 	{"Platform and upkeep", []string{"core", "config", "boot", "notify", "list", "prune", "scan", "reload", "down", "docs", "completion", "version", "upgrade", "uninstall"}},
 }
 

@@ -94,6 +94,8 @@ func (a *App) Dispatch(ns Namespace) error {
 		return a.cmdFirewall(ns)
 	case "boot":
 		return a.cmdBoot(ns)
+	case "public":
+		return a.cmdPublic(ns)
 	case "secrets":
 		return a.cmdSecrets(root, ns)
 	case "vpn":

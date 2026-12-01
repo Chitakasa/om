@@ -1,7 +1,7 @@
 <!-- Generated from the code (internal/cli/refdocs.go): do not edit. Run `go test ./internal/cli -run TestReferenceDocs -update` after a change. -->
 # What `om doctor` checks
 
-`om doctor` runs 37 checks and prints one line each: **PASS**, **WARN** (works, but look at it) or **FAIL** (fix it; the line says how). It exits 1 when any check fails, and `om doctor --json` prints the same results for scripts. Run it after any change to the network or the core. For symptoms and their fixes, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+`om doctor` runs 38 checks and prints one line each: **PASS**, **WARN** (works, but look at it) or **FAIL** (fix it; the line says how). It exits 1 when any check fails, and `om doctor --json` prints the same results for scripts. Run it after any change to the network or the core. For symptoms and their fixes, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Basics
 
@@ -162,3 +162,11 @@ Every registered workspace's folder still exists.
 ### Orphan routes
 
 Routes of workspaces whose folder is gone (deleted without `om remove`).
+
+## Optional
+
+Listed only while the feature is in use.
+
+### Public domains
+
+Only listed while `OM_PUBLIC=on` or a domain route exists. No domain route may exist while `OM_PUBLIC=off`; every `om.domain` name is a valid public host name and has a DNS record.

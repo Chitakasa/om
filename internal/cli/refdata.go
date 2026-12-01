@@ -36,6 +36,8 @@ var settingAbout = map[string][2]string{
 		"Extra inbound UDP ports the host firewall lets through."},
 	"OM_POLICY": {"`enforce` or `warn`",
 		"The deploy policy gate: privileged containers, host namespaces, `ports:`, engine sockets and sensitive mounts. `enforce` refuses the compose file and names the fix; `warn` only reports. See `om policy check`."},
+	"OM_PUBLIC": {"`off` or `on`",
+		"Serves the `om.domain` names of services on the internet over HTTPS (automatic Let's Encrypt certificates, public view only). `off` (default): no domain is served and every domain route is removed. See docs/adr/0007-public-domains.md."},
 	"OM_SIGNED": {"`auto`, `warn` or `enforce`",
 		"Signed deploys: a clean commit must be signed by a key in the workspace's `.om/allowed_signers`. `auto` enforces as soon as git is set up to sign with an SSH key, and warns otherwise. A dirty tree always runs as an unsigned dev generation."},
 }
@@ -78,5 +80,6 @@ var doctorDocs = map[string]string{
 	"Secret files":      "Files that hold secrets are readable by their owner only (POSIX; Windows follows the profile's ACLs).",
 	"State":             "om's program folder must hold no machine state (CA key, edge token, registry).",
 	"Registry":          "Every registered workspace's folder still exists.",
+	"Public domains":    "Only listed while `OM_PUBLIC=on` or a domain route exists. No domain route may exist while `OM_PUBLIC=off`; every `om.domain` name is a valid public host name and has a DNS record.",
 	"Orphan routes":     "Routes of workspaces whose folder is gone (deleted without `om remove`).",
 }
