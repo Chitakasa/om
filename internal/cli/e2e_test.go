@@ -162,7 +162,31 @@ func normalizeEngine(s string) string {
 	s = regexp.MustCompile(`[^\s:]*/[A-Za-z0-9_]+\.cfg`).ReplaceAllString(s, "/tmp/X.cfg")
 	s = strings.ReplaceAll(s, "~/.local/state/om/bin/om-dashboard\n", "")
 	s = reCounts.ReplaceAllString(s, "  N failure(s), M warning(s)")
-	return sortRuns(sortRuns(s, "  - Removed stale route "), "~/.local/state/om/")
+	s = sortRuns(sortRuns(s, "  - Removed stale route "), "~/.local/state/om/")
+	// `om prune` lists images by id and removes them in that order; an id is the hash of a reference that holds the
+	// registry's digest of a moving tag (nginx:alpine, node:24-alpine), so the order changes whenever upstream moves one.
+	s = sortRunsRe(s, reImageRow)
+	return sortRuns(s, "podman rmi ")
+}
+
+var reImageRow = regexp.MustCompile(`^  \S+ +HEX +[0-9.]+ [KMG]B$`)
+
+// sortRunsRe is sortRuns for the lines that match re.
+func sortRunsRe(s string, re *regexp.Regexp) string {
+	lines := strings.Split(s, "\n")
+	for i := 0; i < len(lines); {
+		if !re.MatchString(lines[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(lines) && re.MatchString(lines[j]) {
+			j++
+		}
+		sort.Strings(lines[i:j])
+		i = j
+	}
+	return strings.Join(lines, "\n")
 }
 
 // TestE2EEngineMatchesPython runs the commands that need a container engine (start, stop, update, core, sync,
