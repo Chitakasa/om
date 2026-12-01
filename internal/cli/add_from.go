@@ -96,8 +96,17 @@ func copyComposeSource(dir, file string, isDir bool, dest string) (composePath s
 		return "", 0, nil, fmt.Errorf("%s is itself an om workspace; point --from at a service folder", dir)
 	}
 	var total int64
-	skipped := 0
+	skipped, unreadable := 0, 0
 	err = filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
+		// A running container's data is often owned by its sub-users, so this account cannot read it: leave it
+		// out (the compose file itself must still be readable, or the import fails when it reads it).
+		if err != nil && errors.Is(err, fs.ErrPermission) {
+			unreadable++
+			if e != nil && e.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -124,13 +133,21 @@ func copyComposeSource(dir, file string, isDir bool, dest string) (composePath s
 			return fmt.Errorf("%s is too big to copy (over %d files or %d MB): point --from at the compose folder only", dir, maxImportFiles, maxImportBytes>>20)
 		}
 		total += info.Size()
-		return copyFile(p, filepath.Join(dest, rel), info.Mode().Perm())
+		err = copyFile(p, filepath.Join(dest, rel), info.Mode().Perm())
+		if errors.Is(err, fs.ErrPermission) {
+			unreadable++
+			return nil
+		}
+		return err
 	})
 	if err != nil {
 		return "", 0, nil, err
 	}
 	if skipped > 0 {
 		notes = append(notes, fmt.Sprintf("left out %d .git, node_modules or symlink entries", skipped))
+	}
+	if unreadable > 0 {
+		notes = append(notes, fmt.Sprintf("left out %d entries this account cannot read (files a container owns, such as its data)", unreadable))
 	}
 	rel, _ := filepath.Rel(dir, file)
 	return filepath.Join(dest, rel), files, notes, nil

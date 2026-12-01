@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -214,4 +215,32 @@ func afterEdit(configJSON, folder string) string {
 	cfg["networks"] = map[string]any{"default": map[string]any{"name": "ws_net", "external": true}}
 	b, _ := json.Marshal(cfg)
 	return string(b)
+}
+
+func TestCopyLeavesOutWhatItCannotRead(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs POSIX permissions and a non-root user")
+	}
+	src := t.TempDir()
+	os.WriteFile(filepath.Join(src, "compose.yml"), []byte("services:\n  a:\n    image: nginx:1\n"), 0o644)
+	os.MkdirAll(filepath.Join(src, "data", "cache"), 0o755)
+	os.WriteFile(filepath.Join(src, "data", "secret.db"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(src, "data", "cache", "c"), []byte("x"), 0o644)
+	os.Chmod(filepath.Join(src, "data", "secret.db"), 0)
+	os.Chmod(filepath.Join(src, "data", "cache"), 0)
+	defer os.Chmod(filepath.Join(src, "data", "cache"), 0o755)
+	dest := filepath.Join(t.TempDir(), "out")
+	path, _, notes, err := copyComposeSource(src, filepath.Join(src, "compose.yml"), true, dest)
+	if err != nil {
+		t.Fatalf("an unreadable data folder must not stop the copy: %v", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the compose file is copied: %v", err)
+	}
+	if !strings.Contains(strings.Join(notes, "\n"), "left out 2 entries this account cannot read") {
+		t.Errorf("notes %q", notes)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "data", "secret.db")); err == nil {
+		t.Error("an unreadable file is not copied")
+	}
 }
