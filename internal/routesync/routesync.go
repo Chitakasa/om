@@ -43,6 +43,8 @@ type Syncer struct {
 	VPNAllow func() []string
 	// PublicDomains reports OM_DOMAINS=on: only then are om.domain names served.
 	PublicDomains func() bool
+	// ACME returns OM_ACME_CA and OM_ACME_EMAIL for the domain sites.
+	ACME func() routes.ACME
 	// NetPolicyEnforced reports whether the host firewall carries a service's address rule.
 	NetPolicyEnforced func(key string, pol map[string]any) bool
 	// ReloadCaddy hot-reloads the edge's route table.
@@ -607,6 +609,14 @@ func (s *Syncer) domainRoute(wsID string, sv service, expected map[string]string
 	if s.PublicDomains == nil || !s.PublicDomains() {
 		return
 	}
+	var acme routes.ACME
+	if s.ACME != nil {
+		acme = s.ACME()
+	}
+	if err := acme.Check(); err != nil { // fail closed: nothing unchecked reaches the Caddyfile
+		s.refuse(sv.name+": OM_ACME_CA / OM_ACME_EMAIL "+err.Error()+"; no domain for "+wsID+"/"+sv.name+".", nil)
+		return
+	}
 	for _, d := range sv.opts.Domains {
 		if other := claimed[d]; other != "" {
 			s.refuse(sv.name+": om.domain "+d+" is already served by "+other+"; no domain for "+wsID+"/"+sv.name+".", nil)
@@ -620,7 +630,7 @@ func (s *Syncer) domainRoute(wsID string, sv service, expected map[string]string
 	for _, d := range sv.opts.Domains {
 		claimed[d] = wsID + "/" + sv.name
 	}
-	expected[wsID+"-"+sv.name+".domain"] = routes.RenderDomain(wsID, sv.name, sv.port, sv.opts)
+	expected[wsID+"-"+sv.name+".domain"] = routes.RenderDomain(wsID, sv.name, sv.port, sv.opts, acme)
 }
 
 // domainOwner returns the file (without suffix) of another generated domain route that serves name, "" if none.

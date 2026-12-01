@@ -24,6 +24,7 @@ import (
 	"github.com/Chitakasa/om/internal/notify"
 	"github.com/Chitakasa/om/internal/py"
 	"github.com/Chitakasa/om/internal/registry"
+	"github.com/Chitakasa/om/internal/routes"
 	"github.com/Chitakasa/om/internal/routesync"
 	"github.com/Chitakasa/om/internal/sched"
 	"github.com/Chitakasa/om/internal/secrets"
@@ -218,8 +219,11 @@ func (a *App) wire() {
 	a.Core.NewWatcher = core.NewLinuxWatcher(a.Eng)
 	a.Net = network.Net{D: d, Eng: a.Eng}
 	a.Syncer = &routesync.Syncer{D: d, Reg: a.Reg, Eng: a.Eng, Stream: a.Stream, Out: a.Out,
-		Run:               func(cmd []string, dir string, env []string) state.Result { return a.RunIn(cmd, dir, env) },
-		VPNAllow:          func() []string { return a.Settings().VPNAllow() },
+		Run:      func(cmd []string, dir string, env []string) state.Result { return a.RunIn(cmd, dir, env) },
+		VPNAllow: func() []string { return a.Settings().VPNAllow() },
+		ACME: func() routes.ACME {
+			return routes.ACME{CA: strings.TrimSpace(a.Settings().Get("OM_ACME_CA", "default")), Email: strings.TrimSpace(a.Settings().Get("OM_ACME_EMAIL", ""))}
+		},
 		PublicDomains:     func() bool { return strings.ToLower(a.Settings().Get("OM_DOMAINS", "off")) == "on" },
 		NetPolicyEnforced: func(key string, pol map[string]any) bool { return a.FW.NetPolicyEnforced(key, pol) },
 		ReloadCaddy:       func(rt, ws string, quiet bool) bool { return a.Core.ReloadCaddy(rt, ws, quiet) }}

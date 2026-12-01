@@ -20,7 +20,12 @@ func (a *App) cmdPublic(ns Namespace) error {
 			want = "on"
 		}
 		if (want == "on") == on {
-			a.p("  Public domains are already %s.", want)
+			if want == "on" { // run again after changing OM_ACME_CA / OM_ACME_EMAIL: the routes are rewritten
+				a.resyncAllRoutes(rt)
+				a.p("  Public domains are already on; every route was refreshed.")
+				return nil
+			}
+			a.p("  Public domains are already off.")
 			return nil
 		}
 		if err := settings.Set(a.D, "OM_DOMAINS", want); err != nil {
