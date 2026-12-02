@@ -4,9 +4,9 @@
 
 ## 1.0.0 — 2026-12-03
 
-The first published release. The core has run for real on Linux (Arch, rootless Podman), from a source checkout; macOS,
-Windows, other Linux setups, the core started from the single binary, two-machine sync and public domains against a
-real certificate authority are not verified yet (docs/REMAINING.md).
+The first published release. The core has run for real on Linux (Arch, rootless Podman), also from the published single
+binary installed system-wide; macOS, Windows, other Linux setups, two-machine sync and public domains against a real
+certificate authority are not verified yet (docs/REMAINING.md).
 
 ### om is one file (2026-12-03)
 - The binary carries the core's compose file and the documents. Install with one line (`install.sh` piped to `sh`,
