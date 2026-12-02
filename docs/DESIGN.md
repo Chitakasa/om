@@ -215,6 +215,22 @@ Not Kubernetes (one machine, no cluster). Not a hosting platform (no tenants, no
 websites). Not a VPN, identity provider or certificate authority — it uses yours. Not a replacement
 for the container engine or Caddy — it orchestrates them.
 
+## Scope: what gets in
+
+om does not compete on breadth. Portainer, Coolify and the like will always have more screens; om's claim is
+narrower and does not date: **a self-hosted setup that is secure by construction and proven so, on one binary
+with no daemon.** A change belongs in om only if it passes three tests:
+
+1. **It is a consequence of a fixed law or principle above**, not a new capability bolted on. A feature that
+   needs a special case for one product is refused; one that a label can express is welcome.
+2. **It has a CLI form first.** The control panel, the catalog and `om ui --ssh` are conveniences over commands
+   that already exist (every panel action runs an om command line); none of them may do what the terminal cannot.
+3. **It is checked.** A promise without a probe in `om doctor`, a test or an attack case is a hope, not a
+   feature.
+
+What has been proven on real machines is stated in `docs/REMAINING.md`; what has not (macOS and Windows hosts,
+`om ui --ssh` over a real SSH server, two-machine sync) stays listed there until someone has run it.
+
 ---
 
 ## Threat model
