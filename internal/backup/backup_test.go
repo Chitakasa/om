@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -194,7 +195,7 @@ func TestCreateStopsCopiesHashesAndStarts(t *testing.T) {
 		t.Errorf("a fresh backup must verify: %v", problems)
 	}
 	st, _ := os.Stat(dir)
-	if st.Mode().Perm() != 0o700 {
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o700 { // Windows has no Unix modes
 		t.Errorf("a backup holds data: mode %v", st.Mode().Perm())
 	}
 	for _, c := range f.calls {
