@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-## 1.0.1 — 2026-12-03
+### Ports for a second om, and build commits (2026-12-03)
+- When something else holds om's ports, `om setup` and `om core start` in a terminal offer a free set (front door and
+  all three port blocks) and save it. A second user's `om setup` leaves VPN trust and the firewall to the first.
+- `om version` names the commit the binary was built from, so two builds of one version can be told apart.
 
 ### `om list --prune` says which networks it had to leave
 - A network that containers still use is never forced away, but prune said nothing and had already forgotten those

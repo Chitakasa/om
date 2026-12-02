@@ -1,0 +1,59 @@
+package cli
+
+import (
+	"bufio"
+	"bytes"
+	"strings"
+	"testing"
+
+	"github.com/Chitakasa/om/internal/state"
+)
+
+// portsApp is an om whose core is not running, on a machine where another om holds the default ports.
+func portsApp(t *testing.T, answer string, taken ...int) (*App, *bytes.Buffer) {
+	t.Helper()
+	a := sandboxApp(t)
+	var out bytes.Buffer
+	a.Out, a.Interactive, a.In = &out, true, bufio.NewReader(strings.NewReader(answer))
+	fake := func([]string) state.Result { return state.Result{Code: 1} }
+	a.Run, a.Eng.Run = fake, fake
+	held := map[int]bool{}
+	for _, p := range taken {
+		held[p] = true
+	}
+	a.PortTaken = func(p int) bool { return held[p] }
+	if err := a.Core.EnsureCorePrerequisites(); err != nil {
+		t.Fatal(err)
+	}
+	priv, pub, stream := state.PrivatePortBase, state.PublicPortBase, state.StreamPortBase
+	t.Cleanup(func() { state.SetPortBases(priv, pub, stream) })
+	return a, &out
+}
+
+func TestTakenPortsAreReplacedByAFreeSetOnAYes(t *testing.T) {
+	a, out := portsApp(t, "\n", 80, 443, 20000, 23007) // the first spare set is partly taken
+	a.offerFreePorts("podman")
+	http, https := a.Settings().EdgePorts()
+	priv, pub, stream, problem := a.Settings().PortBases()
+	if http != 8082 || https != 8445 || priv != 26000 || pub != 27000 || stream != 28000 || problem != "" {
+		t.Errorf("%d %d %d %d %d %q\n%s", http, https, priv, pub, stream, problem, out.String())
+	}
+	if state.PrivatePortBase != 26000 {
+		t.Error("the running command kept the old block")
+	}
+}
+
+func TestPortsStayOtherwise(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer      string
+		interactive bool
+		taken       []int
+	}{"no": {"n\n", true, []int{80}}, "free": {"\n", true, nil}, "no terminal": {"", false, []int{80}}, "closed input": {"", true, []int{80}}} {
+		a, out := portsApp(t, c.answer, c.taken...)
+		a.Interactive = c.interactive
+		a.offerFreePorts("podman")
+		if http, _ := a.Settings().EdgePorts(); http != 80 {
+			t.Errorf("%s: moved to %d\n%s", name, http, out.String())
+		}
+	}
+}

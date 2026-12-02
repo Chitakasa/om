@@ -127,7 +127,11 @@ func (a *App) Dispatch(ns Namespace) error {
 	case "upgrade":
 		return a.cmdUpgrade(ns)
 	case "version":
-		a.p("om %s", a.Version)
+		if a.Build != "" {
+			a.p("om %s (%s)", a.Version, a.Build)
+		} else {
+			a.p("om %s", a.Version)
+		}
 		return nil
 	case "sync":
 		return a.cmdSync(root, ns)

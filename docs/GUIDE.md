@@ -68,7 +68,7 @@ settings, state and workspaces stay. When it asks, let it restart the core; `~/.
 
 **System packages** ship the one binary (Arch: `makepkg -si` in `packaging/arch`); each user then runs `om setup`.
 Update with the package manager, then `om core restart`; `om upgrade` refuses. One core per machine can hold ports
-80/443: a second user needs ports of its own ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)).
+80/443: for a second user, `om setup` offers a free set of ports ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)).
 
 An existing workspace on another machine: `git clone <repo> && cd <repo> && om start` — om registers
 it, starts the core and pins nothing new (the lock comes with the repo). Secrets: see §8.
