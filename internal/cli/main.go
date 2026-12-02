@@ -148,6 +148,8 @@ func (a *App) Dispatch(ns Namespace) error {
 		return a.cmdDown(root, ns)
 	case "restore":
 		return a.cmdRestore(root, ns)
+	case "rename":
+		return a.cmdRename(root, ns)
 	case "start":
 		return a.cmdStart(root, ns)
 	case "stop":

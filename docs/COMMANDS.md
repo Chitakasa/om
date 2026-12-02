@@ -648,6 +648,19 @@ om list [--json] [--prune]
 | `--json` | Machine-readable output |
 | `--prune` | Forget workspaces whose folder no longer exists |
 
+### `om rename`
+
+Give this workspace a new id, taking its data, ports and deploy history along
+
+```text
+om rename <new_id> [--yes]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `new_id` | The new workspace id |
+| `--yes` | Do not ask for the name |
+
 ### `om prune`
 
 List images nothing uses and no lock pins; --yes removes them
