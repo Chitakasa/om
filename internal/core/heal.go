@@ -71,12 +71,7 @@ func (c *Core) Heal(runtime string) (string, error) {
 		}
 		return strings.Join(append(notes, reason+"; core "+res), "; "), nil
 	}
-	var ids []string
-	for id := range c.Reg.Read() {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	failed := c.Eng.ConnectRouter(runtime, ids)
+	failed := c.attachRouter(runtime)
 	links.Sync(c.LinksRunner(), runtime) // recreated containers lose their link networks; put them back
 	c.Egress.Reload(runtime)
 	sick, err := c.RestartUnhealthy(runtime, 0)

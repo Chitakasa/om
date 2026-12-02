@@ -520,3 +520,74 @@ func TestRefreshDashboardRestartsOnlyWhenTheCopyChanged(t *testing.T) {
 		t.Errorf("a copy that is current was restarted again (%d)", restarts)
 	}
 }
+
+// TestRouterIsAttachedEvenWhenTheCoreDoesNotStayUp: compose recreates the router before the dashboard (say) dies;
+// the router must still be put on every workspace's networks, or every route of every workspace returns 502.
+func TestRouterIsAttachedEvenWhenTheCoreDoesNotStayUp(t *testing.T) {
+	t.Setenv("OM_STATE_DIR", t.TempDir())
+	d := state.NewDirs()
+	os.MkdirAll(filepath.Dir(d.Registry), 0o755)
+	os.WriteFile(d.Registry, []byte(`{"lab":{"path":"/srv/lab"},"home":{"path":"/srv/home"}}`), 0o644)
+	reg := registry.New(d)
+	var connects []string
+	run := func(c []string) state.Result {
+		k := strings.Join(c, " ")
+		switch {
+		case strings.Contains(k, "container inspect") && strings.HasSuffix(k, " om_dashboard"):
+			return state.Result{Stdout: "false 0\n"}
+		case strings.Contains(k, "container inspect -f {{.State.Running}}"):
+			return state.Result{Stdout: "true 4242\n"}
+		case strings.Contains(k, "network connect"):
+			connects = append(connects, c[len(c)-2]+" "+c[len(c)-1])
+		case strings.Contains(k, "network exists"), strings.Contains(k, "network inspect"):
+			return state.Result{}
+		}
+		return state.Result{}
+	}
+	eng := engine.New(reg)
+	eng.OS, eng.ProcRoot = "linux", t.TempDir()
+	os.MkdirAll(filepath.Join(eng.ProcRoot, "4242"), 0o755)
+	eng.Run, eng.Getenv = run, func(string) string { return "" }
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	var out bytes.Buffer
+	c := &Core{D: d, Reg: reg, Eng: eng, Out: &out, Run: run, GOOS: "linux",
+		Now: func() time.Time { return now }, Sleep: func(x time.Duration) { now = now.Add(x) }}
+	if c.finishUp("podman", true) {
+		t.Error("a core whose dashboard did not stay up is not up")
+	}
+	got := strings.Join(connects, ",")
+	for _, want := range []string{"lab_net om_router", "home_net om_router"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the router was not attached to %s: %s", strings.Fields(want)[0], got)
+		}
+	}
+	if !strings.Contains(out.String(), "om_dashboard is not running") {
+		t.Errorf("the failure is reported: %s", out.String())
+	}
+	connects = nil
+	if c.finishUp("podman", false); len(connects) == 0 {
+		t.Error("even when compose itself failed, the router is attached")
+	}
+}
+
+func TestADynamicDashboardBinaryIsRefused(t *testing.T) {
+	sh := "/bin/sh"
+	if runtime.GOOS != "linux" || !dynamicELF(sh) {
+		t.Skip("needs a dynamically linked /bin/sh (Linux)")
+	}
+	t.Setenv("OM_STATE_DIR", t.TempDir())
+	d := state.NewDirs()
+	dst := filepath.Join(d.State, "bin", DashboardBinName)
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	os.WriteFile(dst, []byte("the copy that works"), 0o755)
+	c := &Core{D: d, DashboardBinary: func() (string, error) { return sh, nil }}
+	if _, err := c.installDashboardBinaryChanged(); err == nil || !strings.Contains(err.Error(), "CGO_ENABLED=0") {
+		t.Errorf("a dynamic binary was accepted: %v", err)
+	}
+	if b, _ := os.ReadFile(dst); string(b) != "the copy that works" {
+		t.Error("the working copy was replaced")
+	}
+	if dynamicELF(dst) || dynamicELF(filepath.Join(t.TempDir(), "missing")) {
+		t.Error("not ELF, or missing: not dynamic")
+	}
+}

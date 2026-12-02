@@ -1,6 +1,7 @@
 package core
 
 import (
+	"debug/elf"
 	"fmt"
 	"io"
 	"os"
@@ -34,6 +35,9 @@ func (c *Core) installDashboardBinaryChanged() (bool, error) {
 	si, err := os.Stat(src)
 	if err != nil {
 		return false, err
+	}
+	if dynamicELF(src) {
+		return false, fmt.Errorf("%s is dynamically linked, so the dashboard's Alpine container cannot run it: build om with CGO_ENABLED=0 (install.sh does); the copy in use is kept", src)
 	}
 	if di, err := os.Stat(dst); err == nil && di.Size() == si.Size() && !di.ModTime().Before(si.ModTime()) {
 		return false, nil
@@ -78,4 +82,20 @@ func (c *Core) RefreshDashboard(runtime string) bool {
 		return false
 	}
 	return c.Run(c.Eng.Lifecycle(runtime, "restart", "om_dashboard")).Code == 0
+}
+
+// dynamicELF reports an ELF program that needs a dynamic loader (a PT_INTERP header): built with cgo, it runs on the
+// machine that built it but not in the dashboard's Alpine container. Anything else (not ELF, unreadable) is not.
+func dynamicELF(path string) bool {
+	f, err := elf.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	for _, p := range f.Progs {
+		if p.Type == elf.PT_INTERP {
+			return true
+		}
+	}
+	return false
 }

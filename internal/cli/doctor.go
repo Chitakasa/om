@@ -858,7 +858,17 @@ func (a *App) docLANTier(string) docResult {
 }
 
 func (a *App) docLocalhostDNS(string) docResult {
-	if addrs, err := net.LookupHost("om-doctor.dashboard.localhost"); err == nil && len(addrs) > 0 {
+	const h = "om-doctor.dashboard.localhost"
+	ok := false
+	if addrs, err := net.LookupHost(h); err == nil && len(addrs) > 0 {
+		ok = true
+	}
+	// om is a static binary: Go's own resolver skips the system's (nss-myhostname, systemd-resolved), which is what
+	// curl and the other command-line tools use. Ask the system the way they do.
+	if !ok && a.GOOS == "linux" {
+		ok = a.Run([]string{"getent", "hosts", h}).Code == 0
+	}
+	if ok {
 		return dr(docPass, "*.localhost resolves on this OS", "")
 	}
 	return dr(docWarn, "*.localhost names don't resolve for CLI tools on this OS (browsers still resolve them)", "Use browsers for <ws>.<svc>.localhost, or add entries to your hosts file.")
