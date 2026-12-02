@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### `om ui`: every om command, from the CLI's own table (2026-12-02)
+- The control panel now runs **every om command**: an **All commands** page builds a form for each from the CLI's command table, so a new command is in the panel the day it lands (a test fails until it is classed). Each command shows the exact `om …` line before it runs, with a Copy button; JSON output is also shown as a table.
+- **Ctrl K** (⌘K) searches commands, pages and services. The Overview refreshes itself when a container starts or stops (from the engine's events), and gains **Add a service** and **Edit** per service; Core gains reload and update; Backups gains the schedule; logs gain a filter.
+- Commands that are hard to undo ask for a typed word the server checks (`remove` asks for the service's name, `restore`/`rollback`/`down` the workspace's); `stop --all`, `sync --force` and `prune --yes` count as such. Commands that need sudo or a terminal are shown to paste, never run. Passwords and secret values go to the command's input, never its command line. Decision: `docs/adr/0008-local-control-page.md`.
+
 ### Backups: `om backup` and `om restore` (2026-12-02)
 - **`om backup`** copies a workspace's named volumes and its git-untracked data folders into `~/.local/state/om/backups/<workspace>/<time>/` (`OM_BACKUP_DIR`), with a manifest of every file's SHA-256. The services that hold data stop for the copy and start again (`--live` skips that). A locked-down helper container does the copy, so files owned by a container's sub-users keep their owners. `om backup list`, `om backup verify <name>`, `om backup schedule daily|weekly|off`; the newest 7 are kept (`OM_BACKUP_KEEP`, `--keep`).
 - **`om restore <name>`** refuses a backup that does not check out, asks for the workspace's name (or `--yes`), backs up the current data first (so it can be undone), then puts the data back and starts what was running.

@@ -535,16 +535,23 @@ the volumes and folders back and starts what was running. The panel (`om ui`) ha
 
 `om ui` prints an address like `http://127.0.0.1:41233/#<secret>` and opens it:
 
-- **Overview:** every workspace and its services with state, access, address, CPU and memory; start, stop, restart
-  a service or a whole workspace, and follow its logs live.
-- **Core:** om's containers, restart one (type its name to confirm), run `om doctor`.
+- **Overview:** every workspace and its services with state, access, address, CPU and memory; start, stop, restart,
+  edit a service or a whole workspace, add a service, and follow its logs live (with a filter). It refreshes itself
+  when a container starts or stops.
+- **Core:** om's containers, restart one (type `core` to confirm), reload routes, update images, run `om doctor`.
+- **Backups:** back up now, verify, restore, and the daily or weekly schedule.
 - **Domains:** turn public domains on or off (type `on` to confirm), set the certificate authority and contact.
 - **Settings:** every `om.env` value, checked by om before it is saved; secrets stay hidden.
-- **Reports:** who can reach what, ports, firewall, doctor, version.
+- **All commands:** every om command, with a form built from the CLI's own command table: what you can type, you can
+  run here. **Ctrl K** (⌘K) searches commands, pages and services from anywhere.
 
-Each button runs the om command you would type, in that workspace's folder, and shows its output as it comes. It
+Each button runs the om command you would type, in that workspace's folder, and shows that exact command (with a
+Copy button) and its output as it comes; JSON output is also shown as a table. Commands that are hard to undo
+(`remove`, `restore`, `rollback`, `down`, `stop --all`, `sync --force`, `vpn trust`…) ask you to type a word first.
+Passwords and secret values (`auth set`, `secrets set`) go to the command's input, never its command line. It
 listens on this machine only, runs until Ctrl-C (or 30 minutes without a request, `--idle`), and never runs anything
-that needs sudo (`om firewall apply`, `om boot`: use a terminal). Keep the address to yourself: the part after `#`
+that needs sudo or a terminal (`om firewall apply`, `om boot enable`, `om vpn allow`, `om shell`): it shows the
+command to paste into one. Keep the address to yourself: the part after `#`
 is the session's secret. On a server, reach it through SSH rather than exposing it:
 `ssh -L 41233:127.0.0.1:41233 you@server om ui --no-open --port 41233`, then open the printed address here.
 

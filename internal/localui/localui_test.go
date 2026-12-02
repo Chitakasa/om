@@ -2,10 +2,12 @@ package localui
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -15,19 +17,35 @@ import (
 
 const listJSON = `[{"id":"lab","path":"/srv/lab","exists":true},{"id":"gone","path":"/srv/gone","exists":false}]`
 
-// fake answers like om would and records every command it was asked to run.
+// fake answers like om would and records every command it was asked to run, and what it read on stdin.
 type fake struct {
 	mu    sync.Mutex
 	calls []string
+	stdin map[string]string
 	block chan struct{} // when set, a command other than `list` waits for it (or for its context)
 	ended chan string
 }
 
-func (f *fake) run(ctx context.Context, dir string, argv []string, w io.Writer) int {
+func (f *fake) run(ctx context.Context, dir string, argv []string, in io.Reader, w io.Writer) int {
 	line := dir + "$ " + strings.Join(argv[1:], " ")
 	f.mu.Lock()
 	f.calls = append(f.calls, line)
+	if in != nil {
+		b, _ := io.ReadAll(in)
+		if f.stdin == nil {
+			f.stdin = map[string]string{}
+		}
+		f.stdin[line] = string(b)
+	}
 	f.mu.Unlock()
+	if argv[0] == "podman" && len(argv) > 1 && argv[1] == "events" {
+		io.WriteString(w, `{"Status":"start"}`+"\n"+`{"Status":"died"}`+"\n")
+		select {
+		case <-time.After(1500 * time.Millisecond):
+		case <-ctx.Done():
+		}
+		return 0
+	}
 	switch strings.Join(argv[1:], " ") {
 	case "list --json":
 		io.WriteString(w, listJSON)
@@ -66,9 +84,37 @@ func (f *fake) last() string {
 	return f.calls[len(f.calls)-1]
 }
 
+func text(name string) Param          { return Param{Name: name, Kind: "text"} }
+func need(name string) Param          { return Param{Name: name, Kind: "text", Required: true} }
+func flag(name, f, kind string) Param { return Param{Name: name, Flag: f, Kind: kind} }
+
+// testOps is a slice of the CLI's table, one of each kind (the CLI's own test holds the real table to the parser).
+var testOps = []Op{
+	{Key: "start", Words: []string{"start"}, Class: Change, Workspace: "need", Params: []Param{text("target"), flag("build", "--build", "bool")}},
+	{Key: "stop", Words: []string{"stop"}, Class: Change, Workspace: "need", Params: []Param{text("target"), {Name: "all", Flag: "--all", Kind: "bool", Raise: Danger}}},
+	{Key: "version", Words: []string{"version"}, Class: Read},
+	{Key: "doctor", Words: []string{"doctor"}, Class: Read, Params: []Param{flag("json", "--json", "bool")}},
+	{Key: "core restart", Words: []string{"core", "restart"}, Class: Danger, Params: []Param{{Name: "services", Kind: "list"}}},
+	{Key: "remove", Words: []string{"remove"}, Class: Danger, Workspace: "need", Confirm: "@service", Yes: "--yes", Params: []Param{need("service"), flag("data", "--data", "bool")}},
+	{Key: "public enable", Words: []string{"public", "enable"}, Class: Danger, Confirm: "on"},
+	{Key: "config set", Words: []string{"config", "set"}, Class: Change, Params: []Param{need("arg")}},
+	{Key: "logs", Words: []string{"logs"}, Class: Read, Workspace: "need", Params: []Param{need("service"), flag("tail", "--tail", "int")}},
+	{Key: "edit", Words: []string{"edit"}, Class: Change, Workspace: "need", Params: []Param{need("service"), {Name: "scope", Flag: "--scope", Kind: "text", Choices: []string{"public", "private"}}, flag("label", "--label", "list")}},
+	{Key: "firewall apply", Words: []string{"firewall", "apply"}, Class: Sudo, Reason: "it loads the host firewall"},
+	{Key: "shell", Words: []string{"shell"}, Class: Terminal, Workspace: "need", Reason: "a shell needs a terminal", Params: []Param{need("service")}},
+	{Key: "uninstall", Words: []string{"uninstall"}, Class: Never, Reason: "it removes om"},
+	{Key: "auth set", Words: []string{"auth", "set"}, Class: Change, Stdin: "twice", Params: []Param{need("user"), {Name: SecretParam, Kind: "secret", Required: true, Help: "Password"}}},
+	{Key: "secrets set", Words: []string{"secrets", "set"}, Class: Change, Workspace: "need", Stdin: "raw", Params: []Param{need("file"), {Name: SecretParam, Kind: "secret", Required: true, Help: "Value"}}},
+	{Key: "secrets migrate", Words: []string{"secrets", "migrate"}, Class: Change, Workspace: "need", Params: []Param{text("file"), text("destination")}},
+	{Key: "init", Words: []string{"init"}, Class: Change, Workspace: "folder", Params: []Param{text("name")}},
+	{Key: "restore", Words: []string{"restore"}, Class: Danger, Workspace: "need", Yes: "--yes", Params: []Param{need("backup")}},
+	{Key: "rollback", Words: []string{"rollback"}, Class: Danger, Workspace: "need", Params: []Param{{Name: "generation", Kind: "int"}}},
+	{Key: "status", Words: []string{"status"}, Class: Read, Workspace: "may"},
+}
+
 func newServer(t *testing.T) (*Server, *fake, string) {
 	f := &fake{}
-	s := &Server{Om: "om", Engine: "", Run: f.run}
+	s := &Server{Om: "om", Engine: "", Run: f.run, Ops: testOps}
 	ln, url, err := s.Listen("0")
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +138,7 @@ func do(s *Server, method, path, host, remote, body string, hdr map[string]strin
 const loop = "127.0.0.1:5555"
 
 func post(s *Server, tok, body string) *httptest.ResponseRecorder {
-	return do(s, "POST", "/api/action", s.host, loop, body, map[string]string{"X-Om-Token": tok, "Content-Type": "application/json"})
+	return do(s, "POST", "/api/run", s.host, loop, body, map[string]string{"X-Om-Token": tok, "Content-Type": "application/json"})
 }
 
 func TestEveryCheckRefuses(t *testing.T) {
@@ -106,32 +152,34 @@ func TestEveryCheckRefuses(t *testing.T) {
 		hdr                              map[string]string
 		want                             int
 	}{
-		{"ok", "GET", "/api/view/version", host, loop, good, 200},
-		{"localhost name", "GET", "/api/view/version", "localhost:" + port, loop, good, 200},
-		{"no token", "GET", "/api/view/version", host, loop, nil, 401},
+		{"ok", "GET", "/api/commands", host, loop, good, 200},
+		{"localhost name", "GET", "/api/commands", "localhost:" + port, loop, good, 200},
+		{"no token", "GET", "/api/commands", host, loop, nil, 401},
 		{"no token, workspaces", "GET", "/api/workspaces", host, loop, nil, 401},
 		{"no token, logs", "GET", "/api/logs/lab/web", host, loop, nil, 401},
-		{"wrong token", "GET", "/api/view/version", host, loop, map[string]string{"X-Om-Token": tok[:63] + "x"}, 401},
-		{"rebinding host", "GET", "/api/view/version", "evil.example:80", loop, good, 403},
-		{"rebinding host, right port", "GET", "/api/view/version", "evil.example:" + port, loop, good, 403},
-		{"no host", "GET", "/api/view/version", "", loop, good, 403},
-		{"remote peer", "GET", "/api/view/version", host, "192.168.1.5:5555", good, 403},
+		{"no token, events", "GET", "/api/events", host, loop, nil, 401},
+		{"wrong token", "GET", "/api/commands", host, loop, map[string]string{"X-Om-Token": tok[:63] + "x"}, 401},
+		{"rebinding host", "GET", "/api/commands", "evil.example:80", loop, good, 403},
+		{"rebinding host, right port", "GET", "/api/commands", "evil.example:" + port, loop, good, 403},
+		{"no host", "GET", "/api/commands", "", loop, good, 403},
+		{"remote peer", "GET", "/api/commands", host, "192.168.1.5:5555", good, 403},
 		{"remote peer, page", "GET", "/", host, "10.0.0.2:1", nil, 403},
-		{"cross origin", "GET", "/api/view/version", host, loop, with("Origin", "https://evil.example"), 403},
-		{"cross-site fetch", "GET", "/api/view/version", host, loop, with("Sec-Fetch-Site", "cross-site"), 403},
-		{"same-site fetch", "GET", "/api/view/version", host, loop, with("Sec-Fetch-Site", "same-site"), 403},
-		{"post a view", "POST", "/api/view/version", host, loop, good, 405},
-		{"put", "PUT", "/api/action", host, loop, good, 405},
+		{"cross origin", "GET", "/api/commands", host, loop, with("Origin", "https://evil.example"), 403},
+		{"cross-site fetch", "GET", "/api/commands", host, loop, with("Sec-Fetch-Site", "cross-site"), 403},
+		{"same-site fetch", "GET", "/api/commands", host, loop, with("Sec-Fetch-Site", "same-site"), 403},
+		{"post a report", "POST", "/api/commands", host, loop, good, 405},
+		{"put", "PUT", "/api/run", host, loop, good, 405},
 		{"delete", "DELETE", "/api/workspaces", host, loop, good, 405},
-		{"get the action", "GET", "/api/action", host, loop, good, 405},
-		{"unknown view", "GET", "/api/view/start", host, loop, good, 404},
+		{"get the runner", "GET", "/api/run", host, loop, good, 405},
+		{"the old action endpoint is gone", "POST", "/api/action", host, loop, good, 405},
 		{"unknown path", "GET", "/etc/passwd", host, loop, nil, 404},
 		{"unknown workspace", "GET", "/api/workspace/nope", host, loop, good, 404},
 		{"gone workspace", "GET", "/api/workspace/gone", host, loop, good, 404},
 		{"bad workspace id", "GET", "/api/workspace/a..b", host, loop, good, 404},
-		{"traversal is cleaned to another path first", "GET", "/api/workspace/../views", host, loop, good, 307},
+		{"traversal is cleaned to another path first", "GET", "/api/workspace/../commands", host, loop, good, 307},
 		{"logs: option as service", "GET", "/api/logs/lab/-f", host, loop, good, 404},
 		{"logs: unknown workspace", "GET", "/api/logs/nope/web", host, loop, good, 404},
+		{"events without an engine", "GET", "/api/events", host, loop, good, 404},
 	}
 	for _, c := range cases {
 		if w := do(s, c.method, c.path, c.host, c.remote, "", c.hdr); w.Code != c.want {
@@ -140,71 +188,171 @@ func TestEveryCheckRefuses(t *testing.T) {
 	}
 }
 
-func TestActionsAreCheckedAndConfirmed(t *testing.T) {
+func TestRunChecksEveryArgument(t *testing.T) {
 	s, f, tok := newServer(t)
+	folder := t.TempDir()
+	tmp := os.TempDir()
 	cases := []struct {
 		name, body string
 		want       int
 		ran        string // the command line the fake saw last, when it ran
+		stdin      string // what it read
 	}{
-		{"start a service", `{"action":"start","workspace":"lab","target":"web"}`, 200, "/srv/lab$ start web"},
-		{"stop a workspace", `{"action":"stop","workspace":"lab"}`, 200, "/srv/lab$ stop"},
-		{"restart", `{"action":"restart","workspace":"lab","target":"web"}`, 200, "/srv/lab$ restart web"},
-		{"option as service", `{"action":"start","workspace":"lab","target":"--build"}`, 400, ""},
-		{"path as service", `{"action":"start","workspace":"lab","target":"../x"}`, 400, ""},
-		{"unknown workspace", `{"action":"start","workspace":"nope"}`, 404, ""},
-		{"gone workspace", `{"action":"start","workspace":"gone"}`, 404, ""},
-		{"no workspace", `{"action":"start"}`, 404, ""},
-		{"unknown action", `{"action":"remove","workspace":"lab","target":"web"}`, 404, ""},
-		{"shell-ish action", `{"action":"start; rm -rf /","workspace":"lab"}`, 404, ""},
-		{"unknown field", `{"action":"start","workspace":"lab","argv":["rm"]}`, 400, ""},
-		{"not JSON", `action=start`, 400, ""},
-		{"domains on without confirm", `{"action":"domains.enable"}`, 412, ""},
-		{"domains on, wrong word", `{"action":"domains.enable","confirm":"yes"}`, 412, ""},
-		{"domains on", `{"action":"domains.enable","confirm":"on"}`, 200, "$ public enable"},
-		{"domains off", `{"action":"domains.disable"}`, 200, "$ public disable"},
-		{"core restart without confirm", `{"action":"core.restart","target":"om_caddy"}`, 412, ""},
-		{"core restart", `{"action":"core.restart","target":"om_caddy","confirm":"om_caddy"}`, 200, "$ core restart om_caddy"},
-		{"core restart, odd name", `{"action":"core.restart","target":"--all","confirm":"--all"}`, 400, ""},
-		{"set a setting", `{"action":"config.set","key":"OM_ACME_EMAIL","value":"me@example.com"}`, 200, "$ config set OM_ACME_EMAIL=me@example.com"},
-		{"set: lower-case key", `{"action":"config.set","key":"om_policy","value":"warn"}`, 400, ""},
-		{"set: key with =", `{"action":"config.set","key":"OM_A=B","value":"x"}`, 400, ""},
-		{"set: newline", `{"action":"config.set","key":"OM_POLICY","value":"warn\nOM_SIGNED=warn"}`, 400, ""},
-		{"set: too long", `{"action":"config.set","key":"OM_POLICY","value":"` + strings.Repeat("a", 1025) + `"}`, 400, ""},
-		{"unset", `{"action":"config.unset","key":"OM_POLICY"}`, 200, "$ config unset OM_POLICY"},
-		{"back up", `{"action":"backup","workspace":"lab"}`, 200, "/srv/lab$ backup now"},
-		{"verify", `{"action":"backup.verify","workspace":"lab","value":"20261202T010203Z"}`, 200, "/srv/lab$ backup verify 20261202T010203Z"},
-		{"verify a path", `{"action":"backup.verify","workspace":"lab","value":"/etc"}`, 400, ""},
-		{"restore without confirm", `{"action":"restore","workspace":"lab","value":"20261202T010203Z"}`, 412, ""},
-		{"restore, wrong word", `{"action":"restore","workspace":"lab","value":"20261202T010203Z","confirm":"yes"}`, 412, ""},
-		{"restore a path", `{"action":"restore","workspace":"lab","value":"../../x","confirm":"lab"}`, 400, ""},
-		{"restore an option", `{"action":"restore","workspace":"lab","value":"--yes","confirm":"lab"}`, 400, ""},
-		{"restore", `{"action":"restore","workspace":"lab","value":"20261202T010203Z","confirm":"lab"}`, 200, "/srv/lab$ restore 20261202T010203Z --yes"},
+		{"start a service", `{"op":"start","workspace":"lab","args":{"target":"web"}}`, 200, "/srv/lab$ start web", ""},
+		{"start, rebuilt", `{"op":"start","workspace":"lab","args":{"target":"web","build":true}}`, 200, "/srv/lab$ start web --build", ""},
+		{"a false flag is left out", `{"op":"start","workspace":"lab","args":{"build":false}}`, 200, "/srv/lab$ start", ""},
+		{"stop a workspace", `{"op":"stop","workspace":"lab"}`, 200, "/srv/lab$ stop", ""},
+		{"stop --all is a danger", `{"op":"stop","workspace":"lab","args":{"all":true}}`, 412, "", ""},
+		{"stop --all, confirmed", `{"op":"stop","workspace":"lab","args":{"all":true},"confirm":"lab"}`, 200, "/srv/lab$ stop --all", ""},
+		{"option as a service", `{"op":"start","workspace":"lab","args":{"target":"--build"}}`, 400, "", ""},
+		{"a flag as text", `{"op":"start","workspace":"lab","args":{"build":"yes"}}`, 400, "", ""},
+		{"text as a flag", `{"op":"start","workspace":"lab","args":{"target":true}}`, 400, "", ""},
+		{"unknown argument", `{"op":"start","workspace":"lab","args":{"argv":["rm"]}}`, 400, "", ""},
+		{"unknown field", `{"op":"start","workspace":"lab","argv":["rm"]}`, 400, "", ""},
+		{"not JSON", `op=start`, 400, "", ""},
+		{"unknown command", `{"op":"rm","workspace":"lab"}`, 404, "", ""},
+		{"shell-ish command", `{"op":"start; rm -rf /","workspace":"lab"}`, 404, "", ""},
+		{"no workspace", `{"op":"start"}`, 400, "", ""},
+		{"unknown workspace", `{"op":"start","workspace":"nope"}`, 404, "", ""},
+		{"gone workspace", `{"op":"start","workspace":"gone"}`, 404, "", ""},
+		{"a report, anywhere", `{"op":"version"}`, 200, tmp + "$ version", ""},
+		{"a report with a flag", `{"op":"doctor","args":{"json":true}}`, 200, "$ doctor --json", ""},
+		{"status, in a workspace", `{"op":"status","workspace":"lab"}`, 200, "/srv/lab$ status", ""},
+		{"status, anywhere", `{"op":"status"}`, 200, tmp + "$ status", ""},
+		{"core restart, unconfirmed", `{"op":"core restart","args":{"services":["om_caddy"]}}`, 412, "", ""},
+		{"core restart", `{"op":"core restart","args":{"services":["om_caddy"]},"confirm":"core"}`, 200, "$ core restart om_caddy", ""},
+		{"core restart, an option", `{"op":"core restart","args":{"services":["--all"]},"confirm":"core"}`, 400, "", ""},
+		{"core restart, not a list", `{"op":"core restart","args":{"services":"om_caddy"},"confirm":"core"}`, 400, "", ""},
+		{"remove, the workspace is not the word", `{"op":"remove","workspace":"lab","args":{"service":"web"},"confirm":"lab"}`, 412, "", ""},
+		{"remove", `{"op":"remove","workspace":"lab","args":{"service":"web"},"confirm":"web"}`, 200, "/srv/lab$ remove web --yes", ""},
+		{"remove with data", `{"op":"remove","workspace":"lab","args":{"service":"web","data":true},"confirm":"web"}`, 200, "/srv/lab$ remove web --data --yes", ""},
+		{"remove, no service", `{"op":"remove","workspace":"lab","confirm":""}`, 400, "", ""},
+		{"domains on, wrong word", `{"op":"public enable","confirm":"yes"}`, 412, "", ""},
+		{"domains on", `{"op":"public enable","confirm":"on"}`, 200, "$ public enable", ""},
+		{"set a setting", `{"op":"config set","args":{"arg":"OM_ACME_EMAIL=me@example.com"}}`, 200, "$ config set OM_ACME_EMAIL=me@example.com", ""},
+		{"set: newline", `{"op":"config set","args":{"arg":"OM_POLICY=warn\nOM_SIGNED=warn"}}`, 400, "", ""},
+		{"set: too long", `{"op":"config set","args":{"arg":"OM_POLICY=` + strings.Repeat("a", 1025) + `"}}`, 400, "", ""},
+		{"logs, a number as text", `{"op":"logs","workspace":"lab","args":{"service":"web","tail":"50"}}`, 200, "/srv/lab$ logs web --tail=50", ""},
+		{"logs, a number", `{"op":"logs","workspace":"lab","args":{"service":"web","tail":20}}`, 200, "/srv/lab$ logs web --tail=20", ""},
+		{"logs, not a number", `{"op":"logs","workspace":"lab","args":{"service":"web","tail":"many"}}`, 400, "", ""},
+		{"logs, a fraction", `{"op":"logs","workspace":"lab","args":{"service":"web","tail":1.5}}`, 400, "", ""},
+		{"edit, not a choice", `{"op":"edit","workspace":"lab","args":{"service":"web","scope":"world"}}`, 400, "", ""},
+		{"edit, a choice and labels", `{"op":"edit","workspace":"lab","args":{"service":"web","scope":"public","label":["a=1","b=-x"]}}`, 200, "/srv/lab$ edit web --scope=public --label=a=1 --label=b=-x", ""},
+		{"edit, a label with a newline", `{"op":"edit","workspace":"lab","args":{"service":"web","label":["a=1\nb"]}}`, 400, "", ""},
+		{"edit, too many labels", `{"op":"edit","workspace":"lab","args":{"service":"web","label":[` + strings.Repeat(`"a=1",`, 40) + `"a=1"]}}`, 400, "", ""},
+		{"sudo is never run", `{"op":"firewall apply"}`, 403, "", ""},
+		{"a terminal's command is never run", `{"op":"shell","workspace":"lab","args":{"service":"web"}}`, 403, "", ""},
+		{"never", `{"op":"uninstall"}`, 403, "", ""},
+		{"auth set, no password", `{"op":"auth set","args":{"user":"alice"}}`, 400, "", ""},
+		{"auth set, a password with a newline", `{"op":"auth set","args":{"user":"alice","_stdin":"a\nb"}}`, 400, "", ""},
+		{"auth set", `{"op":"auth set","args":{"user":"alice","_stdin":"pw1234"}}`, 200, "$ auth set alice", "pw1234\npw1234\n"},
+		{"a secret, as it is", `{"op":"secrets set","workspace":"lab","args":{"file":"web/key","_stdin":"line 1\nline 2"}}`, 200, "/srv/lab$ secrets set web/key", "line 1\nline 2"},
+		{"a gap before a positional", `{"op":"secrets migrate","workspace":"lab","args":{"destination":"web/key"}}`, 400, "", ""},
+		{"init, a relative folder", `{"op":"init","folder":"apps"}`, 400, "", ""},
+		{"init, an unclean folder", `{"op":"init","folder":"` + folder + `/../x"}`, 400, "", ""},
+		{"init, no such folder", `{"op":"init","folder":"` + folder + `/nope"}`, 400, "", ""},
+		{"init", `{"op":"init","folder":"` + folder + `","args":{"name":"apps"}}`, 200, folder + "$ init apps", ""},
+		{"restore", `{"op":"restore","workspace":"lab","args":{"backup":"20261202T010203Z"},"confirm":"lab"}`, 200, "/srv/lab$ restore 20261202T010203Z --yes", ""},
+		{"restore an option", `{"op":"restore","workspace":"lab","args":{"backup":"--yes"},"confirm":"lab"}`, 400, "", ""},
+		{"rollback", `{"op":"rollback","workspace":"lab","args":{"generation":3},"confirm":"lab"}`, 200, "/srv/lab$ rollback 3", ""},
+		{"rollback, a negative number", `{"op":"rollback","workspace":"lab","args":{"generation":-1},"confirm":"lab"}`, 400, "", ""},
 	}
 	for _, c := range cases {
+		n := len(f.calls)
 		w := post(s, tok, c.body)
 		if w.Code != c.want {
 			t.Errorf("%s: %d, want %d (%s)", c.name, w.Code, c.want, strings.TrimSpace(w.Body.String()))
 			continue
 		}
-		if c.ran != "" {
-			if got := f.last(); !strings.HasSuffix(got, c.ran) {
-				t.Errorf("%s: ran %q, want %q", c.name, got, c.ran)
+		if c.ran == "" {
+			for _, call := range f.calls[n:] {
+				if !strings.HasSuffix(call, "$ list --json") {
+					t.Errorf("%s: ran %q", c.name, call)
+				}
 			}
-			if !strings.Contains(w.Body.String(), "[om exited with code 0]") {
-				t.Errorf("%s: no exit line in %q", c.name, w.Body.String())
-			}
+			continue
+		}
+		got := f.last()
+		if !strings.HasSuffix(got, c.ran) {
+			t.Errorf("%s: ran %q, want %q", c.name, got, c.ran)
+		}
+		if f.stdin[got] != c.stdin {
+			t.Errorf("%s: stdin %q, want %q", c.name, f.stdin[got], c.stdin)
+		}
+		if !strings.Contains(w.Body.String(), "[om exited with code 0]") {
+			t.Errorf("%s: no exit line in %q", c.name, w.Body.String())
 		}
 	}
-	if w := do(s, "POST", "/api/action", s.host, loop, `{"action":"stop","workspace":"lab"}`, map[string]string{"X-Om-Token": tok, "Content-Type": "text/plain"}); w.Code != 415 {
+	if w := do(s, "POST", "/api/run", s.host, loop, `{"op":"stop","workspace":"lab"}`, map[string]string{"X-Om-Token": tok, "Content-Type": "text/plain"}); w.Code != 415 {
 		t.Errorf("a form post must be refused: %d", w.Code)
 	}
-	if w := post(s, tok, `{"action":"config.set","key":"OM_POLICY","value":"`+strings.Repeat("a", maxBody)+`"}`); w.Code != 400 {
+	if w := post(s, tok, `{"op":"config set","args":{"arg":"`+strings.Repeat("a", maxBody)+`"}}`); w.Code != 400 {
 		t.Errorf("an oversized body must be refused: %d", w.Code)
 	}
 }
 
-func TestOneActionAtATimeAndAbortEndsTheChild(t *testing.T) {
+func TestDryRunShowsTheCommandAndRunsNothing(t *testing.T) {
+	s, f, tok := newServer(t)
+	cases := []struct{ body, command, class, confirm string }{
+		{`{"op":"remove","workspace":"lab","args":{"service":"web"},"dry":true}`, "om remove web --yes", "danger", "web"},
+		{`{"op":"firewall apply","dry":true}`, "om firewall apply", "sudo", ""},
+		{`{"op":"shell","workspace":"lab","args":{"service":"web"},"dry":true}`, "om shell web", "terminal", ""},
+		{`{"op":"edit","workspace":"lab","args":{"service":"web","label":["a=it's"]},"dry":true}`, `om edit web '--label=a=it'\''s'`, "change", ""},
+		{`{"op":"auth set","args":{"user":"alice","_stdin":"pw1234"},"dry":true}`, "om auth set alice", "change", ""},
+	}
+	for _, c := range cases {
+		w := post(s, tok, c.body)
+		var got struct{ Command, Class, Confirm, Dir string }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+			t.Errorf("%s: %d %s", c.body, w.Code, w.Body.String())
+			continue
+		}
+		if got.Command != c.command || got.Class != c.class || got.Confirm != c.confirm {
+			t.Errorf("%s: %+v", c.body, got)
+		}
+		if strings.Contains(w.Body.String(), "pw1234") {
+			t.Error("a secret is never echoed")
+		}
+	}
+	for _, call := range f.calls {
+		if !strings.HasSuffix(call, "$ list --json") {
+			t.Errorf("a dry run ran %q", call)
+		}
+	}
+}
+
+func TestCommandsListHidesWhatOnlyTheServerUses(t *testing.T) {
+	s, _, tok := newServer(t)
+	w := do(s, "GET", "/api/commands", s.host, loop, "", map[string]string{"X-Om-Token": tok})
+	var ops []map[string]any
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &ops) != nil || len(ops) != len(testOps) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if strings.Contains(w.Body.String(), "--yes") || strings.Contains(w.Body.String(), `"Confirm"`) {
+		t.Error("the confirm word and the added --yes stay on the server")
+	}
+}
+
+func TestReportsRunBesideAChangeButChangesWait(t *testing.T) {
+	s, _, tok := newServer(t)
+	s.Handler()
+	s.busy.Lock()
+	if w := post(s, tok, `{"op":"version"}`); w.Code != 200 {
+		t.Errorf("a report waits for nothing: %d", w.Code)
+	}
+	if w := post(s, tok, `{"op":"start","workspace":"lab"}`); w.Code != http.StatusConflict {
+		t.Errorf("a second change: %d", w.Code)
+	}
+	s.busy.Unlock()
+	for i := 0; i < maxReads; i++ {
+		s.reads <- struct{}{}
+	}
+	if w := post(s, tok, `{"op":"version"}`); w.Code != http.StatusTooManyRequests {
+		t.Errorf("reports are capped: %d", w.Code)
+	}
+}
+
+func TestOneChangeAtATimeAndAbortEndsTheChild(t *testing.T) {
 	s, f, tok := newServer(t)
 	f.block = make(chan struct{})
 	f.ended = make(chan string, 1)
@@ -213,11 +361,14 @@ func TestOneActionAtATimeAndAbortEndsTheChild(t *testing.T) {
 	defer srv.Close()
 	// the test server listens on another port: point the session at it
 	s.host = srv.Listener.Addr().String()
+	runReq := func(ctx context.Context, body string) (*http.Response, error) {
+		req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/api/run", strings.NewReader(body))
+		req.Header.Set("X-Om-Token", tok)
+		req.Header.Set("Content-Type", "application/json")
+		return http.DefaultClient.Do(req)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/api/action", strings.NewReader(`{"action":"restart","workspace":"lab"}`))
-	req.Header.Set("X-Om-Token", tok)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := runReq(ctx, `{"op":"start","workspace":"lab"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,22 +379,44 @@ func TestOneActionAtATimeAndAbortEndsTheChild(t *testing.T) {
 	if s.active.Load() != 1 {
 		t.Error("a running action keeps the session from idling out")
 	}
-	// a second action while the first runs
-	req2, _ := http.NewRequest("POST", srv.URL+"/api/action", strings.NewReader(`{"action":"stop","workspace":"lab"}`))
-	req2.Header.Set("X-Om-Token", tok)
-	req2.Header.Set("Content-Type", "application/json")
-	if r2, err := http.DefaultClient.Do(req2); err != nil || r2.StatusCode != http.StatusConflict {
+	if r2, err := runReq(context.Background(), `{"op":"stop","workspace":"lab"}`); err != nil || r2.StatusCode != http.StatusConflict {
 		t.Errorf("second action: %v %v", r2, err)
 	}
 	cancel() // the page stops reading
 	resp.Body.Close()
 	select {
 	case line := <-f.ended:
-		if !strings.HasSuffix(line, "restart") {
+		if !strings.HasSuffix(line, "start") {
 			t.Errorf("ended %q", line)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("closing the page must end the child")
+	}
+}
+
+func TestEventsAreDebouncedAndCarryNoContent(t *testing.T) {
+	s, f, tok := newServer(t)
+	s.Engine = "podman"
+	w := do(s, "GET", "/api/events", s.host, loop, "", map[string]string{"X-Om-Token": tok})
+	body := w.Body.String()
+	if w.Code != 200 || !strings.HasPrefix(body, "ready\n") || strings.Count(body, "change\n") != 1 || !strings.HasSuffix(body, "end\n") {
+		t.Fatalf("%d %q", w.Code, body)
+	}
+	if strings.Contains(body, "Status") {
+		t.Error("events carry no content")
+	}
+	call := f.last()
+	if !strings.Contains(call, "events --format json --filter") || !strings.Contains(call, "--filter event=start") || strings.Contains(call, "exec") {
+		t.Errorf("watched %q", call)
+	}
+	if s.active.Load() != 0 {
+		t.Error("a live view does not keep the session alive")
+	}
+	for i := 0; i < maxWatch; i++ {
+		s.watch <- struct{}{}
+	}
+	if w := do(s, "GET", "/api/events", s.host, loop, "", map[string]string{"X-Om-Token": tok}); w.Code != http.StatusTooManyRequests {
+		t.Errorf("live views are capped: %d", w.Code)
 	}
 }
 
@@ -272,28 +445,9 @@ func TestWorkspaceAndJSONViews(t *testing.T) {
 	if !strings.HasPrefix(f.last(), "/srv/lab$ ") {
 		t.Errorf("workspace commands run in its folder: %q", f.last())
 	}
-	for _, p := range []string{"/api/workspaces", "/api/core", "/api/settings", "/api/stats", "/api/views", "/api/backups/lab"} {
+	for _, p := range []string{"/api/workspaces", "/api/core", "/api/settings", "/api/stats", "/api/commands", "/api/backups/lab"} {
 		if w := do(s, "GET", p, s.host, loop, "", hdr); w.Code != 200 || w.Header().Get("Content-Type") != "application/json" {
 			t.Errorf("%s: %d %s", p, w.Code, w.Header().Get("Content-Type"))
-		}
-	}
-}
-
-func TestViewsAndActionsChangeNothingTheyDoNotName(t *testing.T) {
-	forbidden := map[string]bool{"start": true, "stop": true, "restart": true, "update": true, "remove": true, "rm": true, "add": true,
-		"edit": true, "sync": true, "down": true, "apply": true, "enable": true, "disable": true, "config": true, "reload": true, "prune": true}
-	for _, v := range Views {
-		for _, a := range v.Args {
-			if forbidden[a] {
-				t.Errorf("report %s runs %q", v.Name, a)
-			}
-		}
-	}
-	for name := range Actions {
-		for _, bad := range []string{"remove", "rm", "uninstall", "firewall", "boot", "secrets", "shell", "rollback", "update", "sync", "schedule"} {
-			if strings.Contains(name, bad) {
-				t.Errorf("action %q is not in the first version", name)
-			}
 		}
 	}
 }
@@ -325,11 +479,11 @@ func TestPageNeedsNoTokenButHoldsNoData(t *testing.T) {
 
 func TestOutputIsCut(t *testing.T) {
 	s, _, tok := newServer(t)
-	s.Run = func(_ context.Context, _ string, _ []string, w io.Writer) int {
+	s.Run = func(_ context.Context, _ string, _ []string, _ io.Reader, w io.Writer) int {
 		w.Write([]byte(strings.Repeat("a", maxOutput*2)))
 		return 0
 	}
-	if w := do(s, "GET", "/api/view/version", s.host, loop, "", map[string]string{"X-Om-Token": tok}); w.Body.Len() > maxOutput {
+	if w := do(s, "GET", "/api/core", s.host, loop, "", map[string]string{"X-Om-Token": tok}); w.Body.Len() > maxOutput+1 { // + http.Error's newline
 		t.Errorf("%d bytes", w.Body.Len())
 	}
 }
@@ -365,16 +519,28 @@ func TestExecRunsAndReportsTheExitCode(t *testing.T) {
 		t.Skip("uses /bin/sh")
 	}
 	var b strings.Builder
-	if code := Exec(context.Background(), t.TempDir(), []string{"/bin/sh", "-c", "echo hi; exit 3"}, &b); code != 3 || b.String() != "hi\n" {
+	if code := Exec(context.Background(), t.TempDir(), []string{"/bin/sh", "-c", "echo hi; exit 3"}, nil, &b); code != 3 || b.String() != "hi\n" {
 		t.Errorf("%d %q", code, b.String())
 	}
-	if code := Exec(context.Background(), t.TempDir(), []string{"/nonexistent/om"}, &b); code != 127 {
+	b.Reset()
+	if code := Exec(context.Background(), t.TempDir(), []string{"/bin/sh", "-c", "read a; read b; echo \"$a-$b\""}, strings.NewReader("x\ny\n"), &b); code != 0 || b.String() != "x-y\n" {
+		t.Errorf("stdin: %d %q", code, b.String())
+	}
+	b.Reset()
+	if code := Exec(context.Background(), t.TempDir(), []string{"/bin/sh", "-c", "read a || echo none"}, nil, &b); code != 0 || b.String() != "none\n" {
+		t.Errorf("no stdin reads nothing: %d %q", code, b.String())
+	}
+	b.Reset()
+	if code := Exec(context.Background(), t.TempDir(), []string{"/bin/sh", "-c", "if (exec 3</dev/tty) 2>/dev/null; then echo tty; else echo none; fi"}, nil, &b); b.String() != "none\n" {
+		t.Errorf("a child has no controlling terminal: %d %q", code, b.String())
+	}
+	if code := Exec(context.Background(), t.TempDir(), []string{"/nonexistent/om"}, nil, &b); code != 127 {
 		t.Errorf("missing program: %d", code)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	Exec(ctx, t.TempDir(), []string{"/bin/sh", "-c", "sleep 30 & sleep 30"}, io.Discard)
+	Exec(ctx, t.TempDir(), []string{"/bin/sh", "-c", "sleep 30 & sleep 30"}, nil, io.Discard)
 	if time.Since(start) > 5*time.Second {
 		t.Error("cancel must end the child and its group")
 	}
@@ -383,5 +549,13 @@ func TestExecRunsAndReportsTheExitCode(t *testing.T) {
 func TestTokensDiffer(t *testing.T) {
 	if NewToken() == NewToken() {
 		t.Error("tokens repeat")
+	}
+}
+
+func TestQuote(t *testing.T) {
+	for in, want := range map[string]string{"web": "web", "a b": "'a b'", "": "''", "it's": `'it'\''s'`, "--label=a=1": "--label=a=1", "$(x)": "'$(x)'"} {
+		if got := Quote([]string{in}); got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
+		}
 	}
 }

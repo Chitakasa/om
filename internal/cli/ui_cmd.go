@@ -26,7 +26,8 @@ func (a *App) cmdUI(ns Namespace) error {
 		return Die("cannot find the om program: %s", err)
 	}
 	// Every view and button runs this same om as a child process, in the workspace's folder.
-	s := &localui.Server{Om: exe, Engine: a.Runtime(), Run: localui.Exec, Idle: time.Duration(idle) * time.Minute}
+	s := &localui.Server{Om: exe, Engine: a.Runtime(), Run: localui.Exec, Idle: time.Duration(idle) * time.Minute,
+		Ops: PanelOps(a.Parser.Commands, a.Parser.Groups)}
 	ln, url, err := s.Listen(port)
 	if err != nil {
 		return Die("%s", err)
