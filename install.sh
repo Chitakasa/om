@@ -2,9 +2,10 @@
 # ==============================================================================
 #  om installer for Linux and macOS   (Windows: install.ps1)
 #    curl -fsSL https://github.com/Chitakasa/om/releases/latest/download/install.sh | sh
-#    ./install.sh          from a checkout: builds with Go when Go is installed
+#    ... | sh -s -- --system     for all users: /usr/local/bin (asks sudo for that step only)
+#    ./install.sh [--system]     from a checkout: builds with Go when Go is installed
 #  om is one file: this puts it in ~/.local/bin (OM_BIN_DIR changes that), after checking its SHA-256 when it was
-#  downloaded, and runs `om setup`. Re-running is safe.
+#  downloaded, and runs `om setup`. Settings, state and containers are per user either way. Re-running is safe.
 # ==============================================================================
 set -eu
 
@@ -26,9 +27,17 @@ main() {
         dir="$(cd "$(dirname "$0")" && pwd)"
         if [ -f "$dir/go.mod" ] && [ -f "$dir/core/compose.yml" ]; then SRC="$dir"; fi
     fi
+    SUDO=""
     BIN_DIR="${OM_BIN_DIR:-$HOME/.local/bin}"
+    for arg in "$@"; do
+        case "$arg" in
+            --system) SUDO=sudo; BIN_DIR="${OM_BIN_DIR:-/usr/local/bin}" ;;
+            *) fail "Unknown option $arg (only --system)." ;;
+        esac
+    done
+    [ -z "$SUDO" ] || command -v sudo >/dev/null 2>&1 || fail "--system needs sudo."
     OM_BIN="$BIN_DIR/om"
-    mkdir -p "$BIN_DIR"
+    [ -n "$SUDO" ] || mkdir -p "$BIN_DIR"
     if [ -e "$OM_BIN" ] && [ ! -L "$OM_BIN" ] && ! grep -q "om-wrapper" "$OM_BIN" 2>/dev/null; then
         case "$("$OM_BIN" version 2>/dev/null || true)" in "om "*) ;; *) fail "$OM_BIN exists and is not om; remove it and re-run." ;; esac
     fi
@@ -67,13 +76,22 @@ main() {
     # the engine runs in a Linux VM on macOS: the dashboard container needs a Linux build next to the binary
     if [ "$OS" = darwin ]; then
         get linux "$WORK/linux"
-        mv -f "$WORK/linux" "$BIN_DIR/om-linux-$ARCH"
     fi
     get "$OS" "$WORK/om"
     chmod 0755 "$WORK/om"
+    [ -z "$SUDO" ] || { say "Installing for all users into $BIN_DIR (sudo)."; sudo mkdir -p "$BIN_DIR"; }
+    put() { # <file> <destination>: replaced in one step, never written through an older wrapper or link
+        $SUDO install -m 0755 "$1" "$2.new" && $SUDO mv -f "$2.new" "$2" || fail "Could not install $2."
+    }
+    [ "$OS" != darwin ] || put "$WORK/linux" "$BIN_DIR/om-linux-$ARCH"
     if [ -n "$SRC" ]; then mkdir -p "$SRC/build" && cp "$WORK/om" "$SRC/build/om.new" && mv -f "$SRC/build/om.new" "$SRC/build/om"; fi
-    rm -f "$OM_BIN"                  # an older install's wrapper or link: never written through
-    mv "$WORK/om" "$OM_BIN"
+    put "$WORK/om" "$OM_BIN"
+    own="$HOME/.local/bin/om"      # an older per-user install would come first on PATH
+    if [ -n "$SUDO" ] && [ "$own" != "$OM_BIN" ] && { [ -e "$own" ] || [ -L "$own" ]; }; then
+        if grep -q "om-wrapper" "$own" 2>/dev/null || case "$("$own" version 2>/dev/null || true)" in "om "*) true ;; *) false ;; esac; then
+            rm -f "$own" && say "✓ Removed the older per-user $own"
+        fi
+    fi
     say "✓ Installed: $OM_BIN ($("$OM_BIN" version))"
 
     unset OM_HOME                    # an older install set it: the binary now carries its own files

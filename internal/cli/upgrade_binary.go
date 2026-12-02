@@ -15,7 +15,7 @@ func (a *App) upgradeBinary(ns Namespace) error {
 	dir := filepath.Dir(a.Exe)
 	probe, err := os.CreateTemp(dir, ".om-writable-")
 	if err != nil {
-		return Die("om cannot replace %s: it was installed for the whole system. Update it with your package manager, then run `om core restart`.", a.Exe)
+		return Die("om cannot replace %s: it was installed for the whole system. Update it the way it was installed (`install.sh --system` again, or your package manager), then run `om core restart`.", a.Exe)
 	}
 	probe.Close()
 	os.Remove(probe.Name())

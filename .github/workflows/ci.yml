@@ -303,6 +303,11 @@ jobs:
           "$HOME/.local/bin/om" docs > /dev/null    # the single binary carries its files
           test -x build/om
           if [ "$RUNNER_OS" = macOS ]; then ls "$HOME/.local/bin"/om-linux-*; fi
+          ./install.sh --system < /dev/null
+          /usr/local/bin/om version
+          test ! -e "$HOME/.local/bin/om"      # the per-user install gives way
+          test "$(ls -ld /usr/local/bin/om | awk '{print $3}')" = root
+          sudo rm -f /usr/local/bin/om /usr/local/bin/om-linux-*
       - name: install.sh downloads the binary and checks its SHA-256
         if: runner.os != 'Windows'
         run: |
