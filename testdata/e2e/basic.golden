@@ -299,6 +299,7 @@ SETTINGS  (OUT/home/.config/om/om.env)
   OM_HTTPS_PORT            443
   OM_HTTP_PORT             80
   OM_LAN_IP                192.0.2.10
+  OM_MACHINES              (empty)
   OM_NOTIFY                auto
   OM_NOTIFY_URL            (empty)
   OM_POLICY                enforce

@@ -179,6 +179,7 @@ var configSchema = map[string]schemaEntry{
 	"OM_ACME_EMAIL": {func(v string) error { return routes.ValidACMEEmail(v) }, "om public enable"},
 	"OM_DOMAINS":    {oneOf("off", "on"), "om core reload"},
 	"OM_SIGNED":     {oneOf("auto", "warn", "enforce"), ""},
+	"OM_MACHINES":   {func(v string) error { _, err := parseMachines(v); return err }, ""},
 }
 
 var ownCommand = map[string]string{"OM_VPN": "om vpn trust|untrust <interface>", "OM_VPN_ALLOW": "om vpn allow|disallow <device>"}

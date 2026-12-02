@@ -1530,6 +1530,39 @@
     var b = e.target.closest("button[data-tab]");
     if (b) { show(b.getAttribute("data-tab")); main.focus(); }
   });
+  // ---------- Machines: another machine's panel, opened here through SSH ----------
+  function loadMachines() {
+    getJSON("/api/machines").then(function (list) {
+      if (!list.length) return;
+      var box = document.getElementById("machine-list");
+      box.replaceChildren(el("button", { type: "button", class: "machine", disabled: true }, [dot("ok"), el("span", { class: "grow", text: "This machine" })]));
+      list.forEach(function (m) {
+        var b = el("button", { type: "button", class: "machine", title: m.host }, [dot(m.url ? "ok" : ""), el("span", { class: "grow", text: m.name }), icon("external")]);
+        b.addEventListener("click", function () {
+          var win = window.open("", "_blank"); // opened on the click, so no pop-up blocker stops it
+          if (win) { win.opener = null; win.document.title = "Opening " + m.name + "…"; }
+          b.disabled = true;
+          b.querySelector(".dot").className = "dot warn";
+          api("/api/machine", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: m.name }) })
+            .then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t || r.statusText); }); })
+            .then(function (d) {
+              b.querySelector(".dot").className = "dot ok";
+              if (win) win.location = d.url; else window.open(d.url, "_blank", "noopener");
+            })
+            .catch(function (e) {
+              if (win) win.close();
+              b.querySelector(".dot").className = "dot bad";
+              activity("Open " + m.name, null, "failed", "bad");
+              act.out.textContent = String(e.message || e) + "\n\nThe panel opens other machines with key-based SSH (no password prompt): ssh-copy-id " + m.host + " once, and om must be installed there.\n";
+            })
+            .then(function () { b.disabled = false; });
+        });
+        box.append(b);
+      });
+      document.getElementById("machines").hidden = false;
+    }).catch(function () {});
+  }
+  loadMachines();
   loadOps().catch(function () {});
   show("overview");
   watch();

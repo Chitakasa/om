@@ -601,7 +601,10 @@ that needs sudo or a terminal (`om firewall apply`, `om boot enable`, `om vpn al
 command to paste into one. Keep the address to yourself: the part after `#`
 is the session's secret. A server's panel: `om ui --ssh you@server` runs `om ui` there and brings its loopback port
 here through SSH, then opens it (`--remote-om <path>` when a non-interactive shell there does not find `om`); Ctrl-C
-ends both. Nothing listens on the server's network.
+ends both. Nothing listens on the server's network. Name your servers once in `om.env`
+(`om config set OM_MACHINES=vps=me@vps.example.com,pi=pi@raspberrypi`): then `om ui --ssh vps`, and the panel's
+sidebar lists them under **Machines**: a click opens that machine's panel in a new tab (key-based SSH only, since
+the panel has no terminal to ask for a password; `ssh-copy-id <host>` once).
 
 ---
 

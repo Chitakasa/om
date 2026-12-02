@@ -69,6 +69,9 @@ way such tools get taken over. om has no daemon and no login system, and must no
   --no-open --port p` (the same port on both ends, so the remote Host check sees the address the browser uses; the
   host is checked so it is never read as an ssh option), reads the remote address with its token and opens it here.
   Ctrl-C reaches the remote through the tty; a signal to the local om ends ssh and so the remote panel.
+- **Machines (2026-12-02):** `OM_MACHINES` names other machines; `om ui --ssh <name>` resolves one, and the panel's
+  `GET /api/machines` / `POST /api/machine {name}` opens one's panel the same way (`-tt`, `BatchMode=yes`: key-based
+  only, no prompt), once per session, ended with it. The page names a configured machine, never a host.
 
 ## Consequences
 

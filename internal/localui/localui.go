@@ -81,6 +81,14 @@ type Server struct {
 	smu      sync.Mutex
 	stageDir string // this session's pasted compose files, removed when it ends
 	stages   int
+
+	// Machines are the user's other machines; Tunnel opens one's panel here (until ctx ends) and answers its address.
+	Machines []Machine
+	Tunnel   func(ctx context.Context, m Machine) (string, error)
+	tmu      sync.Mutex
+	tunnels  map[string]string
+	opening  sync.Mutex
+	base     context.Context // this session: tunnels end with it
 }
 
 // NewToken returns a random session token.
@@ -118,6 +126,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	defer s.cleanup()
+	base, endTunnels := context.WithCancel(context.Background())
+	s.base = base
+	defer endTunnels() // the tunnels to other machines end with this session
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	tick := time.NewTicker(time.Second)
@@ -159,6 +170,7 @@ func (s *Server) Handler() http.Handler {
 		s.reads = make(chan struct{}, maxReads)
 		s.watch = make(chan struct{}, maxWatch)
 		s.consoles = map[string]*console{}
+		s.tunnels = map[string]string{}
 		s.ops = map[string]Op{}
 		for _, op := range s.Ops {
 			s.ops[op.Key] = op
@@ -207,6 +219,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/file", s.api(s.fileSave))
 	mux.HandleFunc("POST /api/stage", s.api(s.stage))
 	mux.HandleFunc("GET /api/resources", s.api(s.resources))
+	mux.HandleFunc("GET /api/machines", s.api(s.machines))
+	mux.HandleFunc("POST /api/machine", s.api(s.openMachine))
 	return s.guard(mux)
 }
 
@@ -238,7 +252,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 // postPath: the only paths a POST may name (each takes JSON only).
 func postPath(p string) bool {
 	switch p {
-	case "/api/run", "/api/console", "/api/file", "/api/stage":
+	case "/api/run", "/api/console", "/api/file", "/api/stage", "/api/machine":
 		return true
 	}
 	return strings.HasPrefix(p, "/api/console/") && !strings.Contains(p[len("/api/console/"):], "/")

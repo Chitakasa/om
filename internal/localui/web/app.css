@@ -286,3 +286,10 @@ details>summary{cursor:pointer;padding:10px 0}
 .mb{margin-bottom:14px}
 .app-icon{font-size:20px;line-height:1}
 .svc[hidden]{display:none}
+.machines{margin-top:18px;display:flex;flex-direction:column;gap:2px}
+.side-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:6px 10px}
+.machine{display:flex;align-items:center;gap:9px;width:100%;font:inherit;font-size:13px;text-align:left;background:none;border:0;border-radius:var(--r-sm);padding:7px 10px;color:var(--fg-2);cursor:pointer}
+.machine:hover:not(:disabled){background:var(--surface-2);color:var(--fg)}
+.machine .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.machine small{color:var(--muted)}
+@media (max-width:760px){.machines{display:none}}
