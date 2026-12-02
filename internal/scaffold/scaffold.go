@@ -142,6 +142,8 @@ type AddArgs struct {
 	Env                             []KV     // environment variables
 	Secrets                         []string // names of secrets the service reads from /run/secrets/<name> (see `om secrets`)
 	Health                          string   // a health check command run inside the container; "" for none
+	NonRoot                         bool     // the image runs as non-root from the start: drop every capability, add none
+	Caps                            []string // capabilities the image needs on top (NET_BIND_SERVICE for a server on port 80)
 }
 
 // Plan is the validated `om add` request.
@@ -154,6 +156,8 @@ type Plan struct {
 	Env                                         []KV
 	Secrets                                     []string
 	Health                                      string
+	NonRoot                                     bool
+	Caps                                        []string
 }
 
 // MakePlan validates the request. The error text is what to show.
@@ -248,7 +252,7 @@ func MakePlan(a AddArgs, wsID, root string, exists func(string) bool) (Plan, err
 		return Plan{}, fmt.Errorf("Error: the health check must not contain quotes, backslashes or line breaks")
 	}
 	return Plan{WSID: wsID, Name: name, Dest: dest, IsProject: a.Project, Image: image, Port: port, Domain: domain, Icon: icon, Desc: desc,
-		CustomImage: a.Image != "", Public: a.Public, NoWeb: a.NoWeb, Extra: a.Extra, Volumes: a.Volumes, Env: a.Env, Secrets: a.Secrets, Health: a.Health}, nil
+		CustomImage: a.Image != "", Public: a.Public, NoWeb: a.NoWeb, Extra: a.Extra, Volumes: a.Volumes, Env: a.Env, Secrets: a.Secrets, Health: a.Health, NonRoot: a.NonRoot, Caps: a.Caps}, nil
 }
 
 var (
@@ -347,6 +351,24 @@ func Hardening(customImage bool) string {
 	return "    cap_drop:\n      - ALL\n    read_only: true\n    tmpfs:\n      - /tmp\n"
 }
 
+// hardening is Hardening, with no capability at all for an image that runs as non-root from the start.
+func hardening(p Plan) string {
+	h := Hardening(p.CustomImage)
+	if p.CustomImage && p.NonRoot {
+		h = "    # This image runs as non-root from the start: no capability at all.\n    cap_drop:\n      - ALL\n"
+	}
+	if !p.CustomImage || len(p.Caps) == 0 {
+		return h
+	}
+	if !strings.Contains(h, "cap_add:") {
+		h += "    cap_add:\n"
+	}
+	for _, c := range p.Caps {
+		h += "      - " + c + "\n"
+	}
+	return h
+}
+
 // RenderCompose is the service's compose.yml: 'expose' (never 'ports') keeps it off host interfaces; the edge is the
 // only ingress.
 func RenderCompose(p Plan) string {
@@ -372,7 +394,7 @@ func RenderCompose(p Plan) string {
 		extra += "      - \"" + kv.Key + "=" + kv.Value + "\"\n"
 	}
 	return "# priority: 50\nservices:\n  " + p.Name + ":\n    image: " + p.Image + "\n    container_name: ${WORKSPACE_ID:-" + p.WSID + "}_" + p.Name +
-		"\n    restart: unless-stopped\n" + project + rtService + "    security_opt:\n      - no-new-privileges:true\n" + Hardening(p.CustomImage) +
+		"\n    restart: unless-stopped\n" + project + rtService + "    security_opt:\n      - no-new-privileges:true\n" + hardening(p) +
 		"    labels:\n      - \"workspace.id=${WORKSPACE_ID:-" + p.WSID + "}\"\n      - \"dashboard.name=" + py.Title(p.Name) + "\"\n" +
 		"      - \"dashboard.icon=" + p.Icon + "\"\n      - \"dashboard.description=" + p.Desc + "\"\n      - \"dashboard.port=" + port + "\"\n" +
 		"      - \"dashboard.domain=" + p.Domain + "\"\n      - \"dashboard.scope=" + scope + "\"\n      - \"dashboard.web=" + web + "\"\n" + extra +

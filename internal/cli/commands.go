@@ -127,6 +127,7 @@ var commands = []*Command{
 			{Flags: []string{"--health"}, Dest: "health", Help: "A command run inside the container; healthy when it exits 0"},
 			{Flags: []string{"--project"}, Dest: "project", Action: "store_true", Help: "Live-reload dev project in projects/"},
 			{Flags: []string{"--port"}, Dest: "port", Type: "int", Help: "Port the container listens on"},
+			{Flags: []string{"--app"}, Dest: "app", Help: "An app from om's catalog (`om catalog` lists them): its image, port, data and labels, least-privileged"},
 			{Flags: []string{"--image"}, Dest: "image", Help: "Container image (requires --port)"},
 			{Flags: []string{"--public"}, Dest: "public", Action: "store_true", Help: "Also expose on the LAN (public tier)"},
 			{Flags: []string{"--domain"}, Dest: "domain", Help: "Informational domain label"},
@@ -143,6 +144,14 @@ var commands = []*Command{
 			{Dest: "service", Help: "The service to remove"},
 			{Flags: []string{"--data"}, Dest: "data", Action: "store_true", Help: "Also move data/<service> to the trash"},
 			{Flags: []string{"-y", "--yes"}, Dest: "yes", Action: "store_true", Help: "Do not ask for confirmation"},
+		},
+	},
+	{
+		Name: "catalog",
+		Help: "Apps om can add in one step (om add <name> --app <app>): list them, or show one",
+		Args: []Arg{
+			{Dest: "app", Nargs: "?", Help: "Show this app's image, port, data, labels and notes"},
+			{Flags: []string{"--json"}, Dest: "json", Action: "store_true", Help: "Machine-readable output"},
 		},
 	},
 	{
@@ -465,7 +474,7 @@ var commands = []*Command{
 // helpGroups is how `om --help` lists the commands.
 var helpGroups = []HelpGroup{
 	{"Everyday", []string{"init", "add", "start", "stop", "restart", "status", "logs", "doctor"}},
-	{"Services", []string{"edit", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
+	{"Services", []string{"catalog", "edit", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
 	{"Deploy and GitOps", []string{"sync", "autosync", "drift", "lock", "log", "rollback", "fsck", "secrets", "policy"}},
 	{"Network and security", []string{"exposure", "vpn", "public", "ui", "firewall", "auth", "links", "network", "egress", "ports"}},
 	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "prune", "scan", "reload", "down", "docs", "completion", "version", "upgrade", "uninstall"}},

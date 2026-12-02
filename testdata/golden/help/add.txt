@@ -1,6 +1,6 @@
 usage: om add [-h] [-i] [--from FROM] [--run RUN] [-y] [--label LABEL] [--data DATA] [--env ENV]
-              [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--image IMAGE]
-              [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]
+              [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP]
+              [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]
               [name]
 
 positional arguments:
@@ -22,6 +22,8 @@ options:
   --health HEALTH    A command run inside the container; healthy when it exits 0
   --project          Live-reload dev project in projects/
   --port PORT        Port the container listens on
+  --app APP          An app from om's catalog (`om catalog` lists them): its image, port, data and
+                     labels, least-privileged
   --image IMAGE      Container image (requires --port)
   --public           Also expose on the LAN (public tier)
   --domain DOMAIN    Informational domain label

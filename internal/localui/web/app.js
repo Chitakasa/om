@@ -797,6 +797,7 @@
       tabBtns[t[0]] = el("button", { type: "button", role: "tab", "aria-selected": t[0] === mode ? "true" : "false", text: t[1], on: { click: function () { setMode(t[0]); } } });
       return tabBtns[t[0]];
     }));
+    tabs.append(el("button", { type: "button", role: "tab", text: "From the catalog →", on: { click: function () { catalogWs = ws; sheet.box.hidden = true; show("catalog"); } } }));
     var paneBox = el("div");
     function setMode(m) {
       mode = m;
@@ -850,6 +851,46 @@
       result])]);
     setMode("image");
     name.focus();
+  }
+
+  // ---------- Catalog: apps om adds in one step, least-privileged and pinned ----------
+  var catalogWs = "";
+  function catalog() {
+    var holder = el("div", null, [skeleton(3)]);
+    var find = el("input", { type: "text", placeholder: "Filter apps", "aria-label": "Filter apps" });
+    main.replaceChildren(pageHead("Catalog", "Apps om adds in one step: an exact version, data kept in volumes, a memory limit, no more privilege than the app needs, and outbound access only where its job needs it.", [find]), holder);
+    var wsP = known.workspaces.length ? Promise.resolve(known.workspaces) : getJSON("/api/workspaces").then(function (l) { known.workspaces = l; return l; });
+    return Promise.all([capture("catalog", "", { json: true }), wsP]).then(function (r) {
+      var apps = JSON.parse(r[0].body), wss = r[1].filter(function (w) { return w.exists; });
+      if (!wss.length) { holder.replaceChildren(note(["Make a workspace first: ", el("strong", { text: "All commands → om init" }), "."])); return; }
+      var grid = el("div", { class: "svc-grid" });
+      apps.forEach(function (x) {
+        var sel = el("select", { "aria-label": "Workspace" }, wss.map(function (w) { return el("option", { value: w.id, text: w.id }); }));
+        if (catalogWs) sel.value = catalogWs;
+        var name = el("input", { value: x.name, "aria-label": "Service name", class: "grow" });
+        var cardEl = el("article", { class: "svc", "data-k": (x.name + " " + x.title + " " + x.category + " " + x.description).toLowerCase() }, [
+          el("div", { class: "svc-top" }, [el("span", { class: "app-icon", text: x.icon }), el("span", { class: "svc-name grow", text: x.title }),
+            x.verified ? badge("tested", "ok") : badge("untested", "warn")]),
+          el("div", { class: "muted", text: x.description }),
+          el("div", { class: "chips" }, [badge(x.category), x.non_root ? badge("non-root", "ok") : null].concat((x.labels || []).filter(function (l) { return /^om\.(egress|tcp)=/.test(l); }).map(function (l) { return badge(l.replace(/^om\./, ""), /egress=internet/.test(l) ? "warn" : ""); }))),
+          el("code", { class: "muted", text: x.image }),
+          el("div", { class: "row" }, [sel, name, btn("Add", function () {
+            var ws = sel.value, n = name.value.trim();
+            catalogWs = ws;
+            call("add", ws, { name: n, app: x.name }, "Add " + x.title + " to " + ws).then(function (ok) {
+              if (ok) call("start", ws, { target: n }, "Start " + ws + " / " + n);
+            });
+          }, "primary sm", "plus")]),
+          x.note ? el("p", { class: "help", text: x.note }) : null,
+        ]);
+        grid.append(cardEl);
+      });
+      find.addEventListener("input", function () {
+        var q = find.value.toLowerCase();
+        Array.prototype.forEach.call(grid.children, function (c) { c.hidden = q && c.getAttribute("data-k").indexOf(q) < 0; });
+      });
+      holder.replaceChildren(grid);
+    }).catch(function (e) { fail(holder, e); });
   }
 
   // ---------- Resources: images, volumes, networks ----------
@@ -1347,7 +1388,7 @@
   // ---------- palette: Ctrl+K ----------
   var pal = document.getElementById("palette"), palIn = document.getElementById("palette-input"), palList = document.getElementById("palette-list");
   var palItems = [], palSel = 0;
-  var tabTitles = { overview: ["Overview", "grid"], core: ["Core", "cpu"], backups: ["Backups", "archive"], domains: ["Domains", "globe"], security: ["Security", "shield"], history: ["History", "logs"], resources: ["Resources", "box"], settings: ["Settings", "sliders"], commands: ["All commands", "terminal"] };
+  var tabTitles = { overview: ["Overview", "grid"], core: ["Core", "cpu"], backups: ["Backups", "archive"], domains: ["Domains", "globe"], catalog: ["Catalog", "download"], security: ["Security", "shield"], history: ["History", "logs"], resources: ["Resources", "box"], settings: ["Settings", "sliders"], commands: ["All commands", "terminal"] };
   function paletteEntries() {
     var out = [];
     Object.keys(tabTitles).forEach(function (t) { out.push({ label: "Go to " + tabTitles[t][0], hint: "page", ico: tabTitles[t][1], run: function () { show(t); } }); });
@@ -1446,7 +1487,7 @@
   live.addEventListener("click", function () { show(current, true); });
 
   // ---------- tabs ----------
-  var tabs = { overview: overview, core: core, backups: backups, domains: domains, security: security, history: historyPage, resources: resources, settings: settings, commands: commands };
+  var tabs = { overview: overview, core: core, backups: backups, domains: domains, catalog: catalog, security: security, history: historyPage, resources: resources, settings: settings, commands: commands };
   function show(name, keepScroll) {
     var y = window.scrollY;
     current = name;

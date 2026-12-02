@@ -94,6 +94,22 @@ run side by side: `http://containers.web.localhost` and `http://perso.web.localh
 
 ## 4. Create a service
 
+### From om's catalog
+
+```bash
+om catalog                                # the apps om adds in one step
+om catalog vaultwarden                    # what it sets: image, port, data, labels, notes
+om add vaultwarden --app vaultwarden      # add it (any name: om add vault --app vaultwarden)
+om start vaultwarden
+```
+
+Each catalog app is the image scaffold below with its settings filled in: an exact version with its registry, its
+data in managed volumes, a memory limit, no capability at all for images that run as non-root (else the five a
+root image needs to switch user), and outbound access only where its job needs it (a host list; the two that reach
+any host, Uptime Kuma and FreshRSS, say so with `om.policy.allow=egress`). Your own flags win: `--label om.mem=1g`,
+`--public`, `--domain`. The panel (`om ui`) has them under **Catalog**. Apps marked untested in `om catalog` have
+passed `om check` but were not started by om's own tests.
+
 ### a. Scaffold it
 ```bash
 om add web                                # nginx → http://<ws>.web.localhost
