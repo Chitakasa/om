@@ -6,9 +6,10 @@
 // Anything on this machine can open a loopback port, and so can a web page in the user's browser, so every request
 // is checked: loopback peer, a Host header of this server (DNS rebinding), a random per-session token in a custom
 // header (a cross-origin page cannot send one without a CORS preflight, which is never granted), a same-origin Origin
-// and Sec-Fetch-Site, GET everywhere but the one action endpoint (POST, JSON). Actions come from a fixed table, their
-// arguments are checked before they reach om, and the risky ones need a typed confirmation the server checks itself.
-// Nothing that needs sudo is run from here. The token travels in the URL fragment, which a browser never sends.
+// and Sec-Fetch-Site, GET everywhere but the one run endpoint (POST, JSON). What can run is the CLI's own command
+// table (Ops), each command classed: its arguments are checked against the table before they reach om, the risky
+// ones need a typed confirmation the server checks itself, and nothing that needs sudo or a terminal is run from
+// here. The token travels in the URL fragment, which a browser never sends.
 package localui
 
 import (
@@ -26,7 +27,6 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -36,127 +36,21 @@ import (
 //go:embed web/*
 var web embed.FS
 
-// Runner runs argv in dir with its output (stdout and stderr) going to w, until it ends or ctx is done, and returns
-// its exit code.
-type Runner func(ctx context.Context, dir string, argv []string, w io.Writer) int
-
-// View is one read-only report: a name, a title and the om command it shows.
-type View struct {
-	Name, Title string
-	Args        []string
-	JSON        bool // the output is the doctor's JSON, drawn as a table
-}
-
-// Views are the reports. There is no way to name another command: an unknown view is a 404.
-var Views = []View{
-	{"exposure", "Who can reach what", []string{"exposure"}, false},
-	{"ports", "Ports", []string{"ports"}, false},
-	{"firewall", "Firewall", []string{"firewall", "status"}, false},
-	{"domains", "Public domains", []string{"public", "status"}, false},
-	{"doctor", "Doctor (runs live probes)", []string{"doctor", "--json"}, true},
-	{"version", "Version", []string{"version"}, false},
-}
-
-// Request is what the page posts to /api/action.
-type Request struct {
-	Action    string `json:"action"`
-	Workspace string `json:"workspace"`
-	Target    string `json:"target"`
-	Key       string `json:"key"`
-	Value     string `json:"value"`
-	Confirm   string `json:"confirm"`
-}
-
-type action struct {
-	workspace bool                              // runs in the workspace's folder
-	argv      func(r Request) ([]string, error) // the om arguments, checked
-	confirm   func(r Request) string            // the word the user must type ("" = none)
-}
+// Runner runs argv in dir with stdin (nil: nothing to read) and its output (stdout and stderr) going to w, until it
+// ends or ctx is done, and returns its exit code.
+type Runner func(ctx context.Context, dir string, argv []string, stdin io.Reader, w io.Writer) int
 
 var (
 	wsRE      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	serviceRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
-	coreRE    = regexp.MustCompile(`^(om_)?[a-z][a-z_]{0,30}$`)
-	keyRE     = regexp.MustCompile(`^OM_[A-Z0-9_]{1,40}$`)
-	stampRE   = regexp.MustCompile(`^\d{8}T\d{6}Z$`)
 )
-
-func backupName(r Request) error {
-	if !stampRE.MatchString(r.Value) {
-		return errors.New("not a backup name")
-	}
-	return nil
-}
-
-func lifecycle(verb string) action {
-	return action{workspace: true, argv: func(r Request) ([]string, error) {
-		if r.Target == "" {
-			return []string{verb}, nil
-		}
-		if !serviceRE.MatchString(r.Target) {
-			return nil, errors.New("not a service name")
-		}
-		return []string{verb, r.Target}, nil
-	}}
-}
-
-// Actions is every button of the page. Each one is an om command line, nothing else.
-var Actions = map[string]action{
-	"start":   lifecycle("start"),
-	"stop":    lifecycle("stop"),
-	"restart": lifecycle("restart"),
-	"core.restart": {
-		argv: func(r Request) ([]string, error) {
-			if !coreRE.MatchString(r.Target) {
-				return nil, errors.New("not a core container")
-			}
-			return []string{"core", "restart", r.Target}, nil
-		},
-		confirm: func(r Request) string { return r.Target },
-	},
-	"backup": {workspace: true, argv: func(Request) ([]string, error) { return []string{"backup", "now"}, nil }},
-	"backup.verify": {workspace: true, argv: func(r Request) ([]string, error) {
-		if err := backupName(r); err != nil {
-			return nil, err
-		}
-		return []string{"backup", "verify", r.Value}, nil
-	}},
-	"restore": {
-		workspace: true,
-		argv: func(r Request) ([]string, error) {
-			if err := backupName(r); err != nil {
-				return nil, err
-			}
-			return []string{"restore", r.Value, "--yes"}, nil
-		},
-		confirm: func(r Request) string { return r.Workspace },
-	},
-	"domains.enable": {
-		argv:    func(Request) ([]string, error) { return []string{"public", "enable"}, nil },
-		confirm: func(Request) string { return "on" },
-	},
-	"domains.disable": {argv: func(Request) ([]string, error) { return []string{"public", "disable"}, nil }},
-	"config.set": {argv: func(r Request) ([]string, error) {
-		if !keyRE.MatchString(r.Key) {
-			return nil, errors.New("not a setting name")
-		}
-		if len(r.Value) > 1024 || strings.ContainsFunc(r.Value, func(c rune) bool { return c < 32 || c == 127 }) {
-			return nil, errors.New("a setting is one line of at most 1024 characters")
-		}
-		return []string{"config", "set", r.Key + "=" + r.Value}, nil
-	}},
-	"config.unset": {argv: func(r Request) ([]string, error) {
-		if !keyRE.MatchString(r.Key) {
-			return nil, errors.New("not a setting name")
-		}
-		return []string{"config", "unset", r.Key}, nil
-	}},
-}
 
 const (
 	maxOutput  = 256 << 10
-	maxBody    = 8 << 10
+	maxBody    = 32 << 10
 	maxLogs    = 4
+	maxReads   = 4
+	maxWatch   = 2
 	actionTime = 15 * time.Minute
 	logsTime   = 30 * time.Minute
 	readTime   = 2 * time.Minute
@@ -165,8 +59,9 @@ const (
 // Server is one `om ui` session.
 type Server struct {
 	Om     string // the om program
-	Engine string // the container engine's command, for live CPU and memory
+	Engine string // the container engine's command, for live CPU and memory and container events
 	Run    Runner
+	Ops    []Op // what the panel can run: the CLI's command table, classed
 	// Idle ends the session after this long without a request while nothing is streaming (default 30 minutes).
 	Idle time.Duration
 
@@ -175,8 +70,11 @@ type Server struct {
 	mu     sync.Mutex
 	seen   time.Time
 	active atomic.Int32
-	busy   sync.Mutex // one action at a time
+	busy   sync.Mutex // one change at a time
 	logs   chan struct{}
+	reads  chan struct{}
+	watch  chan struct{}
+	ops    map[string]Op
 }
 
 // NewToken returns a random session token.
@@ -251,6 +149,12 @@ func stop(srv *http.Server) error {
 func (s *Server) Handler() http.Handler {
 	if s.logs == nil {
 		s.logs = make(chan struct{}, maxLogs)
+		s.reads = make(chan struct{}, maxReads)
+		s.watch = make(chan struct{}, maxWatch)
+		s.ops = map[string]Op{}
+		for _, op := range s.Ops {
+			s.ops[op.Key] = op
+		}
 	}
 	mux := http.NewServeMux()
 	static := func(name, ctype string) http.HandlerFunc {
@@ -263,8 +167,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /{$}", static("index.html", "text/html; charset=utf-8"))
 	mux.HandleFunc("GET /app.js", static("app.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /app.css", static("app.css", "text/css; charset=utf-8"))
-	mux.HandleFunc("GET /api/views", s.api(s.views))
-	mux.HandleFunc("GET /api/view/{name}", s.api(s.view))
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("GET /api/commands", s.api(func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Ops) }))
 	mux.HandleFunc("GET /api/workspaces", s.api(func(w http.ResponseWriter, r *http.Request) {
 		s.jsonOf(w, r, "", "list", "--json")
 	}))
@@ -276,6 +180,7 @@ func (s *Server) Handler() http.Handler {
 		s.jsonOf(w, r, "", "config", "show", "--json")
 	}))
 	mux.HandleFunc("GET /api/stats", s.api(s.stats))
+	mux.HandleFunc("GET /api/events", s.api(s.events))
 	mux.HandleFunc("GET /api/backups/{id}", s.api(func(w http.ResponseWriter, r *http.Request) {
 		dir := s.workspaceDir(r, r.PathValue("id"))
 		if dir == "" {
@@ -285,7 +190,7 @@ func (s *Server) Handler() http.Handler {
 		s.jsonOf(w, r, dir, "backup", "list", "--json")
 	}))
 	mux.HandleFunc("GET /api/logs/{ws}/{svc}", s.api(s.logsOf))
-	mux.HandleFunc("POST /api/action", s.api(s.action))
+	mux.HandleFunc("POST /api/run", s.api(s.runOp))
 	return s.guard(mux)
 }
 
@@ -306,7 +211,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		if r.Method != http.MethodGet && !(r.Method == http.MethodPost && r.URL.Path == "/api/action") {
+		if r.Method != http.MethodGet && !(r.Method == http.MethodPost && r.URL.Path == "/api/run") {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
@@ -351,7 +256,7 @@ func (s *Server) capture(r *http.Request, dir string, timeout time.Duration, arg
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	var b bytes.Buffer
-	code := s.Run(ctx, dir, argv, &capped{w: &b, left: maxOutput})
+	code := s.Run(ctx, dir, argv, nil, &capped{w: &b, left: maxOutput})
 	return b.String(), code
 }
 
@@ -371,32 +276,6 @@ func (s *Server) jsonOf(w http.ResponseWriter, r *http.Request, dir string, args
 	}
 	w.Header().Set("Content-Type", "application/json")
 	io.WriteString(w, out)
-}
-
-func (s *Server) views(w http.ResponseWriter, r *http.Request) {
-	type v struct {
-		Name  string `json:"name"`
-		Title string `json:"title"`
-		JSON  bool   `json:"json"`
-	}
-	out := []v{}
-	for _, x := range Views {
-		out = append(out, v{x.Name, x.Title, x.JSON})
-	}
-	writeJSON(w, out)
-}
-
-func (s *Server) view(w http.ResponseWriter, r *http.Request) {
-	for _, v := range Views {
-		if v.Name == r.PathValue("name") {
-			out, code := s.om(r, "", v.Args...)
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			w.Header().Set("X-Om-Exit", strconv.Itoa(code))
-			io.WriteString(w, out)
-			return
-		}
-	}
-	http.NotFound(w, r)
 }
 
 // workspaceDir is the folder of a registered workspace that still exists ("" if none).
@@ -453,6 +332,80 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, out)
 }
 
+// stateEvents are the container events that change what the page shows (a health check's exec is not one).
+var stateEvents = []string{"create", "start", "died", "stop", "remove", "pause", "unpause", "restart"}
+
+// events streams "change" (at most once a second) while containers start, stop or go away, and "ping" now and then,
+// until the page stops reading. It does not keep the session from idling out: an open page that nobody uses ends.
+func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	if s.Engine == "" {
+		http.Error(w, "no container engine", http.StatusNotFound)
+		return
+	}
+	select {
+	case s.watch <- struct{}{}:
+		defer func() { <-s.watch }()
+	default:
+		http.Error(w, fmt.Sprintf("at most %d live views at a time", maxWatch), http.StatusTooManyRequests)
+		return
+	}
+	argv := []string{s.Engine, "events", "--format", "json"}
+	for _, e := range stateEvents {
+		argv = append(argv, "--filter", "event="+e)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), logsTime)
+	defer cancel()
+	seen := make(chan struct{}, 1)
+	done := make(chan struct{})
+	go func() {
+		s.Run(ctx, neutral(), argv, nil, &signal{ch: seen})
+		close(done)
+	}()
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	fw := &flusher{w: w}
+	if f, ok := w.(http.Flusher); ok {
+		fw.f = f
+	}
+	io.WriteString(fw, "ready\n")
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	ping := time.NewTicker(20 * time.Second)
+	defer ping.Stop()
+	pending := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-done:
+			io.WriteString(fw, "end\n")
+			return
+		case <-seen:
+			pending = true
+		case <-tick.C:
+			if pending {
+				pending = false
+				io.WriteString(fw, "change\n")
+			}
+		case <-ping.C:
+			io.WriteString(fw, "ping\n")
+		}
+	}
+}
+
+// signal turns lines of output into a wake-up, dropping the content.
+type signal struct{ ch chan struct{} }
+
+func (g *signal) Write(p []byte) (int, error) {
+	if bytes.IndexByte(p, '\n') >= 0 {
+		select {
+		case g.ch <- struct{}{}:
+		default:
+		}
+	}
+	return len(p), nil
+}
+
 // logsOf streams `om logs <svc>` from the workspace's folder (following with ?follow=1) until the page stops reading.
 func (s *Server) logsOf(w http.ResponseWriter, r *http.Request) {
 	svc := r.PathValue("svc")
@@ -476,56 +429,12 @@ func (s *Server) logsOf(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("follow") == "1" {
 		argv = append(argv, "-f")
 	}
-	s.stream(w, r, dir, logsTime, argv)
-}
-
-// action runs one button: a checked request from Actions, one at a time, its output streamed.
-func (s *Server) action(w http.ResponseWriter, r *http.Request) {
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		http.Error(w, "JSON only", http.StatusUnsupportedMediaType)
-		return
-	}
-	var req Request
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	a, ok := Actions[req.Action]
-	if !ok {
-		http.Error(w, "unknown action", http.StatusNotFound)
-		return
-	}
-	args, err := a.argv(req)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if a.confirm != nil {
-		if want := a.confirm(req); req.Confirm != want {
-			http.Error(w, fmt.Sprintf("type %q to confirm", want), http.StatusPreconditionFailed)
-			return
-		}
-	}
-	dir := neutral()
-	if a.workspace {
-		if dir = s.workspaceDir(r, req.Workspace); dir == "" {
-			http.Error(w, "no such workspace", http.StatusNotFound)
-			return
-		}
-	}
-	if !s.busy.TryLock() {
-		http.Error(w, "another action is still running", http.StatusConflict)
-		return
-	}
-	defer s.busy.Unlock()
-	s.stream(w, r, dir, actionTime, append([]string{s.Om}, args...))
+	s.stream(w, r, dir, logsTime, argv, nil)
 }
 
 // stream runs argv and sends its output as it comes, then a last line with the exit code. The child ends when the page
 // stops reading (the request's context).
-func (s *Server) stream(w http.ResponseWriter, r *http.Request, dir string, limit time.Duration, argv []string) {
+func (s *Server) stream(w http.ResponseWriter, r *http.Request, dir string, limit time.Duration, argv []string, stdin io.Reader) {
 	s.active.Add(1)
 	defer s.active.Add(-1)
 	ctx, cancel := context.WithTimeout(r.Context(), limit)
@@ -536,7 +445,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, dir string, limi
 	if f, ok := w.(http.Flusher); ok {
 		fw.f = f
 	}
-	code := s.Run(ctx, dir, argv, fw)
+	code := s.Run(ctx, dir, argv, stdin, fw)
 	s.touch()
 	fmt.Fprintf(fw, "\n[om exited with code %d]\n", code)
 }

@@ -9,7 +9,10 @@
 <body>
 <header class="top">
   <div class="brand"><strong>om</strong> <span class="muted">control · this machine only</span></div>
-  <button type="button" id="refresh" class="ghost">Refresh</button>
+  <div class="row">
+    <button type="button" id="palette-open" class="ghost" aria-keyshortcuts="Control+K Meta+K">Search commands <kbd>Ctrl K</kbd></button>
+    <button type="button" id="live" class="pill" title="Refresh now">connecting…</button>
+  </div>
 </header>
 <div class="layout">
   <nav id="nav" aria-label="Sections">
@@ -18,7 +21,7 @@
     <button type="button" data-tab="backups">Backups</button>
     <button type="button" data-tab="domains">Domains</button>
     <button type="button" data-tab="settings">Settings</button>
-    <button type="button" data-tab="reports">Reports</button>
+    <button type="button" data-tab="commands">All commands</button>
   </nav>
   <main id="main" tabindex="-1"></main>
 </div>
@@ -27,14 +30,21 @@
   <div class="drawer-head">
     <h2 id="activity-title">Activity</h2>
     <span id="activity-state" class="pill"></span>
+    <button type="button" id="activity-view" class="ghost small" hidden>Text</button>
     <button type="button" id="activity-close" class="ghost">Close</button>
   </div>
+  <div class="cmdline" id="activity-cmdline" hidden>
+    <code id="activity-cmd"></code>
+    <button type="button" id="activity-copy" class="ghost small">Copy</button>
+  </div>
   <pre id="activity-out" aria-live="polite"></pre>
+  <div id="activity-table" class="drawer-table" hidden></div>
 </section>
 
 <section id="logs" class="drawer" hidden aria-labelledby="logs-title">
   <div class="drawer-head">
     <h2 id="logs-title">Logs</h2>
+    <input id="logs-filter" type="search" placeholder="Filter lines" aria-label="Filter log lines">
     <label class="check"><input type="checkbox" id="logs-follow" checked> Follow</label>
     <button type="button" id="logs-close" class="ghost">Close</button>
   </div>
@@ -45,6 +55,7 @@
   <form method="dialog">
     <h2 id="confirm-title">Confirm</h2>
     <p id="confirm-text"></p>
+    <pre id="confirm-cmd" class="cmd"></pre>
     <label for="confirm-input">Type <code id="confirm-word"></code> to continue</label>
     <input id="confirm-input" autocomplete="off" spellcheck="false">
     <div class="row end">
@@ -52,6 +63,12 @@
       <button type="submit" id="confirm-ok" class="danger" disabled>Confirm</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="palette" class="palette" aria-label="Search commands">
+  <input id="palette-input" type="text" placeholder="Type a command, a service or a page…" autocomplete="off" spellcheck="false" aria-controls="palette-list">
+  <ul id="palette-list" role="listbox"></ul>
+  <p class="muted small-print">↑ ↓ to move · Enter to open · Esc to close</p>
 </dialog>
 <script src="/app.js"></script>
 </body>

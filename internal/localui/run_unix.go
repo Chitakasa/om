@@ -7,8 +7,9 @@ import (
 	"syscall"
 )
 
-// ownGroup puts the child in its own process group and ends the whole group on cancel.
+// ownGroup puts the child in its own session (and so its own process group, with no controlling terminal) and ends
+// the whole group on cancel.
 func ownGroup(c *exec.Cmd) {
-	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGTERM) }
 }
