@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/Chitakasa/om/internal/state"
 	"net"
 	"os"
 	"os/exec"
@@ -29,7 +30,12 @@ var (
 	reHostRows = regexp.MustCompile(`(?m)^  (PASS|WARN|FAIL)  (Login|Address rules) .*\n(?:[ ]+↳ .*\n)*`)
 )
 
+// unversioned puts the version the goldens were recorded with where the program prints its own, so a release does
+// not mean editing them.
+func unversioned(s string) string { return strings.ReplaceAll(s, state.Version, "1.0.0") }
+
 func normalize(s string) string {
+	s = unversioned(s)
 	s = reActive.ReplaceAllString(s, `"last_active": N`)
 	s = reStamp.ReplaceAllString(s, "TS")
 	s = reOthers.ReplaceAllString(s, "")
@@ -150,7 +156,7 @@ func sortRuns(s, prefix string) string {
 // run inside containers (om probe instead of python3 -c), the dashboard binary om now installs, and `podman info`
 // (om asks once per run, Python again whenever its cache missed).
 func normalizeEngine(s string) string {
-	s = dropGoOnly(reProbeRun.ReplaceAllString(reInfo.ReplaceAllString(s, ""), ""))
+	s = dropGoOnly(reProbeRun.ReplaceAllString(reInfo.ReplaceAllString(unversioned(s), ""), ""))
 	s = rePyRow.ReplaceAllString(s, "")
 	s = reHostRows.ReplaceAllString(s, "")
 	s = reOthers.ReplaceAllString(s, "")
