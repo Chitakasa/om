@@ -270,9 +270,10 @@ Design recorded 2026-12-03; build it only after the release, when someone needs 
 
 ## 8. One-binary install (built 2026-12-03)
 
-om is one file with `om setup`, one-line installers and a self-replacing `om upgrade`. Checked on Linux by hand and in
-unit tests. Not yet run: the one-line installers against a published release (none exists; a pre-release is not
-"latest"), `om core start` from `<state>/program` on a real engine, moving this author's `~/.om` install over,
-`om setup` and `om upgrade` on macOS and Windows (including the download of the dashboard's Linux build), `pacman -U`
-of `om-git`, and two users on one machine. A release's `SHA256SUMS` catches a damaged download, not a compromised
+om is one file with `om setup`, one-line installers and a self-replacing `om upgrade`. `1.0.0` was published and run on
+2026-12-03 (Arch, rootless Podman): the published installer in an isolated folder (checksum, `om upgrade` says up to
+date), then the author's `~/.om` install moved to a system-wide `/usr/local/bin/om`: the core started from
+`<state>/program`, the boot units name the new binary and `om doctor` showed no FAIL. Not yet run: start at boot after a
+reboot of that install, `om upgrade` to a newer release, `om setup` and `om upgrade` on macOS and Windows (including
+the download of the dashboard's Linux build), `pacman -U` of `om-git`, and two users on one machine. A release's `SHA256SUMS` catches a damaged download, not a compromised
 release: signed releases are open. Publishing to package managers is the author's step.
