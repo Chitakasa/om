@@ -123,11 +123,12 @@ func TestScenariosMatchPython(t *testing.T) {
 			healthy := sc.Op.Health == nil || *sc.Op.Health
 			s.Health = func([]string) bool { return healthy }
 			var kinds []string
-			reconcile := func(kind string) {
+			reconcile := func(kind string) bool {
 				kinds = append(kinds, kind)
 				if sc.Op.DirtyInReconcile && kind == "sync" {
 					os.WriteFile(filepath.Join(root, "surprise"), []byte("x"), 0o644)
 				}
+				return true
 			}
 			var verify func(string) bool
 			if sc.Op.Verify != nil {
@@ -216,4 +217,66 @@ func TestVhostsAndHealthProbe(t *testing.T) {
 		t.Fatal("no hosts is healthy")
 	}
 	_ = fmt.Sprint
+}
+
+// TestAnUpdateThatDoesNotStartIsRolledBack: the new version fails to start, so the old container keeps answering
+// and the health probe passes; the update failed all the same, and the workspace returns to the commit that ran.
+func TestAnUpdateThatDoesNotStartIsRolledBack(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX paths")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	gitEnv(t)
+	tmp := t.TempDir()
+	root := filepath.Join(tmp, "local")
+	git(t, tmp, "init", "-q", "--bare", "-b", "main", filepath.Join(tmp, "origin.git"))
+	git(t, tmp, "clone", "-q", filepath.Join(tmp, "origin.git"), "local")
+	os.MkdirAll(filepath.Join(root, ".om"), 0o755)
+	os.WriteFile(filepath.Join(root, ".om", "config.json"), []byte(`{"workspace_id":"w"}`), 0o644)
+	git(t, root, "add", ".")
+	git(t, root, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "good")
+	git(t, root, "branch", "-M", "main")
+	git(t, root, "push", "-q", "origin", "main")
+	good := git(t, root, "rev-parse", "HEAD")
+	git(t, tmp, "clone", "-q", "-b", "main", filepath.Join(tmp, "origin.git"), "other")
+	other := filepath.Join(tmp, "other")
+	os.WriteFile(filepath.Join(other, "compose.yml"), []byte("broken\n"), 0o644)
+	git(t, other, "add", ".")
+	git(t, other, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "broken")
+	git(t, other, "push", "-q", "origin", "main")
+
+	var out bytes.Buffer
+	s := New(&out, "http://127.0.0.1:1", filepath.Join(tmp, "routes"))
+	s.Health = func([]string) bool { return true } // the old container still answers
+	var kinds []string
+	reconcile := func(kind string) bool {
+		kinds = append(kinds, kind)
+		return kind == "rollback" // the new version does not start; the old one does
+	}
+	if s.SyncWorkspace(root, "main", false, false, reconcile, nil) {
+		t.Errorf("an update that did not start was reported as a success:\n%s", out.String())
+	}
+	if head := git(t, root, "rev-parse", "HEAD"); head != good {
+		t.Errorf("not rolled back: HEAD %s, the good commit %s", head, good)
+	}
+	if strings.Join(kinds, ",") != "sync,rollback" {
+		t.Errorf("reconciles: %v", kinds)
+	}
+	got := out.String()
+	if !strings.Contains(got, "The update did not start") || !strings.Contains(got, "Rolled back to last known good state") || strings.Contains(got, "healthy and verified") {
+		t.Errorf("output:\n%s", got)
+	}
+
+	// and when the old commit does not start either, it says so instead of claiming a good state
+	os.WriteFile(filepath.Join(other, "compose.yml"), []byte("broken again\n"), 0o644)
+	git(t, other, "add", ".")
+	git(t, other, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "broken again")
+	git(t, other, "push", "-q", "origin", "main")
+	out.Reset()
+	s.SyncWorkspace(root, "main", false, false, func(string) bool { return false }, nil)
+	if got := out.String(); strings.Contains(got, "last known good state") || !strings.Contains(got, "did not start either") {
+		t.Errorf("a failed rollback:\n%s", got)
+	}
 }

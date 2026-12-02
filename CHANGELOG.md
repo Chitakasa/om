@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fix: `om sync` rolls back an update that does not start (2026-12-02)
+- When a pulled change's service did not start (an image that does not exist, say), the old container kept answering, so `om sync` passed its health probe, said "System healthy and verified", exited 0 and stayed on the broken commit. A service that does not start now fails the update: `om sync` says so, rolls back to the commit that ran, and exits 1 (so `om autosync` notifies). A rollback that does not start either is reported as such, not as a "last known good state".
+- `om start` no longer prints "User workloads live" for a generation that failed; it says which generation failed and that what ran before keeps running.
+
 ### Catalog: run through om (2026-12-02)
 - Eight catalog apps were added with `om add --app` and started by om on a live core: each one's page answered through om's front door, and Uptime Kuma and FreshRSS reached the internet through om's outbound proxy. `om catalog` marks them `✓` and says what was checked; the panel's badge reads "tested through om".
 - Syncthing's note now says what om allows it: it finds devices through `*.syncthing.net`, but other devices must connect to it on its `om.tcp` port; relays and dialling out are raw TCP, which om's outbound proxy does not carry.
