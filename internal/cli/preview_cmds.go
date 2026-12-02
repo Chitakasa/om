@@ -231,12 +231,16 @@ func (a *App) cmdUninstall(ns Namespace) error {
 	if ns.Bool("purge") {
 		var targets []string
 		for _, p := range []string{a.D.Home, a.D.State} {
+			if p == a.D.Home && a.D.Packaged() {
+				a.p("  The program in %s stays: remove it with your package manager.", p)
+				continue
+			}
 			if _, err := os.Stat(p); err == nil {
 				targets = append(targets, p)
 			}
 		}
 		shown := strings.Join(append(append([]string{}, targets...), a.D.UserEnv), ", ")
-		fmt.Fprintf(a.Out, "Type 'delete' to permanently delete %s (program, local CA, routes, settings): ", shown)
+		fmt.Fprintf(a.Out, "Type 'delete' to permanently delete %s (everything listed: local CA, routes, settings): ", shown)
 		line, _ := a.In.ReadString('\n')
 		if py.Strip(line) == "delete" {
 			for _, p := range targets {

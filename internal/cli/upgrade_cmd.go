@@ -12,6 +12,9 @@ import (
 // It never discards anything: a checkout with uncommitted changes, or one that cannot fast-forward, is left alone.
 func (a *App) cmdUpgrade(ns Namespace) error {
 	home := a.D.Home
+	if a.D.Packaged() {
+		return Die("om was installed system-wide (program files in %s): update it with your package manager, then `om core restart`.", home)
+	}
 	git, err := a.LookPath("git")
 	if err != nil {
 		return Die("om upgrade needs git: it updates the checkout in %s.", home)
