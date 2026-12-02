@@ -15,6 +15,7 @@
       <button type="button" data-tab="core" data-icon="cpu">Core</button>
       <button type="button" data-tab="backups" data-icon="archive">Backups</button>
       <button type="button" data-tab="domains" data-icon="globe">Domains</button>
+      <button type="button" data-tab="resources" data-icon="box">Resources</button>
       <button type="button" data-tab="settings" data-icon="sliders">Settings</button>
       <button type="button" data-tab="commands" data-icon="terminal">All commands</button>
     </nav>
@@ -54,7 +55,37 @@
     <label class="toggle"><input type="checkbox" id="logs-follow" checked><span>Follow</span></label>
     <button type="button" id="logs-close" class="btn icon ghost" aria-label="Close" data-icon="x"></button>
   </div>
-  <pre id="logs-out" class="term"></pre>
+  <div class="logbar">
+    <button type="button" id="logs-pause" class="btn ghost sm">Pause</button>
+    <label class="toggle"><input type="checkbox" id="logs-wrap" checked><span>Wrap</span></label>
+    <label class="toggle"><input type="checkbox" id="logs-problems"><span>Errors and warnings only</span></label>
+    <span id="logs-count" class="muted grow"></span>
+    <button type="button" id="logs-download" class="btn ghost sm">Download</button>
+  </div>
+  <div id="logs-out" class="term lines wrap"></div>
+</section>
+
+<section id="console" class="panel wide" hidden aria-labelledby="console-title">
+  <div class="panel-head">
+    <span id="console-state" class="badge"></span>
+    <h2 id="console-title">Console</h2>
+    <button type="button" id="console-stop" class="btn ghost sm">Stop</button>
+    <button type="button" id="console-close" class="btn icon ghost" aria-label="Close" data-icon="x"></button>
+  </div>
+  <pre id="console-out" class="term" aria-live="polite"></pre>
+  <form id="console-form" class="console-in">
+    <span class="prompt">$</span>
+    <input id="console-input" autocomplete="off" spellcheck="false" aria-label="Command to run in the service">
+    <button type="submit" class="btn sm">Run</button>
+  </form>
+</section>
+
+<section id="sheet" class="panel wide" hidden aria-labelledby="sheet-title">
+  <div class="panel-head">
+    <h2 id="sheet-title"></h2>
+    <button type="button" id="sheet-close" class="btn icon ghost" aria-label="Close" data-icon="x"></button>
+  </div>
+  <div id="sheet-body" class="sheet-body"></div>
 </section>
 
 <dialog id="confirm" aria-labelledby="confirm-title">

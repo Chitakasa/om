@@ -39,9 +39,25 @@ way such tools get taken over. om has no daemon and no login system, and must no
   `secrets migrate` (the old passphrase) get them on stdin, and a dry run never echoes them. A child runs in its own
   session with no controlling terminal and stdin `/dev/null` otherwise, so nothing it starts (sudo included) can prompt
   in the terminal `om ui` runs in. Settings marked `***` stay hidden.
+- **Operating a service (2026-12-02).** Four things go beyond "every button is an om command", each kept narrow:
+  - **Console:** `om shell <service>` with no terminal is the engine's `exec -i`, so a shell reads its commands from
+    stdin. `POST /api/console` keeps one open (at most 2, an hour each) and streams what it prints;
+    `POST /api/console/<id>` sends it one line (no control characters) or ends it. `cd` and variables persist.
+    Full-screen programs need a PTY and a WebSocket: not offered.
+  - **Details:** the engine's `inspect` of a service's containers, reduced on the server: environment variables'
+    **names only**, never their values; image, state, health, restarts, hardening, mounts, networks, labels.
+  - **Compose editor:** reads and writes only the compose files `workspace.DiscoverComposeDirs` finds (a path the
+    page names must equal one of them; no `..`, no other file). The new text is written beside the file as a hidden
+    candidate and checked there with `om check` (so `./` paths mean the same); the file is replaced (rename, mode
+    kept) only when the check passes and the file is still the one the page read (its SHA-256), else 409. Git keeps
+    the history.
+  - **Staging:** a pasted compose file goes to a private folder of the session (0700, at most 20, removed when
+    `om ui` ends, Ctrl-C or SIGTERM), so `om check` and `om add --from` can read it.
+  - **Resources:** the engine's images, volumes and networks, read-only; removing images is `om prune`.
 - Every request is checked: peer on loopback, Host is this server (DNS rebinding), a random 256-bit session token in
   the `X-Om-Token` header (a cross-origin page cannot send it without a CORS preflight, which is never granted),
-  `Origin` and `Sec-Fetch-Site` same-origin when present, GET except the one JSON-only run endpoint, a CSP that
+  `Origin` and `Sec-Fetch-Site` same-origin when present, GET except the JSON-only POST endpoints (run, console,
+  file, stage), a CSP that
   allows only the page's own files.
   The token travels in the URL fragment, so the browser never sends it anywhere and the page removes it from
   the address bar.
@@ -56,5 +72,6 @@ way such tools get taken over. om has no daemon and no login system, and must no
 - A command added to the CLI is in the panel the day it lands, with the class its rule gives it; a generic runner is
   more exposed than a fixed list of buttons, so the table fails closed (no rule, no command) and the argument checks
   and attack tests live in `internal/localui`.
-- Open: a unix socket instead of TCP for shared machines (browsers cannot speak to one); a shell in the page (it
-  needs a WebSocket, which Go's standard library lacks); the interactive wizards (`om add`, `om edit` alone).
+- Open: a unix socket instead of TCP for shared machines (browsers cannot speak to one); a full terminal in the page
+  (vim, top: a PTY and a WebSocket, which Go's standard library lacks); logs merged by time (each service's lines
+  arrive in their own order).

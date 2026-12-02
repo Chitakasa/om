@@ -1,6 +1,7 @@
 package localui
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -25,12 +26,24 @@ type fake struct {
 	stdin map[string]string
 	block chan struct{} // when set, a command other than `list` waits for it (or for its context)
 	ended chan string
+	list  string // `om list --json` (default listJSON)
 }
 
 func (f *fake) run(ctx context.Context, dir string, argv []string, in io.Reader, w io.Writer) int {
 	line := dir + "$ " + strings.Join(argv[1:], " ")
 	f.mu.Lock()
 	f.calls = append(f.calls, line)
+	if len(argv) > 1 && argv[1] == "shell" { // a shell: answers each line it reads, until its input ends
+		f.mu.Unlock()
+		sc := bufio.NewScanner(in)
+		for sc.Scan() {
+			io.WriteString(w, "got: "+sc.Text()+"\n")
+		}
+		if ctx.Err() != nil {
+			return 130
+		}
+		return 0
+	}
 	if in != nil {
 		b, _ := io.ReadAll(in)
 		if f.stdin == nil {
@@ -47,9 +60,37 @@ func (f *fake) run(ctx context.Context, dir string, argv []string, in io.Reader,
 		}
 		return 0
 	}
+	if argv[0] == "podman" && len(argv) > 1 {
+		switch argv[1] {
+		case "inspect":
+			io.WriteString(w, `[{"Name":"lab_web","Image":"sha256:abc","Created":"2026-12-01","RestartCount":2,
+				"State":{"Status":"running","StartedAt":"2026-12-02","Health":{"Status":"healthy"}},
+				"Config":{"Image":"nginx:1.27","User":"101","Env":["PATH=/usr/bin","API_TOKEN=s3cret-value"],"Labels":{"dashboard.port":"8080"}},
+				"HostConfig":{"Memory":536870912,"ReadonlyRootfs":true,"CapDrop":["ALL"]},
+				"Mounts":[{"Type":"volume","Name":"lab_data","Source":"/v","Destination":"/data","RW":true}],
+				"NetworkSettings":{"Networks":{"lab_net":{},"om_core_net":{}}}}]`)
+			return 0
+		case "images", "volume", "network":
+			io.WriteString(w, `[{"Id":"x","Name":"`+argv[1]+`"}]`)
+			return 0
+		}
+	}
+	if len(argv) > 2 && argv[1] == "check" {
+		b, _ := os.ReadFile(argv[2])
+		io.WriteString(w, "checked "+argv[2]+"\n")
+		if strings.Contains(string(b), "privileged") {
+			io.WriteString(w, "refused: privileged\n")
+			return 1
+		}
+		return 0
+	}
 	switch strings.Join(argv[1:], " ") {
 	case "list --json":
-		io.WriteString(w, listJSON)
+		if f.list != "" {
+			io.WriteString(w, f.list)
+		} else {
+			io.WriteString(w, listJSON)
+		}
 		return 0
 	case "status --json":
 		io.WriteString(w, `{"core":{"om_caddy":"running"},"workspace":{"id":"lab","services":[{"service":"web","containers":{"lab_web":"running"},"scope":"private"}]}}`)
