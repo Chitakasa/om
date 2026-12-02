@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### `om list --prune` forgets a workspace's state too (2026-12-02)
+- Forgetting a workspace whose folder is gone used to remove only its registry entry and routes; its proxy rules and addresses, learn records, port slots, the compose overrides om wrote, its update cache, decrypted secrets and networks stayed behind. They are now removed too (a network only if nothing still uses it). Its deploy history and trusted signers are kept, and the command says so: a new workspace of the same name cannot deploy with other keys unnoticed.
+
 ### Fix: `om sync` rolls back an update that does not start (2026-12-02)
 - When a pulled change's service did not start (an image that does not exist, say), the old container kept answering, so `om sync` passed its health probe, said "System healthy and verified", exited 0 and stayed on the broken commit. A service that does not start now fails the update: `om sync` says so, rolls back to the commit that ran, and exits 1 (so `om autosync` notifies). A rollback that does not start either is reported as such, not as a "last known good state".
 - `om start` no longer prints "User workloads live" for a generation that failed; it says which generation failed and that what ran before keeps running.
