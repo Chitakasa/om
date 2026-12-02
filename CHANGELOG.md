@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### `om ui`: Security and History (2026-12-02)
+- **Security:** a score from `om doctor`'s live attack probes (failures first, each with its fix to copy); who can reach each service (this machine, VPN, LAN, internet), with one click to make it private or public; what each service reached outside or was refused, with **Allow exactly these**; VPN devices and the firewall.
+- **History:** every deploy of every workspace (generation, time, commit, signer, result, dirty), drift, `om fsck`, and **Roll back to this** after typing the workspace's name.
+- **`om egress --json`:** one entry per service (mode, hosts reached with counts, hosts refused, the `om.egress` line that would allow them).
+
 ### `om ui`: operate a service from the panel (2026-12-02)
 - **Console:** a shell in a service from its ⋯ menu (`om shell`, a line at a time; `cd` and variables persist).
 - **Details:** what the engine knows of a service (image, state, health, restarts, hardening, mounts, networks, labels); environment variables by name only, never their values.
