@@ -124,10 +124,11 @@ Each catalog app is the image scaffold below with its settings filled in: an exa
 data in managed volumes, a memory limit, no capability at all for images that run as non-root (else the five a
 root image needs to switch user), and outbound access only where its job needs it (a host list; the two that reach
 any host, Uptime Kuma and FreshRSS, say so with `om.policy.allow=egress`). Your own flags win: `--label om.mem=1g`,
-`--public`, `--domain`. The panel (`om ui`) has them under **Catalog**. What was tested: every app passes `om check`; for those without
-`?` in `om catalog`, the image was also started with these settings and this hardening, but with plain Podman, not
-through om. None has been run through om itself yet, so its internal network and outbound proxy may still stop one
-doing its job (an app that reaches out does so through om's proxy, which it must honour): tell us how one goes.
+`--public`, `--domain`. The panel (`om ui`) has them under **Catalog**. What was tested: every app passes `om check`. Eight (marked `✓`
+in `om catalog`) were added with `om add --app` and started by om on a live core: each one's page answered through
+om's front door, and Uptime Kuma and FreshRSS reached the internet through om's outbound proxy. Jellyfin and Stirling
+PDF (`?`) only passed `om check`. An app that reaches out does so through om's proxy, which carries HTTP and HTTPS
+only: Syncthing finds devices through it, but under om other devices must connect to it (no relays, no dialling out).
 
 ### a. Scaffold it
 ```bash

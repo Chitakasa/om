@@ -20,7 +20,7 @@ func appJSON(x scaffold.App) map[string]any {
 	}
 	return map[string]any{"name": x.Name, "title": x.Title, "icon": x.Icon, "category": x.Category, "description": x.Desc,
 		"image": x.Image, "port": x.Port, "data": data, "caps": append([]string{}, x.Caps...), "env": kv(x.Env), "labels": kv(x.Labels), "non_root": x.NonRoot,
-		"image_starts": x.ImageStarts, "note": x.Note}
+		"image_starts": x.ImageStarts, "through_om": x.ThroughOm, "note": x.Note}
 }
 
 // cmdCatalog lists the apps `om add --app` knows, or shows one.
@@ -54,12 +54,15 @@ func (a *App) cmdCatalog(ns Namespace) error {
 		if len(x.Caps) > 0 {
 			a.p("  also:    %s", strings.Join(x.Caps, ", "))
 		}
-		if x.ImageStarts {
+		switch {
+		case x.ThroughOm != "":
+			a.p("  tested through om: %s", x.ThroughOm)
+		case x.ImageStarts:
 			a.p("  tested:  its image starts with these settings and this hardening (plain Podman, not through om)")
-		} else {
+			a.p("  \033[33mnot yet run through om itself: its internal network and outbound proxy may still stop it doing its job\033[0m")
+		default:
 			a.p("  tested:  only om check (its image was not started here)")
 		}
-		a.p("  \033[33mnot yet run through om itself: its internal network and outbound proxy may still stop it doing its job; tell us how it goes\033[0m")
 		if x.Note != "" {
 			a.p("  then:    %s", x.Note)
 		}
@@ -75,13 +78,17 @@ func (a *App) cmdCatalog(ns Namespace) error {
 		return nil
 	}
 	for _, x := range scaffold.Catalog {
-		mark := " "
-		if !x.ImageStarts {
+		mark := "✓"
+		switch {
+		case x.ThroughOm != "":
+		case x.ImageStarts:
+			mark = "~"
+		default:
 			mark = "?"
 		}
 		a.p("  %s %s %-14s %-12s %s", x.Icon, mark, x.Name, x.Category, x.Desc)
 	}
-	a.p("\n  om catalog <app> shows one; om add <name> --app <app> adds it (? = its image was not started here).\n  None has been run through om itself yet (its internal network and outbound proxy): tell us how one goes.")
+	a.p("\n  om catalog <app> shows one; om add <name> --app <app> adds it.\n  ✓ run through om (its page answered through om's front door)  ~ its image started, not through om  ? only om check")
 	return nil
 }
 
