@@ -195,10 +195,26 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 		return err
 	}
 	rt := a.Runtime()
+	var app *scaffold.App
+	if ns.Str("app") != "" {
+		x, err := fillFromApp(ns)
+		if err != nil {
+			return err
+		}
+		app = &x
+	}
 	args := scaffold.AddArgs{Name: ns.Str("name"), Image: ns.Str("image"), Domain: ns.Str("domain"), Icon: ns.Str("icon"), Desc: ns.Str("desc"),
 		Port: ns.Int("port"), Project: ns.Bool("project"), NoWeb: ns.Bool("no_web"), Public: ns.Bool("public")}
 	if err := a.addFlagArgs(&args, ns); err != nil {
 		return Die("%s", err)
+	}
+	if app != nil {
+		args.NonRoot, args.Caps = app.NonRoot, app.Caps
+		defer func() {
+			if app.Note != "" {
+				a.p("  %s: %s", app.Title, app.Note)
+			}
+		}()
 	}
 	if run := ns.Str("run"); run != "" {
 		if ns.Str("from") != "" {

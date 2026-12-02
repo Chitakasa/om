@@ -284,3 +284,5 @@ textarea.code{min-height:46vh;font-size:13px;line-height:1.5;tab-size:2;white-sp
 .egress:last-child{border-bottom:0}
 details>summary{cursor:pointer;padding:10px 0}
 .mb{margin-bottom:14px}
+.app-icon{font-size:20px;line-height:1}
+.svc[hidden]{display:none}

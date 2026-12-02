@@ -151,8 +151,9 @@ var panelRules = map[string]panelRule{
 	"secrets decrypt": {class: pTerminal, ws: "need", only: []string{"file", "allow_unauthenticated"}, reason: "it prints a secret", about: "Print an old om-v2 secret file"},
 	"secrets migrate": {class: pChange, ws: "need", only: []string{"file", "destination", "allow_unauthenticated"}, need: []string{"file", "destination"}, stdin: "line", secret: "Passphrase of the old file", about: "Move an old om-v2 secret file into age secrets"},
 
-	"docs":  {class: pRead},
-	"prune": {class: pRead, raise: map[string]localui.Class{"yes": pDanger}},
+	"docs":    {class: pRead},
+	"catalog": {class: pRead},
+	"prune":   {class: pRead, raise: map[string]localui.Class{"yes": pDanger}},
 
 	"config show":  {class: pRead, only: []string{"reveal", "json"}, about: "Every setting in om.env"},
 	"config get":   {class: pRead, only: []string{"arg", "reveal"}, need: []string{"arg"}, help: map[string]string{"arg": "The setting, such as OM_POLICY"}, about: "One setting's value"},

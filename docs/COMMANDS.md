@@ -22,7 +22,7 @@ om init [name]
 Scaffold a service or project
 
 ```text
-om add [name] [--interactive] [--from FROM] [--run RUN] [--yes] [--label LABEL] [--data DATA] [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]
+om add [name] [--interactive] [--from FROM] [--run RUN] [--yes] [--label LABEL] [--data DATA] [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]
 ```
 
 | Argument | Meaning |
@@ -39,6 +39,7 @@ om add [name] [--interactive] [--from FROM] [--run RUN] [--yes] [--label LABEL] 
 | `--health HEALTH` | A command run inside the container; healthy when it exits 0 |
 | `--project` | Live-reload dev project in projects/ |
 | `--port PORT` | Port the container listens on |
+| `--app APP` | An app from om's catalog (`om catalog` lists them): its image, port, data and labels, least-privileged |
 | `--image IMAGE` | Container image (requires --port) |
 | `--public` | Also expose on the LAN (public tier) |
 | `--domain DOMAIN` | Informational domain label |
@@ -124,6 +125,19 @@ om doctor [--json]
 | `--json` | Machine-readable output (exit code 1 on any failure) |
 
 ## Services
+
+### `om catalog`
+
+Apps om can add in one step (om add <name> --app <app>): list them, or show one
+
+```text
+om catalog [app] [--json]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `app` | Show this app's image, port, data, labels and notes |
+| `--json` | Machine-readable output |
 
 ### `om edit`
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### App catalog: `om catalog` and `om add --app` (2026-12-02)
+- **`om add <name> --app <app>`** adds an app from om's catalog in one step: Uptime Kuma, Vaultwarden, IT Tools, FreshRSS, Syncthing, Actual Budget, Navidrome, Forgejo, Jellyfin, Stirling PDF. Each is pinned to an exact version with its registry, keeps its data in managed volumes, has a memory limit, gets no capability at all when its image runs as non-root, and reaches out only where its job needs it. `om catalog` lists them, `om catalog <app>` shows what one sets; your own flags win.
+- The panel (`om ui`) has a **Catalog** page: add an app to a workspace and start it in one click.
+- The image scaffold can drop every capability for an image that runs as non-root.
+
 ### `om ui --ssh`: another machine's panel, through SSH (2026-12-02)
 - **`om ui --ssh [user@]host`** runs `om ui` on that machine and brings its loopback port here through SSH, then opens it: a server's panel without anything listening on its network. Ctrl-C (or a signal) ends it there too. `--remote-om <path>` when a non-interactive shell there does not find `om`.
 
