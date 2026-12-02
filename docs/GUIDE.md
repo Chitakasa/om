@@ -536,8 +536,16 @@ the volumes and folders back and starts what was running. The panel (`om ui`) ha
 `om ui` prints an address like `http://127.0.0.1:41233/#<secret>` and opens it:
 
 - **Overview:** every workspace and its services with state, access, address, CPU and memory; start, stop, restart,
-  edit a service or a whole workspace, add a service, and follow its logs live (with a filter). It refreshes itself
-  when a container starts or stops.
+  edit a service or a whole workspace. It refreshes itself when a container starts or stops. A service's ⋯ menu has:
+  - **Logs** (live, filter, errors and warnings only, pause, download; the workspace's menu merges every service);
+  - **Console**: a shell in the service, a line at a time (`cd` and variables persist; vim and top need a terminal);
+  - **Details**: image, state, health, restarts, hardening, mounts, networks, labels, and the environment's names
+    (never its values);
+  - **Edit compose file**: with a diff of your changes; it is saved only when `om check` passes on the new text, then
+    **Apply now** runs `om start`.
+- **Add a service:** from an image, a pasted compose file or a `docker run` line; **Check** shows what `om check`
+  says first.
+- **Resources:** the engine's images, volumes and networks; remove unused images (`om prune`).
 - **Core:** om's containers, restart one (type `core` to confirm), reload routes, update images, run `om doctor`.
 - **Backups:** back up now, verify, restore, and the daily or weekly schedule.
 - **Domains:** turn public domains on or off (type `on` to confirm), set the certificate authority and contact.

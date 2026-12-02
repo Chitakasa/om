@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/Chitakasa/om/internal/localui"
@@ -38,7 +39,7 @@ func (a *App) cmdUI(ns Namespace) error {
 	if !ns.Bool("no_open") {
 		go a.openBrowser(url)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM) // both end it cleanly (pasted files removed)
 	defer stop()
 	if err := s.Serve(ctx, ln); err != nil {
 		return Die("%s", err)

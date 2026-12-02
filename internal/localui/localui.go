@@ -48,7 +48,7 @@ var (
 const (
 	maxOutput  = 256 << 10
 	maxBody    = 32 << 10
-	maxLogs    = 4
+	maxLogs    = 8
 	maxReads   = 4
 	maxWatch   = 2
 	actionTime = 15 * time.Minute
@@ -75,6 +75,12 @@ type Server struct {
 	reads  chan struct{}
 	watch  chan struct{}
 	ops    map[string]Op
+
+	cmu      sync.Mutex
+	consoles map[string]*console
+	smu      sync.Mutex
+	stageDir string // this session's pasted compose files, removed when it ends
+	stages   int
 }
 
 // NewToken returns a random session token.
@@ -111,6 +117,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		idle = 30 * time.Minute
 	}
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	defer s.cleanup()
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	tick := time.NewTicker(time.Second)
@@ -151,6 +158,7 @@ func (s *Server) Handler() http.Handler {
 		s.logs = make(chan struct{}, maxLogs)
 		s.reads = make(chan struct{}, maxReads)
 		s.watch = make(chan struct{}, maxWatch)
+		s.consoles = map[string]*console{}
 		s.ops = map[string]Op{}
 		for _, op := range s.Ops {
 			s.ops[op.Key] = op
@@ -191,6 +199,14 @@ func (s *Server) Handler() http.Handler {
 	}))
 	mux.HandleFunc("GET /api/logs/{ws}/{svc}", s.api(s.logsOf))
 	mux.HandleFunc("POST /api/run", s.api(s.runOp))
+	mux.HandleFunc("POST /api/console", s.api(s.consoleStart))
+	mux.HandleFunc("POST /api/console/{id}", s.api(s.consoleInput))
+	mux.HandleFunc("GET /api/inspect/{ws}/{svc}", s.api(s.inspect))
+	mux.HandleFunc("GET /api/files/{ws}", s.api(s.files))
+	mux.HandleFunc("GET /api/file/{ws}", s.api(s.fileRead))
+	mux.HandleFunc("POST /api/file", s.api(s.fileSave))
+	mux.HandleFunc("POST /api/stage", s.api(s.stage))
+	mux.HandleFunc("GET /api/resources", s.api(s.resources))
 	return s.guard(mux)
 }
 
@@ -211,12 +227,21 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		if r.Method != http.MethodGet && !(r.Method == http.MethodPost && r.URL.Path == "/api/run") {
+		if r.Method != http.MethodGet && !(r.Method == http.MethodPost && postPath(r.URL.Path)) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// postPath: the only paths a POST may name (each takes JSON only).
+func postPath(p string) bool {
+	switch p {
+	case "/api/run", "/api/console", "/api/file", "/api/stage":
+		return true
+	}
+	return strings.HasPrefix(p, "/api/console/") && !strings.Contains(p[len("/api/console/"):], "/")
 }
 
 // hostOK accepts the listener's own address or localhost on its port: any other Host is a DNS-rebinding page.

@@ -234,7 +234,6 @@
     act.view.textContent = table ? "Text" : "Table";
   });
   function activity(label, d, stateText, stateCls) {
-    closeLogs();
     act.title.textContent = label;
     act.out.textContent = "";
     act.out.hidden = false;
@@ -308,7 +307,7 @@
   }
   // run posts a checked request and streams what it prints into Activity, then refreshes the page.
   function run(label, body, d) {
-    var change = d.class !== "read";
+    var change = d.class !== "read", result = false;
     if (change) setBusy(true);
     activity(label, d, "running", "busy");
     return postRun(body)
@@ -319,6 +318,7 @@
       .then(function () {
         var x = exitOf(act.out.textContent);
         var ok = x.code === 0;
+        result = ok;
         act.state.className = "badge " + (ok ? "ok" : "bad");
         act.state.textContent = ok ? "done" : "failed" + (x.code !== null ? " (" + x.code + ")" : "");
         if (ok) maybeTable(x.body.trim());
@@ -331,6 +331,7 @@
       })
       .then(function () {
         if (change) { setBusy(false); show(current, true); }
+        return result;
       });
   }
   // capture runs a report for a page and resolves to what it printed (without the exit line).
@@ -343,48 +344,98 @@
     });
   }
 
-  // ---------- Logs ----------
+  // ---------- Logs: one service, or a whole workspace merged, each service in its colour ----------
+  var MAX_LINES = 5000;
   var logs = { box: document.getElementById("logs"), out: document.getElementById("logs-out"), title: document.getElementById("logs-title"),
-    follow: document.getElementById("logs-follow"), filter: document.getElementById("logs-filter"), ctl: null, target: null, all: "" };
+    follow: document.getElementById("logs-follow"), filter: document.getElementById("logs-filter"), pauseBtn: document.getElementById("logs-pause"),
+    wrap: document.getElementById("logs-wrap"), problems: document.getElementById("logs-problems"), count: document.getElementById("logs-count"),
+    ctls: [], target: null, paused: false, held: [], n: 0 };
+  var ERR = /\b(error|err|fatal|panic|exception|traceback|critical|failed)\b/i, WARN = /\b(warn|warning|deprecated)\b/i;
   function closeLogs() {
-    if (logs.ctl) logs.ctl.abort();
-    logs.ctl = null;
+    logs.ctls.forEach(function (c) { c.abort(); });
+    logs.ctls = [];
     logs.box.hidden = true;
   }
-  function renderLogs() {
+  function lineVisible(div) {
     var f = logs.filter.value.toLowerCase();
-    var text = !f ? logs.all : logs.all.split("\n").filter(function (l) { return l.toLowerCase().indexOf(f) >= 0; }).join("\n");
-    logs.out.textContent = text;
-    logs.out.scrollTop = logs.out.scrollHeight;
+    if (logs.problems.checked && !/\b(err|warn)\b/.test(div.className)) return false;
+    return !f || div.textContent.toLowerCase().indexOf(f) >= 0;
   }
-  function openLogs(ws, svc) {
-    if (logs.ctl) logs.ctl.abort();
-    act.box.hidden = true;
-    logs.target = [ws, svc];
-    logs.ctl = new AbortController();
-    logs.title.textContent = ws + " / " + svc;
-    logs.all = "";
-    logs.out.textContent = "";
+  function addLine(src, color, text) {
+    var div = el("div", { class: "line" + (ERR.test(text) ? " err" : WARN.test(text) ? " warn" : "") }, [src ? el("span", { class: "src c" + color, text: src }) : null, el("span", { class: "msg", text: text })]);
+    div.hidden = !lineVisible(div);
+    var stick = logs.out.scrollTop + logs.out.clientHeight >= logs.out.scrollHeight - 30;
+    logs.out.append(div);
+    logs.n++;
+    while (logs.out.childElementCount > MAX_LINES) logs.out.firstChild.remove();
+    if (stick) logs.out.scrollTop = logs.out.scrollHeight;
+  }
+  function countText() { logs.count.textContent = logs.n + " lines" + (logs.paused ? " · paused, " + logs.held.length + " new" : ""); }
+  function refilter() { Array.prototype.forEach.call(logs.out.children, function (d) { d.hidden = !lineVisible(d); }); }
+  // openLogs follows one service (svc) or every service of the workspace (svcs), up to 8 at once.
+  function openLogs(ws, svc, svcs) {
+    closeLogs();
+    var list = svcs ? svcs.slice(0, 8) : [svc];
+    logs.target = [ws, svc, svcs];
+    logs.title.textContent = svcs ? ws + " · every service" + (svcs.length > 8 ? " (first 8)" : "") : ws + " / " + svc;
+    logs.out.replaceChildren();
+    logs.n = 0; logs.held = []; logs.paused = false; logs.pauseBtn.textContent = "Pause";
     logs.box.hidden = false;
-    var ctl = logs.ctl;
-    api("/api/logs/" + encodeURIComponent(ws) + "/" + encodeURIComponent(svc) + (logs.follow.checked ? "?follow=1" : ""), { signal: ctl.signal })
-      .then(function (r) {
-        if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
-        return readStream(r, function (t) {
-          logs.all += t;
-          if (logs.all.length > 400000) logs.all = logs.all.slice(-300000);
-          renderLogs();
-        });
-      })
-      .catch(function (e) { if (e.name !== "AbortError") { logs.all += "\n" + String(e.message || e) + "\n"; renderLogs(); } });
+    countText();
+    list.forEach(function (s, i) {
+      var ctl = new AbortController(), buf = "";
+      logs.ctls.push(ctl);
+      api("/api/logs/" + encodeURIComponent(ws) + "/" + encodeURIComponent(s) + (logs.follow.checked ? "?follow=1" : ""), { signal: ctl.signal })
+        .then(function (r) {
+          if (!r.ok) return r.text().then(function (t) { throw new Error(t); });
+          return readStream(r, function (t) {
+            buf += t;
+            var parts = buf.split("\n");
+            buf = parts.pop();
+            parts.forEach(function (l) {
+              if (/^\[om exited with code \d+\]$/.test(l) || (l === "" && !svcs)) return;
+              if (logs.paused) logs.held.push([svcs ? s : "", i % 8, l]);
+              else addLine(svcs ? s : "", i % 8, l);
+            });
+            countText();
+          });
+        })
+        .catch(function (e) { if (e.name !== "AbortError") addLine(svcs ? s : "", i % 8, String(e.message || e)); });
+    });
   }
+  logs.pauseBtn.addEventListener("click", function () {
+    logs.paused = !logs.paused;
+    logs.pauseBtn.textContent = logs.paused ? "Resume" : "Pause";
+    if (!logs.paused) { logs.held.forEach(function (x) { addLine(x[0], x[1], x[2]); }); logs.held = []; }
+    countText();
+  });
+  logs.wrap.addEventListener("change", function () { logs.out.classList.toggle("wrap", logs.wrap.checked); });
+  logs.problems.addEventListener("change", refilter);
+  logs.filter.addEventListener("input", refilter);
+  document.getElementById("logs-download").addEventListener("click", function () {
+    var text = Array.prototype.map.call(logs.out.children, function (d) { return d.textContent; }).join("\n") + "\n";
+    var a = el("a", { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: (logs.target ? logs.target[0] + "-" + (logs.target[1] || "all") : "logs") + ".log" });
+    document.body.append(a); a.click(); a.remove();
+  });
   document.getElementById("logs-close").addEventListener("click", closeLogs);
-  logs.filter.addEventListener("input", renderLogs);
-  logs.follow.addEventListener("change", function () { if (logs.target && !logs.box.hidden) openLogs(logs.target[0], logs.target[1]); });
+  logs.follow.addEventListener("change", function () { if (logs.target && !logs.box.hidden) openLogs(logs.target[0], logs.target[1], logs.target[2]); });
+
+  // ---------- the sheet: details, the compose editor, the add wizard ----------
+  var sheet = { box: document.getElementById("sheet"), title: document.getElementById("sheet-title"), body: document.getElementById("sheet-body") };
+  function openSheet(title, kids) {
+    sheet.title.textContent = title;
+    sheet.body.replaceChildren.apply(sheet.body, kids);
+    sheet.box.hidden = false;
+    sheet.body.scrollTop = 0;
+  }
+  document.getElementById("sheet-close").addEventListener("click", function () { sheet.box.hidden = true; });
+
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
-    if (!logs.box.hidden) closeLogs();
-    else if (!act.box.hidden) act.box.hidden = true;
+    if (!act.box.hidden) act.box.hidden = true;
+    else if (!logs.box.hidden) closeLogs();
+    else if (!cons.box.hidden) closeConsole();
+    else if (!sheet.box.hidden) sheet.box.hidden = true;
   });
 
   // ---------- typed confirmation ----------
@@ -456,10 +507,12 @@
       sec.append(note(["This folder is gone. ", code("om list --prune"), " forgets it."]));
       return Promise.resolve();
     }
-    head.append(btn("Add a service", function () { openOp("add", { workspace: w.id }); }, "primary sm", "plus"),
+    head.append(btn("Add a service", function () { openAdd(w.id); }, "primary sm", "plus"),
       menu([["Start all", function () { call("start", w.id, {}, "Start " + w.id); }, "play"],
         ["Restart all", function () { call("restart", w.id, {}, "Restart " + w.id); }, "refresh"],
         ["Stop all", function () { call("stop", w.id, {}, "Stop " + w.id); }, "stop"], null,
+        ["Logs of every service", function () { openLogs(w.id, null, (known.services[w.id] || []).map(function (s) { return s.service; })); }, "logs", "", true],
+        ["Edit compose files…", function () { openEditor(w.id); }, "edit", "", true], null,
         ["Back up now", function () { call("backup now", w.id, {}, "Back up " + w.id); }, "download"],
         ["Sync from git", function () { call("sync", w.id, {}, "Sync " + w.id); }, "refresh"],
         ["Routes", function () { call("routes", w.id, {}, "Routes of " + w.id); }, "globe"],
@@ -495,9 +548,11 @@
         menu([["Restart", function () { call("restart", ws, { target: svc }, "Restart " + name); }, "refresh"],
           st.up ? ["Stop", function () { call("stop", ws, { target: svc }, "Stop " + name); }, "stop"] : ["Start", function () { call("start", ws, { target: svc }, "Start " + name); }, "play"],
           ["Logs", function () { openLogs(ws, svc); }, "logs", "", true],
-          ["Edit labels…", function () { openOp("edit", { workspace: ws, args: { service: svc } }); }, "edit", "", true],
-          ["Update image", function () { call("update", ws, { target: svc }, "Update " + name); }, "download"],
-          ["Open a shell", function () { call("shell", ws, { service: svc }, "Shell in " + name); }, "terminal", "", true], null,
+          ["Console", function () { openConsole(ws, svc); }, "terminal", "", true],
+          ["Details", function () { openDetails(ws, svc); }, "search", "", true], null,
+          ["Edit compose file…", function () { openEditor(ws, svc); }, "edit", "", true],
+          ["Edit labels…", function () { openOp("edit", { workspace: ws, args: { service: svc } }); }, "sliders", "", true],
+          ["Update image", function () { call("update", ws, { target: svc }, "Update " + name); }, "download"], null,
           ["Disable", function () { call("disable", ws, { service: svc }, "Disable " + name); }, "stop"],
           ["Remove…", function () { call("remove", ws, { service: svc }, "Remove " + name); }, "trash", "danger"]], "Actions for " + svc)]),
       el("div", { class: "svc-url" }, href ? [icon("external"), el("a", { href: href, target: "_blank", rel: "noopener noreferrer", text: href.replace(/^https?:\/\//, "").replace(/\/$/, "") })]
@@ -509,6 +564,324 @@
       el("div", { class: "svc-foot" }, [el("span", { class: "muted grow", text: st.text }), primary,
         st.up ? btn("Restart", function () { call("restart", ws, { target: svc }, "Restart " + name); }, "ghost sm", "refresh") : null]),
     ]);
+  }
+
+  // ---------- Console: one `om shell` kept open, a line at a time ----------
+  var cons = { box: document.getElementById("console"), out: document.getElementById("console-out"), stateEl: document.getElementById("console-state"),
+    title: document.getElementById("console-title"), input: document.getElementById("console-input"), id: null, ctl: null, hist: [], hi: 0 };
+  function consState(t, c) { cons.stateEl.textContent = t; cons.stateEl.className = "badge " + (c || ""); }
+  function postConsole(body) {
+    return api("/api/console/" + cons.id, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+  function closeConsole() {
+    if (cons.id) postConsole({ stop: true }).catch(function () {});
+    if (cons.ctl) cons.ctl.abort();
+    cons.ctl = null; cons.id = null;
+    cons.box.hidden = true;
+  }
+  function openConsole(ws, svc) {
+    closeConsole();
+    act.box.hidden = true;
+    cons.title.textContent = ws + " / " + svc;
+    cons.out.textContent = "A shell in " + svc + " (om shell " + svc + "). Each line you type runs there; cd and variables persist.\nFull-screen programs (vim, top) need a real terminal.\n\n";
+    consState("connecting", "busy");
+    cons.box.hidden = false;
+    cons.input.focus();
+    var ctl = new AbortController(), first = true, buf = "";
+    cons.ctl = ctl;
+    api("/api/console", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspace: ws, service: svc }), signal: ctl.signal })
+      .then(function (r) {
+        if (!r.ok) return r.text().then(function (t) { throw new Error(t || r.statusText); });
+        return readStream(r, function (t) {
+          if (first) {
+            buf += t;
+            var k = buf.indexOf("\n");
+            if (k < 0) return;
+            var m = /^session (\w+)$/.exec(buf.slice(0, k));
+            cons.id = m ? m[1] : null;
+            t = buf.slice(k + 1);
+            first = false;
+            consState("connected", "ok");
+          }
+          append(cons.out, t);
+        });
+      })
+      .then(function () {
+        if (cons.ctl !== ctl) return;
+        cons.id = null;
+        var x = exitOf(cons.out.textContent);
+        consState(x.code === 0 ? "ended" : "ended (" + x.code + ")", "");
+      })
+      .catch(function (e) {
+        if (e.name === "AbortError" || cons.ctl !== ctl) return;
+        cons.id = null;
+        append(cons.out, "\n" + String(e.message || e) + "\n");
+        consState("closed", "bad");
+      });
+  }
+  document.getElementById("console-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var line = cons.input.value;
+    if (!cons.id) return;
+    append(cons.out, "$ " + line + "\n");
+    if (line) { cons.hist.push(line); if (cons.hist.length > 200) cons.hist.shift(); }
+    cons.hi = cons.hist.length;
+    cons.input.value = "";
+    postConsole({ line: line }).then(function (r) { if (!r.ok) return r.text().then(function (t) { append(cons.out, t + "\n"); }); });
+  });
+  cons.input.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowUp" && cons.hi > 0) { cons.hi--; cons.input.value = cons.hist[cons.hi]; e.preventDefault(); }
+    else if (e.key === "ArrowDown") { cons.hi = Math.min(cons.hist.length, cons.hi + 1); cons.input.value = cons.hist[cons.hi] || ""; e.preventDefault(); }
+  });
+  document.getElementById("console-stop").addEventListener("click", function () { if (cons.id) postConsole({ stop: true }); });
+  document.getElementById("console-close").addEventListener("click", closeConsole);
+
+  // ---------- Details: the engine's view of a service, no environment values ----------
+  function yesNo(v) { return v === true ? "yes" : v === false ? "no" : v === null || v === undefined || v === "" ? "—" : String(v); }
+  function kv(rows) {
+    return el("dl", { class: "kv" }, [].concat.apply([], rows.filter(function (r) { return r; }).map(function (r) { return [el("dt", { text: r[0] }), el("dd", null, [].concat(r[1]))]; })));
+  }
+  function listText(v) { return Array.isArray(v) && v.length ? v.join(" ") : "—"; }
+  function openDetails(ws, svc) {
+    openSheet("Details · " + ws + " / " + svc, [el("div", { class: "skel" })]);
+    getJSON("/api/inspect/" + encodeURIComponent(ws) + "/" + encodeURIComponent(svc)).then(function (list) {
+      var kids = [el("div", { class: "row mb" }, [
+        btn("Console", function () { openConsole(ws, svc); }, "sm", "terminal"),
+        btn("Logs", function () { openLogs(ws, svc); }, "sm", "logs"),
+        btn("Edit compose file", function () { openEditor(ws, svc); }, "sm", "edit"),
+        btn("Restart", function () { call("restart", ws, { target: svc }, "Restart " + ws + " / " + svc); }, "sm", "refresh")])];
+      list.forEach(function (d) {
+        var health = d.health ? badge(String(d.health), d.health === "healthy" ? "ok" : d.health === "unhealthy" ? "bad" : "warn") : null;
+        kids.push(el("h3", { text: d.name }), kv([
+          ["Image", code(String(d.image || "—"))],
+          ["Image ID", code(String(d.image_id || "").replace(/^sha256:/, "").slice(0, 12) || "—")],
+          ["State", [badge(String(d.state || "—"), d.state === "running" ? "ok" : "bad"), " ", health]],
+          ["Started", String(d.started || "—").slice(0, 19).replace("T", " ")],
+          ["Restarts", String(d.restarts === undefined || d.restarts === null ? "—" : d.restarts)],
+          ["User", String(d.user || "image default")],
+          ["Command", code(listText(d.command))],
+        ]), el("h3", { text: "Hardening" }), kv([
+          ["Read-only root", yesNo(d.read_only)],
+          ["Capabilities dropped", listText(d.cap_drop)],
+          ["Capabilities added", listText(d.cap_add)],
+          ["Security options", listText(d.security_opt)],
+          ["Memory limit", d.memory ? human(d.memory) : "none"],
+          ["CPU limit", d.nano_cpus ? (d.nano_cpus / 1e9).toFixed(2) + " CPUs" : "none"],
+          ["Process limit", d.pids_limit ? String(d.pids_limit) : "none"],
+        ]), el("h3", { text: "Storage" }), d.mounts.length ? el("div", { class: "scroll" }, [el("table", null, [
+          el("thead", null, [el("tr", null, ["Type", "Source", "In the container", ""].map(function (h) { return el("th", { text: h }); }))]),
+          el("tbody", null, d.mounts.map(function (m) { return el("tr", null, [el("td", { text: String(m.type || "") }), el("td", { class: "mono", text: String(m.name || m.source || "") }), el("td", { class: "mono", text: String(m.destination || "") }), el("td", { text: m.rw ? "read-write" : "read-only" })]); }))])])
+          : el("p", { class: "muted", text: "No mounts." }),
+        el("h3", { text: "Networks" }), el("div", { class: "chips" }, d.networks.map(function (n) { return badge(n); })),
+        el("h3", { text: "Environment" }), el("div", { class: "chips" }, d.env_names.map(function (n) { return badge(n); })),
+        el("p", { class: "muted", text: "Names only: values never leave this machine's om." }),
+        el("h3", { text: "Labels" }), kv(Object.keys(d.labels).sort().map(function (k) { return [k, code(d.labels[k])]; })),
+        el("div", { class: "row" }, [btn("Edit labels…", function () { sheet.box.hidden = true; openOp("edit", { workspace: ws, args: { service: svc } }); }, "sm", "edit")]));
+      });
+      sheet.body.replaceChildren.apply(sheet.body, kids);
+    }).catch(function (e) { fail(sheet.body, e); });
+  }
+
+  // ---------- Compose editor: checked by om before it is saved ----------
+  function lineDiff(a, b) {
+    var x = a.split("\n"), y = b.split("\n");
+    if (x.length * y.length > 4e6) return null;
+    var n = x.length, m = y.length, t = [];
+    for (var i = 0; i <= n; i++) t.push(new Uint16Array(m + 1));
+    for (i = n - 1; i >= 0; i--) for (var j = m - 1; j >= 0; j--) t[i][j] = x[i] === y[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+    var out = [];
+    i = 0; j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && x[i] === y[j]) { out.push([" ", x[i]]); i++; j++; }
+      else if (i < n && (j >= m || t[i + 1][j] >= t[i][j + 1])) { out.push(["-", x[i]]); i++; }
+      else { out.push(["+", y[j]]); j++; }
+    }
+    return out;
+  }
+  function diffView(a, b) {
+    var d = lineDiff(a, b);
+    if (!d) return el("p", { class: "muted", text: "Too large to compare here." });
+    if (!d.some(function (l) { return l[0] !== " "; })) return el("p", { class: "muted", text: "No changes." });
+    var keep = d.map(function (l, k) { return d.slice(Math.max(0, k - 3), k + 4).some(function (z) { return z[0] !== " "; }); });
+    return el("div", { class: "diff" }, d.filter(function (l, k) { return keep[k]; }).map(function (l) {
+      return el("div", { class: l[0] === "+" ? "add" : l[0] === "-" ? "del" : "ctx", text: l[0] + " " + l[1] });
+    }));
+  }
+  function openEditor(ws, svc) {
+    openSheet("Compose files · " + ws, [el("div", { class: "skel" })]);
+    getJSON("/api/files/" + encodeURIComponent(ws)).then(function (files) {
+      if (!files.length) { sheet.body.replaceChildren(el("p", { class: "empty", text: "This workspace has no compose file yet." })); return; }
+      var sel = el("select", { class: "wide", "aria-label": "Compose file" }, files.map(function (f) { return el("option", { value: f, text: f }); }));
+      var pick = files.filter(function (f) { return svc && f.split("/").slice(-2, -1)[0] === svc; })[0];
+      if (pick) sel.value = pick;
+      var area = el("textarea", { class: "code", spellcheck: "false", "aria-label": "Compose file text" });
+      var changes = el("div", { hidden: true });
+      var result = el("div", { class: "result" });
+      var doc = { original: "", hash: "", path: "" };
+      function folderOf(p) { var parts = p.split("/"); return parts.length > 1 ? parts[parts.length - 2] : ""; }
+      function load() {
+        result.replaceChildren();
+        changes.hidden = true;
+        getJSON("/api/file/" + encodeURIComponent(ws) + "?path=" + encodeURIComponent(sel.value)).then(function (d) {
+          doc.original = d.content; doc.hash = d.hash; doc.path = d.path;
+          area.value = d.content;
+        }).catch(function (e) { fail(result, e); });
+      }
+      area.addEventListener("keydown", function (e) {
+        if (e.key !== "Tab") return;
+        e.preventDefault();
+        var s = area.selectionStart;
+        area.setRangeText("  ", s, area.selectionEnd, "end");
+      });
+      function send(save) {
+        result.replaceChildren(el("p", { class: "muted", text: save ? "Checking, then saving…" : "Checking…" }));
+        return api("/api/file", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ workspace: ws, path: doc.path, content: area.value, hash: doc.hash, save: save }) })
+          .then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t || r.statusText); }); })
+          .then(function (res) {
+            var target = folderOf(doc.path);
+            result.replaceChildren(
+              el("div", { class: "row mb" }, [badge(res.saved ? "saved" : res.ok ? "passes om check" : "refused by om check", res.ok ? "ok" : "bad"),
+                res.saved ? btn("Apply now: om start" + (target ? " " + target : ""), function () { call("start", ws, target ? { target: target } : {}, "Start " + ws + (target ? " / " + target : "")); }, "primary sm", "play") : null]),
+              el("pre", { class: "cmd", text: String(res.output || "").trim() }));
+            if (res.saved) load();
+          })
+          .catch(function (e) { fail(result, e); });
+      }
+      sel.addEventListener("change", load);
+      sheet.body.replaceChildren(
+        el("div", { class: "steps" }, [
+          el("div", { class: "field" }, [el("label", { text: "File" }), sel, el("p", { class: "help", text: "The compose files om finds in this workspace. Nothing is saved until om check passes on the new text." })]),
+          area,
+          el("div", { class: "op-actions" }, [
+            el("button", { type: "button", class: "btn ghost", on: { click: function () { changes.replaceChildren(diffView(doc.original, area.value)); changes.hidden = !changes.hidden; } } }, [icon("layers"), "Show changes"]),
+            el("button", { type: "button", class: "btn", on: { click: function () { send(false); } } }, [icon("shield"), "Check"]),
+            el("button", { type: "button", class: "btn primary", "data-act": "1", on: { click: function () { send(true); } } }, [icon("check"), "Check and save"]),
+            el("button", { type: "button", class: "btn ghost", on: { click: load } }, ["Revert"]),
+          ]),
+          changes, result,
+        ]));
+      load();
+    }).catch(function (e) { fail(sheet.body, e); });
+  }
+
+  // ---------- Add a service: from an image, a compose file or a docker run line ----------
+  function openAdd(ws) {
+    var mode = "image";
+    var name = el("input", { class: "wide", placeholder: "web", "aria-label": "Service name" });
+    var startNow = el("input", { type: "checkbox", checked: true });
+    var f = {
+      image: el("input", { class: "wide mono", placeholder: "nginxinc/nginx-unprivileged:1.27" }),
+      port: el("input", { class: "wide", type: "number", placeholder: "8080" }),
+      pub: el("input", { type: "checkbox" }),
+      data: el("textarea", { rows: 2, placeholder: "/data (one per line)" }),
+      env: el("textarea", { rows: 2, placeholder: "KEY=value (one per line)" }),
+      desc: el("input", { class: "wide", placeholder: "What it is, for the dashboard card" }),
+      compose: el("textarea", { class: "code", spellcheck: "false", placeholder: "services:\n  app:\n    image: …" }),
+      run: el("textarea", { rows: 4, class: "mono", spellcheck: "false", placeholder: "docker run -d -p 8080:80 -v data:/data nginx:1.27" }),
+    };
+    var staged = { text: null, path: null };
+    var result = el("div", { class: "result" });
+    function lines(t) { return t.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean); }
+    function fieldOf(label, input, help) { return el("div", { class: "field" }, [el("label", { text: label }), input, help ? el("p", { class: "help", text: help }) : null]); }
+    var panes = {
+      image: el("div", { class: "steps" }, [fieldOf("Image", f.image, "A pinned version (name:1.2), never latest."), fieldOf("Port it listens on", f.port),
+        el("label", { class: "toggle" }, [f.pub, el("span", { text: "Also reachable from the LAN (public)" })]),
+        fieldOf("Data folders to keep", f.data, "Folders inside the container that hold data: each becomes a managed volume."),
+        fieldOf("Settings", f.env), fieldOf("Description", f.desc)]),
+      compose: el("div", { class: "steps" }, [fieldOf("Compose file", f.compose, "Paste a compose file: om turns ports into expose, adds its labels and checks it.")]),
+      run: el("div", { class: "steps" }, [fieldOf("docker run / podman run line", f.run, "The whole command: om translates it into a compose file, or says what it cannot.")]),
+    };
+    var tabBtns = {};
+    var tabs = el("div", { class: "tabs", role: "tablist" }, [["image", "From an image"], ["compose", "Paste a compose file"], ["run", "From a docker run line"]].map(function (t) {
+      tabBtns[t[0]] = el("button", { type: "button", role: "tab", "aria-selected": t[0] === mode ? "true" : "false", text: t[1], on: { click: function () { setMode(t[0]); } } });
+      return tabBtns[t[0]];
+    }));
+    var paneBox = el("div");
+    function setMode(m) {
+      mode = m;
+      Object.keys(tabBtns).forEach(function (k) { tabBtns[k].setAttribute("aria-selected", k === m ? "true" : "false"); });
+      paneBox.replaceChildren(panes[m]);
+      checkBtn.hidden = m === "image";
+      result.replaceChildren();
+    }
+    function stagePath() {
+      if (staged.text === f.compose.value && staged.path) return Promise.resolve(staged.path);
+      return api("/api/stage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: f.compose.value }) })
+        .then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t || r.statusText); }); })
+        .then(function (d) { staged.text = f.compose.value; staged.path = d.path; return d.path; });
+    }
+    function check() {
+      result.replaceChildren(el("p", { class: "muted", text: "Checking…" }));
+      var p = mode === "compose" ? stagePath().then(function (path) { return capture("check", ws, { path: path }); }) : capture("check", ws, { run: f.run.value.trim() });
+      p.then(function (x) {
+        result.replaceChildren(el("div", { class: "row mb" }, [badge(x.code === 0 ? "passes om check" : "om check found problems", x.code === 0 ? "ok" : "bad")]), el("pre", { class: "cmd", text: x.body.trim() }));
+      }).catch(function (e) { fail(result, e); });
+    }
+    function add() {
+      var n = name.value.trim(), args = {};
+      if (n) args.name = n;
+      if (mode === "image") {
+        if (!n) { result.replaceChildren(el("p", { class: "req hot", text: "A name is needed." })); return; }
+        args.image = f.image.value.trim(); args.port = f.port.value.trim();
+        if (f.pub.checked) args.public = true;
+        if (lines(f.data).length) args.data = lines(f.data);
+        if (lines(f.env).length) args.env = lines(f.env);
+        if (f.desc.value.trim()) args.desc = f.desc.value.trim();
+        go(args);
+      } else if (mode === "compose") {
+        stagePath().then(function (path) { args.from = path; args.yes = true; go(args); }).catch(function (e) { fail(result, e); });
+      } else {
+        args.run = f.run.value.trim(); args.yes = true;
+        go(args);
+      }
+    }
+    function go(args) {
+      call("add", ws, args, "Add " + (args.name || "a service") + " to " + ws).then(function (ok) {
+        if (ok && startNow.checked && args.name) call("start", ws, { target: args.name }, "Start " + ws + " / " + args.name);
+        if (ok) sheet.box.hidden = true;
+      });
+    }
+    var checkBtn = el("button", { type: "button", class: "btn", on: { click: check } }, [icon("shield"), "Check"]);
+    openSheet("Add a service · " + ws, [el("div", { class: "steps" }, [
+      tabs, fieldOf("Name", name, "Lowercase letters, digits and -. It becomes the folder services/<name>."), paneBox,
+      el("label", { class: "toggle" }, [startNow, el("span", { text: "Start it once it is added" })]),
+      el("div", { class: "op-actions" }, [checkBtn, el("button", { type: "button", class: "btn primary", "data-act": "1", on: { click: add } }, [icon("plus"), "Add"])]),
+      result])]);
+    setMode("image");
+    name.focus();
+  }
+
+  // ---------- Resources: images, volumes, networks ----------
+  function resources() {
+    var holder = el("div", null, [skeleton(2)]);
+    main.replaceChildren(pageHead("Resources", "Images, volumes and networks as the engine lists them. om pins each workspace's images in its lock; prune removes only images nothing uses or pins.", [
+      btn("List unused images", function () { call("prune", "", {}, "Unused images"); }, "sm", "search"),
+      btn("Remove unused images…", function () { call("prune", "", { yes: true }, "Remove unused images"); }, "danger sm", "trash")]), holder);
+    return getJSON("/api/resources").then(function (res) {
+      function table(cols, rows) {
+        if (!rows.length) return el("p", { class: "empty", text: "None." });
+        return el("div", { class: "scroll" }, [el("table", null, [el("thead", null, [el("tr", null, cols.map(function (c) { return el("th", { text: c }); }))]),
+          el("tbody", null, rows.map(function (r) { return el("tr", null, r.map(function (c) { return el("td", null, [].concat(c)); })); }))])]);
+      }
+      function date(v) { return typeof v === "number" ? new Date(v * 1000).toISOString().slice(0, 10) : String(v || "").slice(0, 10); }
+      var imgs = (res.images || []).map(function (r) {
+        var names = r.Names || r.RepoTags || [];
+        return [code(names[0] || "<none>"), el("span", { class: "mono muted", text: String(r.Id || "").slice(0, 12) }), el("span", { class: "num", text: human(r.Size) }), date(r.Created), String(r.Containers || 0)];
+      });
+      var vols = (res.volumes || []).map(function (r) {
+        var proj = r.Labels && (r.Labels["com.docker.compose.project"] || r.Labels["io.podman.compose.project"]);
+        return [code(r.Name), proj || "—", r.Driver || "", date(r.CreatedAt)];
+      });
+      var nets = (res.networks || []).map(function (r) {
+        var subs = (r.subnets || r.Subnets || []).map(function (s) { return s.subnet || s.Subnet; }).filter(Boolean).join(", ");
+        return [code(r.name || r.Name), r.driver || r.Driver || "", (r.internal || r.Internal) ? badge("internal", "ok") : badge("can reach out"), subs || "—"];
+      });
+      holder.replaceChildren(
+        card("Images", imgs.length + " on this machine", null, el("div", { class: "card-body flush" }, [table(["Image", "ID", "Size", "Created", "Containers"], imgs)])),
+        card("Volumes", vols.length + " on this machine (back them up from Backups)", null, el("div", { class: "card-body flush" }, [table(["Volume", "Project", "Driver", "Created"], vols)])),
+        card("Networks", nets.length + " on this machine", null, el("div", { class: "card-body flush" }, [table(["Network", "Driver", "Outbound", "Subnets"], nets)])));
+    }).catch(function (e) { fail(holder, e); });
   }
 
   // ---------- Core ----------
@@ -818,7 +1191,7 @@
   // ---------- palette: Ctrl+K ----------
   var pal = document.getElementById("palette"), palIn = document.getElementById("palette-input"), palList = document.getElementById("palette-list");
   var palItems = [], palSel = 0;
-  var tabTitles = { overview: ["Overview", "grid"], core: ["Core", "cpu"], backups: ["Backups", "archive"], domains: ["Domains", "globe"], settings: ["Settings", "sliders"], commands: ["All commands", "terminal"] };
+  var tabTitles = { overview: ["Overview", "grid"], core: ["Core", "cpu"], backups: ["Backups", "archive"], domains: ["Domains", "globe"], resources: ["Resources", "box"], settings: ["Settings", "sliders"], commands: ["All commands", "terminal"] };
   function paletteEntries() {
     var out = [];
     Object.keys(tabTitles).forEach(function (t) { out.push({ label: "Go to " + tabTitles[t][0], hint: "page", ico: tabTitles[t][1], run: function () { show(t); } }); });
@@ -826,6 +1199,9 @@
       (known.services[w.id] || []).forEach(function (s) {
         var svc = s.service, name = w.id + " / " + svc;
         out.push({ label: "Logs: " + name, hint: "service", ico: "logs", run: function () { openLogs(w.id, svc); } });
+        out.push({ label: "Console: " + name, hint: "service", ico: "terminal", run: function () { openConsole(w.id, svc); } });
+        out.push({ label: "Details: " + name, hint: "service", ico: "search", run: function () { openDetails(w.id, svc); } });
+        out.push({ label: "Compose file: " + name, hint: "service", ico: "edit", run: function () { openEditor(w.id, svc); } });
         out.push({ label: "Restart: " + name, hint: "service", ico: "refresh", run: function () { call("restart", w.id, { target: svc }, "Restart " + name); } });
         out.push({ label: "Stop: " + name, hint: "service", ico: "stop", run: function () { call("stop", w.id, { target: svc }, "Stop " + name); } });
         out.push({ label: "Start: " + name, hint: "service", ico: "play", run: function () { call("start", w.id, { target: svc }, "Start " + name); } });
@@ -914,7 +1290,7 @@
   live.addEventListener("click", function () { show(current, true); });
 
   // ---------- tabs ----------
-  var tabs = { overview: overview, core: core, backups: backups, domains: domains, settings: settings, commands: commands };
+  var tabs = { overview: overview, core: core, backups: backups, domains: domains, resources: resources, settings: settings, commands: commands };
   function show(name, keepScroll) {
     var y = window.scrollY;
     current = name;

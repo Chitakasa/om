@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### `om ui`: operate a service from the panel (2026-12-02)
+- **Console:** a shell in a service from its ⋯ menu (`om shell`, a line at a time; `cd` and variables persist).
+- **Details:** what the engine knows of a service (image, state, health, restarts, hardening, mounts, networks, labels); environment variables by name only, never their values.
+- **Compose editor:** edit a service's compose file with a diff; it is saved only when `om check` passes on the new text and nobody changed the file meanwhile, then **Apply now** runs `om start`.
+- **Add a service** from an image, a pasted compose file or a `docker run` line, checked by `om check` first.
+- **Logs:** a whole workspace merged, each service in its colour; errors and warnings highlighted (or alone), pause, wrap, download.
+- **Resources:** images, volumes and networks; remove unused images. `om ui` also ends cleanly on SIGTERM. Decision: `docs/adr/0008-local-control-page.md`.
+
 ### `om ui`: a new look (2026-12-02)
 - A sidebar with icons and a health bar (services running, the core, om's version, CPU and memory). The Overview shows summary tiles and a card per service: status, address, CPU and memory bars, one main action and a ⋯ menu with the rest (edit labels, update image, disable, remove…); each workspace has its own menu (back up, sync, routes, history, fsck).
 - **All commands** is a searchable list beside the selected command's form. Output and logs open in a panel at the side, styled like a terminal; a note pops up when an action ends while that panel is closed. Doctor results come with pass/warn/fail counts, failures first. Light and dark, and narrow screens.
