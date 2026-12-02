@@ -49,7 +49,7 @@ const (
 	maxOutput  = 256 << 10
 	maxBody    = 32 << 10
 	maxLogs    = 8
-	maxReads   = 4
+	maxReads   = 8
 	maxWatch   = 2
 	actionTime = 15 * time.Minute
 	logsTime   = 30 * time.Minute

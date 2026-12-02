@@ -280,3 +280,7 @@ textarea.code{min-height:46vh;font-size:13px;line-height:1.5;tab-size:2;white-sp
 .result pre.cmd{max-height:30vh;overflow:auto}
 .steps{display:grid;gap:14px}
 .term{background:var(--term-bg);color:var(--term-fg)}
+.egress{padding:12px 0;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.egress:last-child{border-bottom:0}
+details>summary{cursor:pointer;padding:10px 0}
+.mb{margin-bottom:14px}

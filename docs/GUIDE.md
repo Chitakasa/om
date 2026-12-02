@@ -546,6 +546,12 @@ the volumes and folders back and starts what was running. The panel (`om ui`) ha
 - **Add a service:** from an image, a pasted compose file or a `docker run` line; **Check** shows what `om check`
   says first.
 - **Resources:** the engine's images, volumes and networks; remove unused images (`om prune`).
+- **Security:** a score from `om doctor`'s live attack probes, failures first with their fixes; a map of who can reach
+  each service (this machine, VPN, LAN, internet) with one click to make it private or public; what each service
+  reached outside, or was refused, with **Allow exactly these** (`om egress <svc> --apply`); VPN devices and the
+  firewall (allowing a device needs sudo: the panel shows the command).
+- **History:** every deploy of every workspace from its generation log, drift, `om fsck`, and **Roll back to this**
+  (type the workspace's name first).
 - **Core:** om's containers, restart one (type `core` to confirm), reload routes, update images, run `om doctor`.
 - **Backups:** back up now, verify, restore, and the daily or weekly schedule.
 - **Domains:** turn public domains on or off (type `on` to confirm), set the certificate authority and contact.

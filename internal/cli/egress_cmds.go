@@ -73,7 +73,11 @@ func (a *App) cmdEgress(root string, ns Namespace) error {
 			break
 		}
 	}
-	apply := ns.Bool("apply")
+	apply, asJSON := ns.Bool("apply"), ns.Bool("json")
+	if apply && asJSON {
+		return Die("--json lists; --apply writes: use one of them")
+	}
+	entries := []any{}
 	users := map[string]bool{}
 	for u := range denied {
 		users[u] = true
@@ -97,6 +101,12 @@ func (a *App) cmdEgress(root string, ns Namespace) error {
 			hosts[h] = true
 		}
 		sugg := egress.Suggestion(cur, has && !learning, sortedSet(hosts))
+		if asJSON {
+			if e := a.egressEntry(ws, svc, cur, has, learning, used[user], denied[user], sugg); e != nil {
+				entries = append(entries, e)
+			}
+			continue
+		}
 		switch {
 		case learning:
 			status := learningStatus(cur.Mode, a.Egress.LearnRemaining(ws, svc))
@@ -124,6 +134,10 @@ func (a *App) cmdEgress(root string, ns Namespace) error {
 		}
 		shown++
 	}
+	if asJSON {
+		a.EmitJSON(entries)
+		return nil
+	}
 	if shown == 0 {
 		msg := fmt.Sprintf("  Nothing refused or learned in the last %s", since)
 		if onlyWS != "" {
@@ -133,6 +147,46 @@ func (a *App) cmdEgress(root string, ns Namespace) error {
 	}
 	a.p("")
 	return nil
+}
+
+// egressEntry is one service in `om egress --json`: its mode, the hosts it reached (with counts while it learns or
+// audits), the hosts it was refused, and the om.egress line that would allow them. nil when there is nothing to show.
+func (a *App) egressEntry(ws, svc string, cur egress.Rule, has, learning bool, used, denied map[string]bool, sugg string) map[string]any {
+	mode := "none"
+	if has {
+		mode = cur.Mode
+		if mode == "" {
+			mode = "hosts"
+		}
+	}
+	hosts := []any{}
+	status := ""
+	if learning {
+		status = learningStatus(cur.Mode, a.Egress.LearnRemaining(ws, svc))
+		info, _ := a.Egress.LoadLearn(ws, svc)["hosts"].(map[string]any)
+		for _, h := range sortedKeys(info) {
+			count := 1
+			if m, ok := info[h].(map[string]any); ok {
+				if c, ok := m["count"]; ok {
+					count = int(num(c))
+				}
+			}
+			hosts = append(hosts, map[string]any{"host": h, "count": count})
+		}
+		if len(info) == 0 {
+			for _, h := range sortedSet(used) {
+				hosts = append(hosts, map[string]any{"host": h, "count": 0})
+			}
+		}
+	} else if len(denied) == 0 {
+		return nil
+	}
+	refused := sortedSet(denied)
+	if refused == nil {
+		refused = []string{}
+	}
+	return map[string]any{"workspace": ws, "service": svc, "mode": mode, "learning": learning, "status": strings.Trim(status, "()"),
+		"hosts": hosts, "refused": refused, "suggestion": sugg}
 }
 
 func (a *App) applySuggestionToRoot(root, ws, svc, sugg string) {

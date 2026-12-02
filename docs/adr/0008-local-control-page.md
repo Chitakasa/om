@@ -54,6 +54,10 @@ way such tools get taken over. om has no daemon and no login system, and must no
   - **Staging:** a pasted compose file goes to a private folder of the session (0700, at most 20, removed when
     `om ui` ends, Ctrl-C or SIGTERM), so `om check` and `om add --from` can read it.
   - **Resources:** the engine's images, volumes and networks, read-only; removing images is `om prune`.
+- **Security and History (2026-12-02)** use reports only: `doctor --json`, `exposure --json`, `egress --all --json`
+  (added for the panel, one entry per service), `vpn list --json`, `firewall status`, `log --json`; their buttons are
+  commands from the table (`edit --scope`, `egress <svc> --apply`, `vpn allow` shown to paste, `rollback N` after the
+  workspace's name). Up to 8 reports run at once.
 - Every request is checked: peer on loopback, Host is this server (DNS rebinding), a random 256-bit session token in
   the `X-Om-Token` header (a cross-origin page cannot send it without a CORS preflight, which is never granted),
   `Origin` and `Sec-Fetch-Site` same-origin when present, GET except the JSON-only POST endpoints (run, console,

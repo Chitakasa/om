@@ -3,7 +3,7 @@
 
   // The session token comes in the address' fragment (never sent to any server); keep it out of history.
   var token = location.hash.slice(1);
-  history.replaceState(null, "", location.pathname);
+  window.history.replaceState(null, "", location.pathname);
 
   var main = document.getElementById("main");
   var nav = document.getElementById("nav");
@@ -884,6 +884,162 @@
     }).catch(function (e) { fail(holder, e); });
   }
 
+  // ---------- Security: the doctor's score, who can reach what, outbound calls, the VPN and the firewall ----------
+  var lastDoctor = null;
+  function security() {
+    var scoreBox = el("div", null, [skeleton(1)]), mapBox = el("div", null, [el("div", { class: "skel" })]),
+      outBox = el("div", null, [el("div", { class: "skel" })]), netBox = el("div", null, [el("div", { class: "skel" })]);
+    main.replaceChildren(pageHead("Security", "om attacks its own perimeter the way an outsider would, and shows who can reach each service and what it reaches out to.", [
+      btn("Run the probes again", function () { lastDoctor = null; loadScore(scoreBox); }, "sm", "shield")]),
+      scoreBox, mapBox, outBox, netBox);
+    loadScore(scoreBox);
+    var a = capture("exposure", "", { json: true }).then(function (x) { mapBox.replaceChildren(exposureCard(JSON.parse(x.body))); }).catch(function (e) { fail(mapBox, e); });
+    var b = capture("egress", "", { all: true, json: true }).then(function (x) { outBox.replaceChildren(egressCard(JSON.parse(x.body))); }).catch(function (e) { fail(outBox, e); });
+    var c = Promise.all([capture("vpn list", "", { json: true }), capture("firewall status")]).then(function (r) { netBox.replaceChildren(netCard(JSON.parse(r[0].body), r[1].body)); }).catch(function (e) { fail(netBox, e); });
+    return Promise.all([a, b, c]);
+  }
+  function loadScore(box) {
+    if (lastDoctor) { box.replaceChildren(scoreCard(lastDoctor)); return; }
+    box.replaceChildren(card("Security score", "running the probes: this takes a little while", null, el("div", { class: "card-body" }, [el("div", { class: "skel" })])));
+    capture("doctor", "", { json: true }).then(function (x) {
+      lastDoctor = JSON.parse(x.body);
+      if (current === "security") box.replaceChildren(scoreCard(lastDoctor));
+    }).catch(function (e) { fail(box, e); });
+  }
+  function scoreCard(data) {
+    var checks = data.checks || [], n = { PASS: 0, WARN: 0, FAIL: 0 };
+    checks.forEach(function (c) { n[c.status] = (n[c.status] || 0) + 1; });
+    var total = checks.length || 1, pct = Math.round(100 * (n.PASS + n.WARN * 0.5) / total);
+    var grade = n.FAIL ? "bad" : n.WARN ? "warn" : "ok";
+    var issues = checks.filter(function (c) { return c.status !== "PASS"; }).sort(function (a, b) { return a.status === "FAIL" ? -1 : b.status === "FAIL" ? 1 : 0; });
+    var list = issues.length ? el("div", { class: "scroll" }, [el("table", null, [el("tbody", null, issues.map(function (c) {
+      return el("tr", null, [el("td", null, [badge(c.status, c.status === "FAIL" ? "bad" : "warn")]),
+        el("td", null, [el("strong", { text: c.check }), el("div", { class: "muted", text: c.detail || "" }), c.fix ? el("div", { class: "mb" }, ["Fix: ", code(c.fix)]) : null]),
+        el("td", { class: "num" }, c.fix ? [el("button", { type: "button", class: "btn ghost sm", on: { click: function (e) { copy(c.fix, e.currentTarget); } } }, [icon("copy"), "Copy fix"])] : [])]);
+    }))])]) : el("p", { class: "empty", text: "Every probe passed: nothing an outsider tried got in." });
+    var all = el("details", null, [el("summary", { class: "muted", text: "All " + checks.length + " checks" }), doctorView(JSON.stringify(data))]);
+    return card("Security score", n.PASS + " of " + checks.length + " checks passed", [badge(pct + "%", grade)],
+      el("div", { class: "card-body" }, [el("div", { class: "tiles" }, [
+        el("div", { class: "tile " + grade }, [el("div", { class: "k", text: "Score" }), el("div", { class: "v", text: pct + "%" })]),
+        el("div", { class: "tile ok" }, [el("div", { class: "k", text: "Passed" }), el("div", { class: "v", text: String(n.PASS) })]),
+        el("div", { class: "tile " + (n.WARN ? "warn" : "") }, [el("div", { class: "k", text: "Warnings" }), el("div", { class: "v", text: String(n.WARN) })]),
+        el("div", { class: "tile " + (n.FAIL ? "bad" : "") }, [el("div", { class: "k", text: "Failed" }), el("div", { class: "v", text: String(n.FAIL) })])]),
+        list, all]));
+  }
+  function exposureCard(x) {
+    var cols = [["this machine", "This machine"], ["vpn", "VPN"], ["lan", "LAN"], ["internet", "Internet"]];
+    function reach(svc) {
+      var m = {};
+      (svc.reachable_by || []).forEach(function (r) {
+        var k = r.split(":")[0].toLowerCase(), v = r.slice(r.indexOf(":") + 1).trim();
+        if (/domain|internet/.test(k)) k = "internet";
+        m[k] = v;
+      });
+      return m;
+    }
+    var rows = (x.services || []).map(function (s) {
+      var m = reach(s), name = s.workspace + " / " + s.service;
+      var other = s.scope === "public" ? "private" : "public";
+      return el("tr", null, [
+        el("td", null, [el("strong", { text: s.service }), el("div", { class: "muted", text: s.workspace })]),
+        el("td", null, [badge(s.scope, s.scope === "public" ? "accent" : "")]),
+      ].concat(cols.map(function (c) {
+        var v = m[c[0]], open = v && !/^no\b/i.test(v);
+        return el("td", { title: v || "no" }, [dot(open ? (c[0] === "internet" ? "bad" : c[0] === "this machine" ? "ok" : "warn") : ""), " ", el("span", { class: "muted", text: open ? (v === "yes" ? "yes" : "yes") : "no" })]);
+      })).concat([
+        el("td", { text: s.egress || "none" }),
+        el("td", null, [s.own_login ? badge("login", "ok") : el("span", { class: "muted", text: "—" })]),
+        el("td", { class: "num" }, [btn("Make " + other, function () { call("edit", s.workspace, { service: s.service, scope: other }, "Make " + name + " " + other); }, "ghost sm", "edit")]),
+      ]));
+    });
+    var aud = x.audiences || {}, chips = [];
+    if (aud.lan && aud.lan.address) chips.push(el("span", { class: "chip" }, ["LAN ", el("b", { text: aud.lan.address })]));
+    if (aud.vpn) chips.push(el("span", { class: "chip" }, ["VPN ", el("b", { text: (aud.vpn.trusted || []).join(", ") || "none trusted" }), aud.vpn.allow_list_enforced ? " · allow list on" : ""]));
+    if (aud.this_machine && (aud.this_machine.other_accounts || []).length) chips.push(el("span", { class: "chip" }, ["other accounts here ", el("b", { text: aud.this_machine.other_accounts.join(", ") })]));
+    var body = [el("div", { class: "row card-body" }, chips), el("div", { class: "scroll" }, [el("table", null, [
+      el("thead", null, [el("tr", null, ["Service", "Scope"].concat(cols.map(function (c) { return c[1]; }), ["Outbound", "Login", ""]).map(function (h) { return el("th", { text: h }); }))]),
+      el("tbody", null, rows)])])];
+    if ((x.no_network || []).length) body.push(el("p", { class: "card-body muted", text: "No network at all: " + x.no_network.join(", ") }));
+    return card("Who can reach what", "each service's own address, by audience", null, el("div", { class: "card-body flush" }, body));
+  }
+  function egressCard(list) {
+    if (!list.length) return card("Outbound calls", "last 24 hours", null, el("p", { class: "empty", text: "Nothing refused, nothing learning: every service with om.egress stayed within its list." }));
+    return card("Outbound calls", "what services reached, or were refused, in the last 24 hours", null, el("div", { class: "card-body" }, list.map(function (e) {
+      var hosts = e.hosts || [], shown = el("div", { class: "chips" }), more = null;
+      function draw(nAll) { shown.replaceChildren.apply(shown, hosts.slice(0, nAll ? hosts.length : 24).map(function (h) { return badge(h.host + (h.count ? " · " + h.count : "")); })); }
+      draw(false);
+      if (hosts.length > 24) more = el("button", { type: "button", class: "btn ghost sm", text: "Show all " + hosts.length, on: { click: function () { draw(true); more.remove(); } } });
+      return el("section", { class: "egress" }, [
+        el("div", { class: "row" }, [el("strong", { text: e.workspace + " / " + e.service }), badge(e.mode, e.mode === "audit" || e.mode === "learn" ? "warn" : "ok"),
+          e.status ? el("span", { class: "muted", text: e.status }) : null, el("span", { class: "grow" }),
+          btn("Allow exactly these", function () { call("egress", e.workspace, { target: [e.service], apply: true }, "Allow " + e.service + "'s hosts"); }, "sm", "check")]),
+        hosts.length ? el("div", null, [el("p", { class: "muted", text: hosts.length + " host(s) reached" + (e.mode === "audit" ? " (audit mode allows any public host: \"Allow exactly these\" turns it into this list)" : "") }), shown, more]) : null,
+        (e.refused || []).length ? el("div", null, [el("p", { class: "muted", text: "Refused:" }), el("div", { class: "chips" }, e.refused.map(function (h) { return badge(h, "bad"); }))]) : null,
+      ]);
+    })));
+  }
+  function netCard(v, fw) {
+    var devs = (v.devices || []).map(function (d) {
+      return el("tr", null, [el("td", null, [el("strong", { text: d.name || "—" })]), el("td", { class: "mono", text: d.address }),
+        el("td", null, [badge(d.allowed ? "allowed" : "not allowed", d.allowed ? "ok" : "")]),
+        el("td", { class: "num", text: String(d.connected || 0) + " / " + String(d.refused || 0) }),
+        el("td", { class: "num" }, [d.allowed ? btn("Disallow", function () { call("vpn disallow", "", { name: d.address }, "Disallow " + (d.name || d.address)); }, "ghost sm")
+          : btn("Allow", function () { call("vpn allow", "", { name: d.address }, "Allow " + (d.name || d.address)); }, "ghost sm")])]);
+    });
+    var ifs = (v.interfaces || []).map(function (i) { return badge((i.name || i.interface || "") + " " + (i.address || "") + (i.trusted ? " · trusted" : ""), i.trusted ? "ok" : ""); });
+    return card("VPN and firewall", v.allow_enforced ? "only allowed devices reach the private tier" : "every device of a trusted VPN reaches the private tier", [
+      btn("Who was refused", function () { call("firewall log", "", {}, "Firewall log"); }, "sm", "logs"),
+      btn("Apply the firewall", function () { call("firewall apply", "", {}, "Apply the firewall"); }, "sm", "shield")],
+      el("div", { class: "card-body" }, [
+        el("div", { class: "chips mb" }, ifs.length ? ifs : [el("span", { class: "muted", text: "No VPN tunnel on this machine." })]),
+        devs.length ? el("div", { class: "scroll mb" }, [el("table", null, [el("thead", null, [el("tr", null, ["Device", "Address", "Private tier", "Connected / refused", ""].map(function (h) { return el("th", { text: h }); }))]), el("tbody", null, devs)])]) : null,
+        el("pre", { class: "cmd", text: String(fw || "").trim() })]));
+  }
+
+  // ---------- History: each workspace's deploys, drift and integrity, and rolling back ----------
+  function historyPage() {
+    var holder = el("div", null, [skeleton(2)]);
+    main.replaceChildren(pageHead("History", "Every deploy of every workspace, from its signed, hash-chained generation log. Roll back to any earlier one."), holder);
+    return getJSON("/api/workspaces").then(function (list) {
+      known.workspaces = list;
+      holder.replaceChildren();
+      return Promise.all(list.filter(function (w) { return w.exists; }).map(function (w) {
+        var body = el("div", { class: "card-body flush" }, [el("div", { class: "skel" })]);
+        holder.append(card(w.id, w.path, [
+          btn("Drift", function () { call("drift", w.id, {}, "Drift of " + w.id); }, "ghost sm", "layers"),
+          btn("Verify (fsck)", function () { call("fsck", w.id, {}, "fsck " + w.id); }, "ghost sm", "shield"),
+          btn("Sync from git", function () { call("sync", w.id, {}, "Sync " + w.id); }, "sm", "refresh")], body));
+        return capture("log", w.id, { json: true }).then(function (x) {
+          var d = JSON.parse(x.body), gens = (d.generations || []).slice().sort(function (a, b) { return b.n - a.n; });
+          if (!gens.length) { body.replaceChildren(el("p", { class: "empty", text: "No deploy recorded yet." })); return; }
+          var limit = 15;
+          function rows() {
+            return gens.slice(0, limit).map(function (g, i) {
+              return el("tr", null, [
+                el("td", { class: "num" }, [el("strong", { text: "#" + g.n })]),
+                el("td", { class: "num", text: String(g.time || "").slice(0, 19).replace("T", " ") }),
+                el("td", { text: String(g.kind || "") }),
+                el("td", null, [code(String(g.commit || "").slice(0, 8)), g.dirty ? badge("dirty", "warn") : null]),
+                el("td", { text: g.signer ? String(g.signer) : "—" }),
+                el("td", null, [badge(String(g.result || "—"), g.result === "running" || g.result === "ok" ? "ok" : /fail|rolled/.test(String(g.result)) ? "bad" : "")]),
+                el("td", { class: "num" }, [i === 0 ? badge("current", "accent") : btn("Roll back to this", function () { call("rollback", w.id, { generation: g.n }, "Roll " + w.id + " back to #" + g.n); }, "ghost sm", "refresh")]),
+              ]);
+            });
+          }
+          var tb = el("tbody", null, rows());
+          var kids = [];
+          if ((d.problems || []).length) kids.push(el("div", { class: "card-body" }, d.problems.map(function (p) { return el("p", { class: "req hot", text: String(p) }); })));
+          kids.push(el("div", { class: "scroll" }, [el("table", null, [el("thead", null, [el("tr", null, ["", "When", "What", "Commit", "Signed by", "Result", ""].map(function (h) { return el("th", { text: h }); }))]), tb])]));
+          if (gens.length > limit) {
+            var more = el("div", { class: "card-body" }, [el("button", { type: "button", class: "btn ghost sm", text: "Show all " + gens.length, on: { click: function () { limit = gens.length; tb.replaceChildren.apply(tb, rows()); more.remove(); } } })]);
+            kids.push(more);
+          }
+          body.replaceChildren.apply(body, kids);
+        }).catch(function (e) { fail(body, e); });
+      }));
+    }).catch(function (e) { fail(holder, e); });
+  }
+
   // ---------- Core ----------
   function core() {
     var docBody = el("div", { class: "card-body" }, [el("p", { class: "muted", text: "Checks the install and attacks the perimeter the way an outsider would. Takes a little while." })]);
@@ -1191,7 +1347,7 @@
   // ---------- palette: Ctrl+K ----------
   var pal = document.getElementById("palette"), palIn = document.getElementById("palette-input"), palList = document.getElementById("palette-list");
   var palItems = [], palSel = 0;
-  var tabTitles = { overview: ["Overview", "grid"], core: ["Core", "cpu"], backups: ["Backups", "archive"], domains: ["Domains", "globe"], resources: ["Resources", "box"], settings: ["Settings", "sliders"], commands: ["All commands", "terminal"] };
+  var tabTitles = { overview: ["Overview", "grid"], core: ["Core", "cpu"], backups: ["Backups", "archive"], domains: ["Domains", "globe"], security: ["Security", "shield"], history: ["History", "logs"], resources: ["Resources", "box"], settings: ["Settings", "sliders"], commands: ["All commands", "terminal"] };
   function paletteEntries() {
     var out = [];
     Object.keys(tabTitles).forEach(function (t) { out.push({ label: "Go to " + tabTitles[t][0], hint: "page", ico: tabTitles[t][1], run: function () { show(t); } }); });
@@ -1290,7 +1446,7 @@
   live.addEventListener("click", function () { show(current, true); });
 
   // ---------- tabs ----------
-  var tabs = { overview: overview, core: core, backups: backups, domains: domains, resources: resources, settings: settings, commands: commands };
+  var tabs = { overview: overview, core: core, backups: backups, domains: domains, security: security, history: historyPage, resources: resources, settings: settings, commands: commands };
   function show(name, keepScroll) {
     var y = window.scrollY;
     current = name;

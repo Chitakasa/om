@@ -498,7 +498,7 @@ om network [action]
 Show refused outbound calls and the om.egress line to allow them
 
 ```text
-om egress [target] [--apply] [--since SINCE] [--all]
+om egress [target] [--apply] [--since SINCE] [--all] [--json]
 ```
 
 | Argument | Meaning |
@@ -507,6 +507,7 @@ om egress [target] [--apply] [--since SINCE] [--all]
 | `--apply` | Write suggested om.egress line into the compose file |
 | `--since SINCE` | How far back to read the proxy log (default 24h) Default: 24h. |
 | `--all` | Every workspace, not only this one |
+| `--json` | Machine-readable output: one entry per service (not with --apply) |
 
 ### `om ports`
 

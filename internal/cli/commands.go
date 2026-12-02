@@ -262,6 +262,7 @@ var commands = []*Command{
 			{Flags: []string{"--apply"}, Dest: "apply", Action: "store_true", Help: "Write suggested om.egress line into the compose file"},
 			{Flags: []string{"--since"}, Dest: "since", Default: "24h", Help: "How far back to read the proxy log (default 24h)"},
 			{Flags: []string{"--all"}, Dest: "all", Action: "store_true", Help: "Every workspace, not only this one"},
+			{Flags: []string{"--json"}, Dest: "json", Action: "store_true", Help: "Machine-readable output: one entry per service (not with --apply)"},
 		},
 	},
 	{
