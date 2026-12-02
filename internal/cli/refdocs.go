@@ -182,6 +182,12 @@ func labelsMD() string {
 			fmt.Fprintf(&b, "| `%s` | `%s` | %s |\n", l.Name, cell(l.Example), cell(l.Note))
 		}
 	}
+	for _, g := range scaffold.MoreLabels {
+		fmt.Fprintf(&b, "\n## %s\n\nFor particular services; not in `om add`'s menu.\n\n| Label | Example | What it does |\n| :--- | :--- | :--- |\n", g.Name)
+		for _, l := range g.Items {
+			fmt.Fprintf(&b, "| `%s` | `%s` | %s |\n", l.Name, cell(l.Example), cell(l.Note))
+		}
+	}
 	return b.String()
 }
 

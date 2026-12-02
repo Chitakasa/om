@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Consistent database backups: `om.backup.cmd` and `om.backup.restore` (2026-12-02)
+- A service can make its own copy: `om.backup.cmd` (say `pg_dump -U app --clean --if-exists app`) runs inside its running container at `om backup`, and what it prints is kept in the backup with its SHA-256. That service keeps running and its volumes are not copied (a live copy of a database's files may not even start). `om restore` starts it, waits for it to be healthy, and feeds the dump to `om.backup.restore` (say `psql -U app app`); without that label it says where the dump is. A failed or empty dump fails the backup. Documented in `om docs labels` and the GUIDE's backups section.
+
 ### `om list --prune` forgets a workspace's state too (2026-12-02)
 - Forgetting a workspace whose folder is gone used to remove only its registry entry and routes; its proxy rules and addresses, learn records, port slots, the compose overrides om wrote, its update cache, decrypted secrets and networks stayed behind. They are now removed too (a network only if nothing still uses it). Its deploy history and trusted signers are kept, and the command says so: a new workspace of the same name cannot deploy with other keys unnoticed.
 

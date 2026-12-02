@@ -51,6 +51,15 @@ type LabelGroup struct {
 	Items []Label
 }
 
+// MoreLabels are labels for particular services (a database), documented with the others but not in every scaffold's
+// commented menu.
+var MoreLabels = []LabelGroup{
+	{"Backups (om backup)", []Label{
+		{"om.backup.cmd", "pg_dump -U app --clean --if-exists app", "run inside the running container at om backup: its output is the service's copy (a database dump); the service is not stopped and its volumes are not copied"},
+		{"om.backup.restore", "psql -U app app", "at om restore, fed that dump on its stdin once the service runs (and is healthy)"},
+	}},
+}
+
 // LabelMenu lists the labels a user can add to a service beyond the ones every scaffold sets. RenderCompose writes
 // them as a commented menu; a test holds this table to the labels om documents, so a label cannot be added to om
 // without appearing here.
@@ -315,7 +324,7 @@ func KnownLabel(key string) bool {
 			return true
 		}
 	}
-	for _, g := range LabelMenu {
+	for _, g := range append(append([]LabelGroup{}, LabelMenu...), MoreLabels...) {
 		for _, l := range g.Items {
 			if l.Name == key {
 				return true

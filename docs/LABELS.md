@@ -70,3 +70,12 @@ Labels are how a service tells om what it needs. They go in the service's `compo
 | `dashboard.search` | `true` | the service is the browser's search engine |
 | `dashboard.search_url` | `/search?q={searchTerms}` | its search address |
 | `workspace.category` | `tools` | reported by /api/services |
+
+## Backups (om backup)
+
+For particular services; not in `om add`'s menu.
+
+| Label | Example | What it does |
+| :--- | :--- | :--- |
+| `om.backup.cmd` | `pg_dump -U app --clean --if-exists app` | run inside the running container at om backup: its output is the service's copy (a database dump); the service is not stopped and its volumes are not copied |
+| `om.backup.restore` | `psql -U app app` | at om restore, fed that dump on its stdin once the service runs (and is healthy) |

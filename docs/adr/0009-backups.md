@@ -34,7 +34,12 @@ a container's sub-users, so the user cannot even read them directly.
 
 - Data comes back with its owners on the same machine or another Linux host with the same default user namespace;
   a service that runs with its own `userns` mapping needs the same mapping where it is restored.
-- No database-aware dumps yet: consistency comes from stopping the service. A label for a dump command is the
-  natural next step, generic like the rest (`om.backup.cmd`).
+- Database dumps (2026-12-02): `om.backup.cmd` on a service is run inside its running container (`exec … sh -c`)
+  and its stdout kept as `dump-<service>.out` in the backup, hashed like every file; the service is not stopped and
+  its volumes and folders are not copied (listed as left out: a live copy of a database's files may not start, and
+  the dump replaces them). A dump that fails or prints nothing fails the backup, which leaves nothing behind.
+  `om restore` puts the other data back, starts the services, waits for the service to run (and be healthy, when it
+  has a health check), then feeds the dump on stdin to `om.backup.restore`; without that label it prints where the
+  dump is. Both labels are one line of at most 1024 characters. Generic, like the rest: om knows no database.
 - Tested live on Linux rootless Podman; macOS and Windows (volumes inside the VM, folders shared from the host) are
   untested, like the rest of om there.

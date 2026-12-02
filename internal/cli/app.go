@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -102,6 +103,9 @@ type App struct {
 	// Lines runs a command with the terminal as its stdin and stderr, handing each line of its stdout to onLine, and
 	// returns its exit code (om ui --ssh reads the remote panel's address this way).
 	Lines func(ctx context.Context, cmd []string, onLine func(string)) int
+	// Pipe runs a command with in as its stdin and out as its stdout (nil: none), and returns its stderr and exit code
+	// (backup dumps stream through it).
+	Pipe func(cmd []string, in io.Reader, out io.Writer) (string, int)
 	// Background runs a command with no terminal at all (stdin empty), handing each line of its output (stdout and stderr)
 	// to onLine, until it ends or ctx is done; it returns the exit code (the panel's tunnels to other machines).
 	Background func(ctx context.Context, cmd []string, onLine func(string)) int
@@ -168,6 +172,18 @@ func NewApp(version string, in io.Reader, out, errOut io.Writer) *App {
 			opts = append(opts, state.WithEnv(env))
 		}
 		return state.Run(c, opts...)
+	}
+	a.Pipe = func(c []string, in io.Reader, out io.Writer) (string, int) {
+		x := exec.Command(c[0], c[1:]...)
+		var errb bytes.Buffer
+		x.Stdin, x.Stdout, x.Stderr = in, out, &errb
+		if err := x.Run(); err != nil {
+			if ee, ok := err.(*exec.ExitError); ok {
+				return errb.String(), ee.ExitCode()
+			}
+			return errb.String() + err.Error(), 127
+		}
+		return errb.String(), 0
 	}
 	a.Background = func(ctx context.Context, c []string, onLine func(string)) int {
 		x := exec.CommandContext(ctx, c[0], c[1:]...)
