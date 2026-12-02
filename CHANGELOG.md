@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fix: a core container that fails no longer cuts every workspace off (2026-12-02)
+- When a core container did not stay up after a core (re)start (say the dashboard), om stopped before attaching the router to the workspaces' networks: compose had already recreated the router, so every route of every workspace returned 502 until `om core heal`. The router is now attached in every case, and the failure is still reported.
+- om refuses to install a dynamically linked om as the dashboard's binary (built without `CGO_ENABLED=0`, it cannot run in the dashboard's Alpine container) and keeps the copy in use, saying how to build it.
+- `om doctor`'s `.localhost DNS` check asks the system resolver (`getent hosts` on Linux) when Go's own one does not resolve `*.localhost`: a static om no longer warns where curl and the browser resolve them. The end-to-end test now builds om static, as it ships.
+
 ### Machines: your servers in the panel (2026-12-02)
 - **`OM_MACHINES`** (`name=[user@]host,…`) names your other machines. `om ui --ssh <name>` opens one's panel; the control panel's sidebar lists them under **Machines**, and a click opens that machine's panel in a new tab through SSH (key-based login; nothing listens on its network; the tunnel ends with your panel).
 

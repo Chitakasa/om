@@ -310,19 +310,29 @@ func (c *Core) Up(runtime string, recreate, quiet bool) (bool, error) {
 	}
 	c.removeRetiredParts(runtime)
 	c.Eng.ReviveZombies(runtime) // compose would treat a container with a dead process as already running
-	if !c.composeUp(runtime, recreate) || !c.coreStaysUp(runtime) {
-		return false, nil
+	return c.finishUp(runtime, c.composeUp(runtime, recreate)), nil
+}
+
+// finishUp checks that the core stays up and attaches the router to every workspace, always both: compose may have
+// recreated the router even when another core container then fails, and a router left on om_core_net alone turns
+// every workspace's routes into 502s.
+func (c *Core) finishUp(runtime string, composed bool) bool {
+	stays := composed && c.coreStaysUp(runtime)
+	failed := c.attachRouter(runtime)
+	for _, net := range failed {
+		c.p("\033[33m⚠ Could not attach the router to %s\033[0m", net)
 	}
+	return stays && len(failed) == 0
+}
+
+// attachRouter puts the router (and the egress proxy and the stream router) on every registered workspace's networks.
+func (c *Core) attachRouter(runtime string) []string {
 	var ids []string
 	for id := range c.Reg.Read() {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	failed := c.Eng.ConnectRouter(runtime, ids)
-	for _, net := range failed {
-		c.p("\033[33m⚠ Could not attach the router to %s\033[0m", net)
-	}
-	return len(failed) == 0, nil
+	return c.Eng.ConnectRouter(runtime, ids)
 }
 
 // Down stops the core; the self-heal timer leaves it stopped until `om core start`.
