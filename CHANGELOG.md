@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Rename a workspace: `om rename <new-id>` (2026-12-03)
+- The id names a workspace's containers, networks and volumes, so editing `.om/config.json` alone started it on empty
+  volumes. `om rename` copies those volumes (and compares each copy with the original), moves the port numbers and the
+  deploy history with its trusted signers, and keeps the old volumes.
+
 ## 1.0.0-rc.1 — 2026-12-03
 
 Pre-release: the first published build. Run on Linux with rootless Podman; macOS, Windows, other Linux

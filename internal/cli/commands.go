@@ -31,6 +31,14 @@ var commands = []*Command{
 		},
 	},
 	{
+		Name: "rename",
+		Help: "Give this workspace a new id, taking its data, ports and deploy history along",
+		Args: []Arg{
+			{Dest: "new_id", Help: "The new workspace id"},
+			{Flags: []string{"--yes"}, Dest: "yes", Action: "store_true", Help: "Do not ask for the name"},
+		},
+	},
+	{
 		Name: "list",
 		Help: "List registered workspaces",
 		Args: []Arg{
@@ -479,7 +487,7 @@ var helpGroups = []HelpGroup{
 	{"Services", []string{"catalog", "edit", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
 	{"Deploy and GitOps", []string{"sync", "autosync", "drift", "lock", "log", "rollback", "fsck", "secrets", "policy"}},
 	{"Network and security", []string{"exposure", "vpn", "public", "ui", "firewall", "auth", "links", "network", "egress", "ports"}},
-	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "prune", "scan", "reload", "down", "docs", "completion", "version", "upgrade", "uninstall"}},
+	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "rename", "prune", "scan", "reload", "down", "docs", "completion", "version", "upgrade", "uninstall"}},
 }
 
 // NewParser builds the `om` command line. Help texts that name om's folders get this machine's (d).

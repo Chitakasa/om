@@ -133,6 +133,7 @@ var panelRules = map[string]panelRule{
 	"backup verify":   {class: pRead, ws: "need", only: []string{"arg"}, need: []string{"arg"}, help: map[string]string{"arg": "The backup: its name (from backup list) or its folder"}, about: "Check a backup's files against its manifest"},
 	"backup schedule": {class: pChange, only: []string{"arg", "live"}, need: []string{"arg"}, help: map[string]string{"arg": "daily, weekly, off or status"}, about: "Back up every workspace on a timer"},
 	"restore":         {class: pDanger, ws: "need", hide: []string{"yes"}, yes: "--yes"},
+	"rename":          {class: pDanger, ws: "need", hide: []string{"yes"}, yes: "--yes"},
 
 	"boot enable":  {class: pSudo, reason: "it may run loginctl enable-linger with sudo", about: "Start the containers when this machine boots"},
 	"boot disable": {class: pSudo, reason: "it may need sudo", about: "Stop starting the containers at boot"},
