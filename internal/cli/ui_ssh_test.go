@@ -81,3 +81,46 @@ func TestUIOverSSHRefusesOptionsAndReportsAFailedStart(t *testing.T) {
 		t.Errorf("a failed start: %v\n%s", err, out.String())
 	}
 }
+
+func TestMachinesSettingAndTunnel(t *testing.T) {
+	ms, err := parseMachines(" vps=me@vps.example.org , pi=raspberrypi,")
+	if err != nil || len(ms) != 2 || ms[0].Name != "vps" || ms[0].Host != "me@vps.example.org" || ms[1].Host != "raspberrypi" {
+		t.Fatalf("%v %v", ms, err)
+	}
+	if ms, err := parseMachines(""); err != nil || len(ms) != 0 {
+		t.Errorf("empty: %v %v", ms, err)
+	}
+	for _, bad := range []string{"vps", "VPS=x", "a=-oProxyCommand=id", "a=x,a=y", "a=host name", "a b=x"} {
+		if _, err := parseMachines(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	a := sandboxApp(t)
+	var argv []string
+	a.Background = func(ctx context.Context, c []string, onLine func(string)) int {
+		argv = c
+		onLine("    http://127.0.0.1:" + c[len(c)-3] + "/#" + strings.Repeat("cd", 32) + "\r")
+		<-ctx.Done()
+		return 0
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	url, err := a.machineTunnel(ctx, "me@vps", "om", 30)
+	if err != nil || !strings.HasSuffix(url, strings.Repeat("cd", 32)) {
+		t.Fatalf("%q %v", url, err)
+	}
+	line := strings.Join(argv, " ")
+	if !strings.Contains(line, "-tt -o BatchMode=yes") || !strings.Contains(line, "-- me@vps om ui --no-open --port") {
+		t.Errorf("ssh: %s", line)
+	}
+	a.Background = func(ctx context.Context, c []string, onLine func(string)) int {
+		onLine("Permission denied (publickey).")
+		return 255
+	}
+	if _, err := a.machineTunnel(ctx, "me@vps", "om", 30); err == nil || !strings.Contains(err.Error(), "publickey") {
+		t.Errorf("a refused login: %v", err)
+	}
+	if _, err := a.machineTunnel(ctx, "-oProxyCommand=id", "om", 30); err == nil {
+		t.Error("an option as host")
+	}
+}

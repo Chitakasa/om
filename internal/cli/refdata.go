@@ -44,6 +44,8 @@ var settingAbout = map[string][2]string{
 		"The certificate authority for `om.domain` sites. `default` is Let's Encrypt; `staging` is Let's Encrypt's test CA (certificates no browser trusts, generous limits: use it for a first trial); a URL is any other ACME directory. Takes effect on the next route sync (`om public enable`, which also refreshes when it is already on)."},
 	"OM_ACME_EMAIL": {"an address, or empty",
 		"The contact address given to the certificate authority for `om.domain` sites (expiry notices). Empty: none."},
+	"OM_MACHINES": {"`name=[user@]host,…`, or empty",
+		"Your other machines, by name, for `om ui --ssh <name>` and the control panel's Machines list (it opens their panel through SSH: key-based login, nothing listens on their network). Up to 20; a name is lowercase letters, digits and -."},
 	"OM_DOMAINS": {"`off` or `on`",
 		"Serves the `om.domain` names of services on the internet over HTTPS (automatic Let's Encrypt certificates, public view only). `off` (default): no domain is served and every domain route is removed. See docs/adr/0007-public-domains.md."},
 	"OM_SIGNED": {"`auto`, `warn` or `enforce`",

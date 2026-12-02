@@ -91,6 +91,14 @@ The address om treats as this machine's LAN address, where the public tier is se
 - **Change it with:** `om config set OM_LAN_IP=<value>`
 - **Then run:** `om core restart`
 
+## `OM_MACHINES`
+
+Your other machines, by name, for `om ui --ssh <name>` and the control panel's Machines list (it opens their panel through SSH: key-based login, nothing listens on their network). Up to 20; a name is lowercase letters, digits and -.
+
+- **Default:** (empty)
+- **Accepts:** `name=[user@]host,…`, or empty
+- **Change it with:** `om config set OM_MACHINES=<value>`
+
 ## `OM_NOTIFY`
 
 Where om sends messages about updates and failures. `auto` is desktop toasts only, so nothing leaves the machine; `webhook` posts to `OM_NOTIFY_URL` and is never automatic. Every message is also written to `notify.log`.

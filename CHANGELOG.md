@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Machines: your servers in the panel (2026-12-02)
+- **`OM_MACHINES`** (`name=[user@]host,…`) names your other machines. `om ui --ssh <name>` opens one's panel; the control panel's sidebar lists them under **Machines**, and a click opens that machine's panel in a new tab through SSH (key-based login; nothing listens on its network; the tunnel ends with your panel).
+
 ### Deploy from a git repository: `om add --git` (2026-12-02)
 - **`om add <name> --git <url> [--ref <branch|tag>]`** brings in a repository: its own compose file (like `om add --from`), or, with only a Dockerfile, a compose file om writes around it (`build: ./src`, the port from `--port` or its `EXPOSE`). The copy has no `.git`; `.om-source.json` records the address, ref and commit. Addresses and refs that git would read as options are refused.
 - **`om update`** fetches a git-sourced service's ref again and rebuilds when it moved; `om update --dry-run` says which repositories have new commits.

@@ -102,6 +102,9 @@ type App struct {
 	// Lines runs a command with the terminal as its stdin and stderr, handing each line of its stdout to onLine, and
 	// returns its exit code (om ui --ssh reads the remote panel's address this way).
 	Lines func(ctx context.Context, cmd []string, onLine func(string)) int
+	// Background runs a command with no terminal at all (stdin empty), handing each line of its output (stdout and stderr)
+	// to onLine, until it ends or ctx is done; it returns the exit code (the panel's tunnels to other machines).
+	Background func(ctx context.Context, cmd []string, onLine func(string)) int
 	// LookPath finds a program.
 	LookPath func(string) (string, error)
 }
@@ -165,6 +168,26 @@ func NewApp(version string, in io.Reader, out, errOut io.Writer) *App {
 			opts = append(opts, state.WithEnv(env))
 		}
 		return state.Run(c, opts...)
+	}
+	a.Background = func(ctx context.Context, c []string, onLine func(string)) int {
+		x := exec.CommandContext(ctx, c[0], c[1:]...)
+		pr, pw := io.Pipe()
+		x.Stdout, x.Stderr = pw, pw
+		go func() {
+			sc := bufio.NewScanner(pr)
+			for sc.Scan() {
+				onLine(sc.Text())
+			}
+		}()
+		err := x.Run()
+		pw.Close()
+		if err != nil {
+			if ee, ok := err.(*exec.ExitError); ok {
+				return ee.ExitCode()
+			}
+			return 127
+		}
+		return 0
 	}
 	a.Lines = func(ctx context.Context, c []string, onLine func(string)) int {
 		x := exec.CommandContext(ctx, c[0], c[1:]...)

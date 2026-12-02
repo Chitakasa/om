@@ -2,12 +2,14 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"os"
 	"os/signal"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -25,7 +27,16 @@ func (a *App) cmdUI(ns Namespace) error {
 	if n, err := strconv.Atoi(port); err != nil || n < 0 || n > 65535 {
 		return Die("--port: 0 (any free one) to 65535")
 	}
+	machines, err := parseMachines(a.Settings().Get("OM_MACHINES", ""))
+	if err != nil {
+		return Die("OM_MACHINES: %s", err)
+	}
 	if host := ns.Str("ssh"); host != "" {
+		for _, m := range machines {
+			if m.Name == host {
+				host = m.Host
+			}
+		}
 		return a.uiOverSSH(host, ns.Str("remote_om"), port, idle, ns.Bool("no_open"))
 	}
 	exe, err := os.Executable()
@@ -34,7 +45,11 @@ func (a *App) cmdUI(ns Namespace) error {
 	}
 	// Every view and button runs this same om as a child process, in the workspace's folder.
 	s := &localui.Server{Om: exe, Engine: a.Runtime(), Run: localui.Exec, Idle: time.Duration(idle) * time.Minute,
-		Ops: PanelOps(a.Parser.Commands, a.Parser.Groups)}
+		Ops: PanelOps(a.Parser.Commands, a.Parser.Groups), Machines: machines}
+	remoteOm := ns.Str("remote_om")
+	s.Tunnel = func(ctx context.Context, m localui.Machine) (string, error) {
+		return a.machineTunnel(ctx, m.Host, remoteOm, idle)
+	}
 	ln, url, err := s.Listen(port)
 	if err != nil {
 		return Die("%s", err)
@@ -123,5 +138,87 @@ func (a *App) openBrowser(url string) {
 		a.Run([]string{"rundll32", "url.dll,FileProtocolHandler", url})
 	default:
 		a.Run([]string{"xdg-open", url})
+	}
+}
+
+var machineNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}$`)
+
+// parseMachines reads OM_MACHINES: name=[user@]host entries, comma-separated (empty: none).
+func parseMachines(v string) ([]localui.Machine, error) {
+	var out []localui.Machine
+	seen := map[string]bool{}
+	for _, e := range strings.Split(v, ",") {
+		if e = strings.TrimSpace(e); e == "" {
+			continue
+		}
+		name, host, ok := strings.Cut(e, "=")
+		switch {
+		case !ok || !machineNameRE.MatchString(name):
+			return nil, fmt.Errorf("%q: write name=[user@]host, the name in lowercase letters, digits and -", e)
+		case !sshHostRE.MatchString(host):
+			return nil, fmt.Errorf("%q: the host must be a host, user@host or ssh config name", e)
+		case seen[name]:
+			return nil, fmt.Errorf("%q: the name %s is used twice", e, name)
+		}
+		seen[name] = true
+		out = append(out, localui.Machine{Name: name, Host: host})
+	}
+	if len(out) > 20 {
+		return nil, fmt.Errorf("at most 20 machines")
+	}
+	return out, nil
+}
+
+// machineTunnel opens another machine's panel for this one's: `om ui` there, its loopback port here through SSH, kept
+// until ctx ends (this panel's session). The login must be key-based (BatchMode: no prompt can appear, there is no
+// terminal); -tt gives the remote panel a terminal, so it ends with the connection. It answers the address to open.
+func (a *App) machineTunnel(ctx context.Context, host, remoteOm string, idle int) (string, error) {
+	if !sshHostRE.MatchString(host) || !remoteOmRE.MatchString(remoteOm) {
+		return "", fmt.Errorf("not a host")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", err
+	}
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	ln.Close()
+	argv := []string{"ssh", "-tt", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30",
+		"-L", "127.0.0.1:" + port + ":127.0.0.1:" + port, "--", host, remoteOm, "ui", "--no-open", "--port", port, "--idle", strconv.Itoa(idle)}
+	want := "http://127.0.0.1:" + port + "/#"
+	found := make(chan string, 1)
+	var mu sync.Mutex
+	var said []string
+	ended := make(chan int, 1)
+	go func() {
+		ended <- a.Background(ctx, argv, func(line string) {
+			line = strings.TrimRight(line, "\r")
+			if i := strings.Index(line, want); i >= 0 {
+				select {
+				case found <- strings.Fields(line[i:])[0]:
+				default:
+				}
+				return
+			}
+			mu.Lock()
+			if len(said) < 20 {
+				said = append(said, line)
+			}
+			mu.Unlock()
+		})
+	}()
+	tell := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return lastRunes(strings.TrimSpace(strings.Join(said, "\n")), 300)
+	}
+	select {
+	case url := <-found:
+		return url, nil
+	case code := <-ended:
+		return "", fmt.Errorf("the panel did not start on %s (ssh exited %d): %s", host, code, tell())
+	case <-time.After(45 * time.Second):
+		return "", fmt.Errorf("no answer from %s within 45s: %s", host, tell())
+	case <-ctx.Done():
+		return "", ctx.Err()
 	}
 }
