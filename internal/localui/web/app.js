@@ -887,7 +887,7 @@
     var holder = el("div", null, [skeleton(3)]);
     var find = el("input", { type: "text", placeholder: "Filter apps", "aria-label": "Filter apps" });
     main.replaceChildren(pageHead("Catalog", "Apps om adds in one step: an exact version, data kept in volumes, a memory limit, no more privilege than the app needs, and outbound access only where its job needs it.", [find]),
-      note(["None has been run through om itself yet: \"image starts\" means its image started with these settings and this hardening under plain Podman, outside om's internal network and outbound proxy. Tell us how one goes."]), holder);
+      note(["\"Tested through om\": added with om add --app and started by om, its page answered through om's front door (hover the badge for what else was checked). \"Image starts\": only its image was started, outside om."]), holder);
     var wsP = known.workspaces.length ? Promise.resolve(known.workspaces) : getJSON("/api/workspaces").then(function (l) { known.workspaces = l; return l; });
     return Promise.all([capture("catalog", "", { json: true }), wsP]).then(function (r) {
       var apps = JSON.parse(r[0].body), wss = r[1].filter(function (w) { return w.exists; });
@@ -899,7 +899,7 @@
         var name = el("input", { value: x.name, "aria-label": "Service name", class: "grow" });
         var cardEl = el("article", { class: "svc", "data-k": (x.name + " " + x.title + " " + x.category + " " + x.description).toLowerCase() }, [
           el("div", { class: "svc-top" }, [el("span", { class: "app-icon", text: x.icon }), el("span", { class: "svc-name grow", text: x.title }),
-            x.image_starts ? el("span", { class: "badge", text: "image starts", title: "Its image started with these settings and this hardening (plain Podman, not through om)" }) : el("span", { class: "badge warn", text: "not started here", title: "Only om check: its image was not started here" })]),
+            x.through_om ? el("span", { class: "badge ok", text: "tested through om", title: x.through_om }) : x.image_starts ? el("span", { class: "badge", text: "image starts", title: "Its image started with these settings and this hardening (plain Podman, not through om)" }) : el("span", { class: "badge warn", text: "not started here", title: "Only om check: its image was not started here" })]),
           el("div", { class: "muted", text: x.description }),
           el("div", { class: "chips" }, [badge(x.category), x.non_root ? badge("non-root", "ok") : null].concat((x.labels || []).filter(function (l) { return /^om\.(egress|tcp)=/.test(l); }).map(function (l) { return badge(l.replace(/^om\./, ""), /egress=internet/.test(l) ? "warn" : ""); }))),
           el("code", { class: "muted", text: x.image }),

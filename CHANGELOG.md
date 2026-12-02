@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Catalog: run through om (2026-12-02)
+- Eight catalog apps were added with `om add --app` and started by om on a live core: each one's page answered through om's front door, and Uptime Kuma and FreshRSS reached the internet through om's outbound proxy. `om catalog` marks them `✓` and says what was checked; the panel's badge reads "tested through om".
+- Syncthing's note now says what om allows it: it finds devices through `*.syncthing.net`, but other devices must connect to it on its `om.tcp` port; relays and dialling out are raw TCP, which om's outbound proxy does not carry.
+
 ### Fix: a core container that fails no longer cuts every workspace off (2026-12-02)
 - When a core container did not stay up after a core (re)start (say the dashboard), om stopped before attaching the router to the workspaces' networks: compose had already recreated the router, so every route of every workspace returned 502 until `om core heal`. The router is now attached in every case, and the failure is still reported.
 - om refuses to install a dynamically linked om as the dashboard's binary (built without `CGO_ENABLED=0`, it cannot run in the dashboard's Alpine container) and keeps the copy in use, saying how to build it.
