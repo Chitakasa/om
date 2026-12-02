@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -98,6 +99,9 @@ type App struct {
 	Run         func([]string) state.Result
 	RunIn       func(cmd []string, dir string, env []string) state.Result
 	Passthrough func(cmd []string, dir string, env []string) int
+	// Lines runs a command with the terminal as its stdin and stderr, handing each line of its stdout to onLine, and
+	// returns its exit code (om ui --ssh reads the remote panel's address this way).
+	Lines func(ctx context.Context, cmd []string, onLine func(string)) int
 	// LookPath finds a program.
 	LookPath func(string) (string, error)
 }
@@ -161,6 +165,28 @@ func NewApp(version string, in io.Reader, out, errOut io.Writer) *App {
 			opts = append(opts, state.WithEnv(env))
 		}
 		return state.Run(c, opts...)
+	}
+	a.Lines = func(ctx context.Context, c []string, onLine func(string)) int {
+		x := exec.CommandContext(ctx, c[0], c[1:]...)
+		x.Stdin, x.Stderr = os.Stdin, os.Stderr
+		out, err := x.StdoutPipe()
+		if err == nil {
+			err = x.Start()
+		}
+		if err != nil {
+			return 127
+		}
+		sc := bufio.NewScanner(out)
+		for sc.Scan() {
+			onLine(sc.Text())
+		}
+		if err := x.Wait(); err != nil {
+			if ee, ok := err.(*exec.ExitError); ok {
+				return ee.ExitCode()
+			}
+			return 127
+		}
+		return 0
 	}
 	a.Passthrough = func(c []string, dir string, env []string) int {
 		x := exec.Command(c[0], c[1:]...)

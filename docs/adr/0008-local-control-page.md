@@ -65,14 +65,17 @@ way such tools get taken over. om has no daemon and no login system, and must no
   allows only the page's own files.
   The token travels in the URL fragment, so the browser never sends it anywhere and the page removes it from
   the address bar.
-- Remote use is not offered: use the VPN or `ssh -L` to the loopback port.
+- Remote use goes through SSH, never the network: `om ui --ssh [user@]host` runs `ssh -tt -L p:127.0.0.1:p host om ui
+  --no-open --port p` (the same port on both ends, so the remote Host check sees the address the browser uses; the
+  host is checked so it is never read as an ssh option), reads the remote address with its token and opens it here.
+  Ctrl-C reaches the remote through the tty; a signal to the local om ends ssh and so the remote panel.
 
 ## Consequences
 
 - Another account on the same machine can connect to the loopback port; without the token it gets 401. The token is
   printed in the terminal that started it, like an `ssh-agent` socket path: whoever reads that terminal is the user,
   and can do what the panel offers (no more than that user could do with `om` itself).
-- On a VPS: `ssh -L <port>:127.0.0.1:<port> host om ui --no-open --port <port>`; the panel is never on the internet.
+- On a VPS: `om ui --ssh host`; the panel is never on the internet.
 - A command added to the CLI is in the panel the day it lands, with the class its rule gives it; a generic runner is
   more exposed than a fixed list of buttons, so the table fails closed (no rule, no command) and the argument checks
   and attack tests live in `internal/localui`.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### `om ui --ssh`: another machine's panel, through SSH (2026-12-02)
+- **`om ui --ssh [user@]host`** runs `om ui` on that machine and brings its loopback port here through SSH, then opens it: a server's panel without anything listening on its network. Ctrl-C (or a signal) ends it there too. `--remote-om <path>` when a non-interactive shell there does not find `om`.
+
 ### `om ui`: Security and History (2026-12-02)
 - **Security:** a score from `om doctor`'s live attack probes (failures first, each with its fix to copy); who can reach each service (this machine, VPN, LAN, internet), with one click to make it private or public; what each service reached outside or was refused, with **Allow exactly these**; VPN devices and the firewall.
 - **History:** every deploy of every workspace (generation, time, commit, signer, result, dirty), drift, `om fsck`, and **Roll back to this** after typing the workspace's name.
