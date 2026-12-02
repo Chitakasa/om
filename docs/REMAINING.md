@@ -57,10 +57,15 @@ om is now one Go binary. The Python version is no longer in the tree (removed 20
    the file. Bump the package pin when Alpine publishes a security update.
 7. **Version stays 1.0.0 until the first public release.** At release, fold `CHANGELOG.md`'s
    "Unreleased" into the 1.0.0 entry and date it; upgrade notes start with the first published version.
-8. **Multi-machine sync has never run end to end.** `om sync` / `om autosync` (pull, redeploy, 60 s route
-   probe, rollback), cloning a workspace on a second machine with `om start`, adding its key to
-   `.om/allowed_signers`, and `om secrets init` + `rekey` for a second recipient are covered by unit tests
-   and mocks only. Run it once with two real machines (or a second user) and one shared remote.
+8. **Multi-machine sync: run end to end on one machine (2026-12-02), not yet on two.** With a bare repository
+   as the remote, a workspace deploying from it on the live core (Arch, rootless Podman, `OM_SIGNED=enforce`)
+   and a second clone pushing: the first deploy confirmed its signer; a signed change was pulled and deployed;
+   an unsigned commit was refused before pulling; a good change after a broken one deployed; `om autosync on`,
+   the scheduled sync (`om sync --scheduled`) and `autosync off` worked. It found a bug, fixed the same day: a
+   change whose service did not start left the old container answering the health probe, so `om sync` said
+   "healthy" and did not roll back. Still to run: two real machines (or a second user) on one shared remote,
+   adding the second machine's key to `.om/allowed_signers`, and `om secrets init` + `rekey` for a second
+   recipient.
 
 ### Live test plan for macOS and Windows (item 2)
 

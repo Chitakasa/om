@@ -35,7 +35,7 @@ func (a *App) cmdSync(root string, ns Namespace) error {
 
 func (a *App) syncWorkspaceAt(root, branch string, force, rebase bool) bool {
 	return a.gitSync().SyncWorkspace(root, branch, force, rebase,
-		func(kind string) { a.startWorkspace(root, "", true, kind) },
+		func(kind string) bool { ok, err := a.startWorkspace(root, "", true, kind); return ok && err == nil },
 		func(rev string) bool { return a.syncAllowed(root, rev) })
 }
 
@@ -160,7 +160,7 @@ func (a *App) syncAndLog(wsID, root, branch string, emit func(string)) bool {
 	gs := a.gitSync()
 	gs.Out = &buf
 	ok := gs.SyncWorkspace(root, branch, false, false,
-		func(kind string) { a.startWorkspace(root, "", true, kind) },
+		func(kind string) bool { ok, err := a.startWorkspace(root, "", true, kind); return ok && err == nil },
 		func(rev string) bool { return a.syncAllowed(root, rev) })
 	a.Out = saved
 	for _, line := range py.SplitLines(buf.String()) {

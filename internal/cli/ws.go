@@ -422,6 +422,10 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 			a.p("%s", warn)
 		}
 	}
+	if !ok {
+		a.p("\n\033[31m✗ Generation %d failed: a service above did not start (what ran before it keeps running).\033[0m\n", genNumber(gen))
+		return false, nil
+	}
 	a.p("\n\033[32m✓ User workloads live (generation %d). Access via: %s\033[0m\n", genNumber(gen), a.BaseURL(wsID+".<service>.localhost"))
 	return ok, nil
 }

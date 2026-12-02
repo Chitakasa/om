@@ -304,7 +304,7 @@ func autoRollback(cfg *py.Object) bool {
 }
 
 // rollBack returns to the commit that was running and redeploys it, unless the tree was edited meanwhile.
-func (s *Sync) rollBack(root, prevHead string, reconcile func(kind string)) {
+func (s *Sync) rollBack(root, prevHead string, reconcile func(kind string) bool) {
 	if _, dirty, _ := RunGit([]string{"status", "--porcelain"}, root); py.Strip(dirty) != "" { // edited while the probe ran
 		s.p("\033[31m❌ Uncommitted changes appeared during the update; not rolling back automatically.\033[0m")
 		s.p("  Roll back by hand when ready: git reset --hard %s", short(prevHead, ""))
@@ -312,15 +312,16 @@ func (s *Sync) rollBack(root, prevHead string, reconcile func(kind string)) {
 	}
 	s.p("\033[33m⏪ Auto-Rollback triggered: Reverting to %s...\033[0m", short(prevHead, ""))
 	RunGit([]string{"reset", "--hard", prevHead}, root)
-	if reconcile != nil {
-		reconcile("rollback")
+	if reconcile != nil && !reconcile("rollback") {
+		s.p("\033[31m❌ Back on %s, but it did not start either: `om status` shows what runs.\033[0m", short(prevHead, ""))
+		return
 	}
 	s.p("\033[32m✓ Rolled back to last known good state.\033[0m")
 }
 
 // SyncWorkspace pulls remote state, reconciles containers/routes via reconcile(kind), and rolls back if unhealthy.
 // verify(rev) is asked before anything is pulled; false refuses the incoming commit. Both may be nil.
-func (s *Sync) SyncWorkspace(root, branch string, force, rebase bool, reconcile func(kind string), verify func(rev string) bool) bool {
+func (s *Sync) SyncWorkspace(root, branch string, force, rebase bool, reconcile func(kind string) bool, verify func(rev string) bool) bool {
 	s.p("\033[1m🔄 Initiating GitOps Reconciliation on %s...\033[0m", branch)
 	// Both --force and the auto-rollback use `git reset --hard`, which would silently destroy uncommitted work, so
 	// a dirty tree is never synced.
@@ -349,8 +350,14 @@ func (s *Sync) SyncWorkspace(root, branch string, force, rebase bool, reconcile 
 	// Apply the new state (compose up + route regeneration) and verify it
 	cfg := readConfig(root)
 	ws := workspaceID(root, cfg)
-	if reconcile != nil {
-		reconcile("sync")
+	if reconcile != nil && !reconcile("sync") {
+		// A service that did not start leaves the old container answering, so the health probe would pass: the update
+		// failed all the same, and the workspace goes back to the commit that ran.
+		s.p("\033[31m❌ The update did not start (see above).\033[0m")
+		if autoRollback(cfg) && prevHead != "" {
+			s.rollBack(root, prevHead, reconcile)
+		}
+		return false
 	}
 	s.p("  Running synthetic health probe on Caddy ingress...")
 	if s.Health(s.WorkspaceVhosts(ws)) {
