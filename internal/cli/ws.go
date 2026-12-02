@@ -783,6 +783,9 @@ func (a *App) cmdUpdate(root string, ns Namespace) error {
 	target := ns.Str("target")
 	users, _, _, _ := a.workspaceImages(root, target, false)
 	if ns.Bool("dry_run") {
+		for _, t := range workspace.DiscoverComposeDirs(root, target) {
+			a.refreshSource(t.Dir, true)
+		}
 		ups := a.availableUpdates(root, target)
 		for _, ref := range sortedKeys(ups) {
 			p := ups[ref]
@@ -834,6 +837,11 @@ func (a *App) cmdUpdate(root string, ns Namespace) error {
 		if len(only) == 0 {
 			a.p("  Nothing selected.")
 			return nil
+		}
+	}
+	for _, t := range targets {
+		if err := a.refreshSource(t.Dir, false); err != nil {
+			a.p("    \033[31m❌ %s: %s\033[0m", filepath.Base(t.Dir), err)
 		}
 	}
 	a.p("  ⬇ Checking registries for newer digests...")

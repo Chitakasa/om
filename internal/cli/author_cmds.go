@@ -216,6 +216,15 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 			}
 		}()
 	}
+	if ns.Str("git") != "" {
+		if ns.Str("from") != "" || ns.Str("run") != "" || ns.Str("app") != "" || args.Image != "" || args.Project || args.NoWeb {
+			return Die("--git brings its own compose file or Dockerfile: it does not go with --from, --run, --app, --image, --project or --no-web")
+		}
+		return a.addFromGit(root, wsID, ns, args)
+	}
+	if ns.Str("ref") != "" {
+		return Die("--ref goes with --git")
+	}
 	if run := ns.Str("run"); run != "" {
 		if ns.Str("from") != "" {
 			return Die("--run and --from are two ways to bring something in; use one")

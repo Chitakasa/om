@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Deploy from a git repository: `om add --git` (2026-12-02)
+- **`om add <name> --git <url> [--ref <branch|tag>]`** brings in a repository: its own compose file (like `om add --from`), or, with only a Dockerfile, a compose file om writes around it (`build: ./src`, the port from `--port` or its `EXPOSE`). The copy has no `.git`; `.om-source.json` records the address, ref and commit. Addresses and refs that git would read as options are refused.
+- **`om update`** fetches a git-sourced service's ref again and rebuilds when it moved; `om update --dry-run` says which repositories have new commits.
+- The panel's **Add a service** gets a **From a git repository** tab, and each workspace's ⋯ menu gets **Previews** (`om preview`: start or remove a branch's throw-away workspace).
+
 ### App catalog: `om catalog` and `om add --app` (2026-12-02)
 - **`om add <name> --app <app>`** adds an app from om's catalog in one step: Uptime Kuma, Vaultwarden, IT Tools, FreshRSS, Syncthing, Actual Budget, Navidrome, Forgejo, Jellyfin, Stirling PDF. Each is pinned to an exact version with its registry, keeps its data in managed volumes, has a memory limit, gets no capability at all when its image runs as non-root, and reaches out only where its job needs it. `om catalog` lists them, `om catalog <app>` shows what one sets; your own flags win.
 - The panel (`om ui`) has a **Catalog** page: add an app to a workspace and start it in one click.

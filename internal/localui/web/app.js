@@ -512,7 +512,8 @@
         ["Restart all", function () { call("restart", w.id, {}, "Restart " + w.id); }, "refresh"],
         ["Stop all", function () { call("stop", w.id, {}, "Stop " + w.id); }, "stop"], null,
         ["Logs of every service", function () { openLogs(w.id, null, (known.services[w.id] || []).map(function (s) { return s.service; })); }, "logs", "", true],
-        ["Edit compose files…", function () { openEditor(w.id); }, "edit", "", true], null,
+        ["Edit compose files…", function () { openEditor(w.id); }, "edit", "", true],
+        ["Previews…", function () { openPreviews(w.id); }, "layers", "", true], null,
         ["Back up now", function () { call("backup now", w.id, {}, "Back up " + w.id); }, "download"],
         ["Sync from git", function () { call("sync", w.id, {}, "Sync " + w.id); }, "refresh"],
         ["Routes", function () { call("routes", w.id, {}, "Routes of " + w.id); }, "globe"],
@@ -765,6 +766,23 @@
     }).catch(function (e) { fail(sheet.body, e); });
   }
 
+  // ---------- Previews: a branch as its own throw-away workspace (om preview) ----------
+  function openPreviews(ws) {
+    var branch = el("input", { class: "wide mono", placeholder: "feature/new-login", "aria-label": "Branch" });
+    var list = el("div", null, [el("div", { class: "skel" })]);
+    function load() {
+      capture("preview list", ws).then(function (x) { list.replaceChildren(el("pre", { class: "cmd", text: x.body.trim() || "No preview yet." })); }).catch(function (e) { fail(list, e); });
+    }
+    openSheet("Previews · " + ws, [el("div", { class: "steps" }, [
+      el("p", { class: "muted", text: "Run a branch of this workspace as its own throw-away workspace (a git worktree): try a change before it reaches main." }),
+      el("div", { class: "field" }, [el("label", { text: "Branch" }), branch]),
+      el("div", { class: "op-actions" }, [
+        btn("Start a preview", function () { var b = branch.value.trim(); if (b) call("preview start", ws, { branch: b }, "Preview " + b).then(load); }, "primary sm", "play"),
+        btn("Remove it…", function () { var b = branch.value.trim(); if (b) call("preview rm", ws, { branch: b }, "Remove preview " + b).then(load); }, "danger sm", "trash")]),
+      el("h3", { text: "Previews now" }), list])]);
+    load();
+  }
+
   // ---------- Add a service: from an image, a compose file or a docker run line ----------
   function openAdd(ws) {
     var mode = "image";
@@ -779,6 +797,9 @@
       desc: el("input", { class: "wide", placeholder: "What it is, for the dashboard card" }),
       compose: el("textarea", { class: "code", spellcheck: "false", placeholder: "services:\n  app:\n    image: …" }),
       run: el("textarea", { rows: 4, class: "mono", spellcheck: "false", placeholder: "docker run -d -p 8080:80 -v data:/data nginx:1.27" }),
+      git: el("input", { class: "wide mono", placeholder: "https://codeberg.org/you/app.git" }),
+      ref: el("input", { class: "wide mono", placeholder: "main (default: its default branch)" }),
+      gport: el("input", { class: "wide", type: "number", placeholder: "from its Dockerfile's EXPOSE" }),
     };
     var staged = { text: null, path: null };
     var result = el("div", { class: "result" });
@@ -791,9 +812,11 @@
         fieldOf("Settings", f.env), fieldOf("Description", f.desc)]),
       compose: el("div", { class: "steps" }, [fieldOf("Compose file", f.compose, "Paste a compose file: om turns ports into expose, adds its labels and checks it.")]),
       run: el("div", { class: "steps" }, [fieldOf("docker run / podman run line", f.run, "The whole command: om translates it into a compose file, or says what it cannot.")]),
+      git: el("div", { class: "steps" }, [fieldOf("Git repository", f.git, "Its compose file is brought in like a pasted one; a repository with only a Dockerfile is built here. om update fetches it again."),
+        fieldOf("Branch or tag", f.ref), fieldOf("Port (Dockerfile repositories)", f.gport, "Only when its Dockerfile has no EXPOSE.")]),
     };
     var tabBtns = {};
-    var tabs = el("div", { class: "tabs", role: "tablist" }, [["image", "From an image"], ["compose", "Paste a compose file"], ["run", "From a docker run line"]].map(function (t) {
+    var tabs = el("div", { class: "tabs", role: "tablist" }, [["image", "From an image"], ["compose", "Paste a compose file"], ["run", "From a docker run line"], ["git", "From a git repository"]].map(function (t) {
       tabBtns[t[0]] = el("button", { type: "button", role: "tab", "aria-selected": t[0] === mode ? "true" : "false", text: t[1], on: { click: function () { setMode(t[0]); } } });
       return tabBtns[t[0]];
     }));
@@ -803,7 +826,7 @@
       mode = m;
       Object.keys(tabBtns).forEach(function (k) { tabBtns[k].setAttribute("aria-selected", k === m ? "true" : "false"); });
       paneBox.replaceChildren(panes[m]);
-      checkBtn.hidden = m === "image";
+      checkBtn.hidden = m === "image" || m === "git";
       result.replaceChildren();
     }
     function stagePath() {
@@ -832,6 +855,11 @@
         go(args);
       } else if (mode === "compose") {
         stagePath().then(function (path) { args.from = path; args.yes = true; go(args); }).catch(function (e) { fail(result, e); });
+      } else if (mode === "git") {
+        args.git = f.git.value.trim(); args.yes = true;
+        if (f.ref.value.trim()) args.ref = f.ref.value.trim();
+        if (f.gport.value.trim()) args.port = f.gport.value.trim();
+        go(args);
       } else {
         args.run = f.run.value.trim(); args.yes = true;
         go(args);

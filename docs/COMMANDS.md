@@ -22,7 +22,7 @@ om init [name]
 Scaffold a service or project
 
 ```text
-om add [name] [--interactive] [--from FROM] [--run RUN] [--yes] [--label LABEL] [--data DATA] [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]
+om add [name] [--interactive] [--from FROM] [--run RUN] [--yes] [--label LABEL] [--data DATA] [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP] [--git URL] [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]
 ```
 
 | Argument | Meaning |
@@ -40,6 +40,8 @@ om add [name] [--interactive] [--from FROM] [--run RUN] [--yes] [--label LABEL] 
 | `--project` | Live-reload dev project in projects/ |
 | `--port PORT` | Port the container listens on |
 | `--app APP` | An app from om's catalog (`om catalog` lists them): its image, port, data and labels, least-privileged |
+| `--git URL` | Bring in a git repository: its compose file, or its Dockerfile (built here); `om update` fetches it again |
+| `--ref REF` | With --git: the branch or tag to follow (default: its default branch) |
 | `--image IMAGE` | Container image (requires --port) |
 | `--public` | Also expose on the LAN (public tier) |
 | `--domain DOMAIN` | Informational domain label |
