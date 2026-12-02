@@ -380,6 +380,8 @@ var commands = []*Command{
 			{Flags: []string{"--port"}, Dest: "port", Default: "0", Help: "Loopback port (default: any free one)"},
 			{Flags: []string{"--no-open"}, Dest: "no_open", Action: "store_true", Help: "Print the address; do not open the browser"},
 			{Flags: []string{"--idle"}, Dest: "idle", Default: "30", Help: "Minutes without a request before it ends itself (default 30)"},
+			{Flags: []string{"--ssh"}, Dest: "ssh", Metavar: "[USER@]HOST", Help: "Open another machine's panel: its om ui runs there and its loopback port comes here through SSH (nothing listens on the network)"},
+			{Flags: []string{"--remote-om"}, Dest: "remote_om", Default: "om", Help: "With --ssh: the om command on that machine (default om; give its path if a non-interactive shell does not find it)"},
 		},
 	},
 	{

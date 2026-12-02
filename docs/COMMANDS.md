@@ -434,7 +434,7 @@ om public [action]
 Open the control panel for this machine (loopback only, until you stop it)
 
 ```text
-om ui [--port PORT] [--no-open] [--idle IDLE]
+om ui [--port PORT] [--no-open] [--idle IDLE] [--ssh [USER@]HOST] [--remote-om REMOTE_OM]
 ```
 
 | Argument | Meaning |
@@ -442,6 +442,8 @@ om ui [--port PORT] [--no-open] [--idle IDLE]
 | `--port PORT` | Loopback port (default: any free one) Default: 0. |
 | `--no-open` | Print the address; do not open the browser |
 | `--idle IDLE` | Minutes without a request before it ends itself (default 30) Default: 30. |
+| `--ssh [USER@]HOST` | Open another machine's panel: its om ui runs there and its loopback port comes here through SSH (nothing listens on the network) |
+| `--remote-om REMOTE_OM` | With --ssh: the om command on that machine (default om; give its path if a non-interactive shell does not find it) Default: om. |
 
 ### `om firewall`
 

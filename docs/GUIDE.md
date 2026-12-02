@@ -566,8 +566,9 @@ Passwords and secret values (`auth set`, `secrets set`) go to the command's inpu
 listens on this machine only, runs until Ctrl-C (or 30 minutes without a request, `--idle`), and never runs anything
 that needs sudo or a terminal (`om firewall apply`, `om boot enable`, `om vpn allow`, `om shell`): it shows the
 command to paste into one. Keep the address to yourself: the part after `#`
-is the session's secret. On a server, reach it through SSH rather than exposing it:
-`ssh -L 41233:127.0.0.1:41233 you@server om ui --no-open --port 41233`, then open the printed address here.
+is the session's secret. A server's panel: `om ui --ssh you@server` runs `om ui` there and brings its loopback port
+here through SSH, then opens it (`--remote-om <path>` when a non-interactive shell there does not find `om`); Ctrl-C
+ends both. Nothing listens on the server's network.
 
 ---
 
