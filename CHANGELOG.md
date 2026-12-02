@@ -13,6 +13,7 @@
 ### App catalog: `om catalog` and `om add --app` (2026-12-02)
 - **`om add <name> --app <app>`** adds an app from om's catalog in one step: Uptime Kuma, Vaultwarden, IT Tools, FreshRSS, Syncthing, Actual Budget, Navidrome, Forgejo, Jellyfin, Stirling PDF. Each is pinned to an exact version with its registry, keeps its data in managed volumes, has a memory limit, gets no capability at all when its image runs as non-root, and reaches out only where its job needs it. `om catalog` lists them, `om catalog <app>` shows what one sets; your own flags win.
 - The panel (`om ui`) has a **Catalog** page: add an app to a workspace and start it in one click.
+- What was tested: all ten pass `om check`, and eight images (all but Jellyfin and Stirling PDF) were started with these settings and this hardening, but with plain Podman, not through om. None has been run through om itself yet, so om's internal network and outbound proxy may still stop one doing its job. `om catalog` says this per app; the panel's badge reads "image starts", not "tested".
 - The image scaffold can drop every capability for an image that runs as non-root.
 
 ### `om ui --ssh`: another machine's panel, through SSH (2026-12-02)

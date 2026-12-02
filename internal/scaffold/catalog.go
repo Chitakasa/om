@@ -14,39 +14,42 @@ type App struct {
 	Health                            string   // a command that exits 0 when it is healthy ("" when the image has its own)
 	NonRoot                           bool     // the image runs as non-root from the start: no capability at all
 	Caps                              []string // capabilities it needs on top, named (NET_BIND_SERVICE for a server on port 80)
-	Verified                          bool     // started with om here and answered on its port before it was listed
-	Note                              string   // what to do once it runs
+	// ImageStarts: the image ran here with these settings and this hardening and answered on its port, under plain
+	// Podman: not through om (no internal network, no outbound proxy, no routes), so it says nothing of the app doing
+	// its job under om.
+	ImageStarts bool
+	Note        string // what to do once it runs
 }
 
 // Catalog is om's app catalog, in the order it is listed. A version is moved by `om update` once added; the catalog's
 // own versions move with om.
 var Catalog = []App{
-	{Name: "uptime-kuma", Verified: true, Title: "Uptime Kuma", Icon: "📈", Category: "monitoring", Desc: "Watch websites and services and get told when one goes down",
+	{Name: "uptime-kuma", ImageStarts: true, Title: "Uptime Kuma", Icon: "📈", Category: "monitoring", Desc: "Watch websites and services and get told when one goes down",
 		Image: "docker.io/louislam/uptime-kuma:2.5.13-slim-rootless", Port: 3001, Data: []string{"/app/data"}, NonRoot: true,
 		Labels: []KV{{"om.egress", "internet"}, {"om.policy.allow", "egress"}, {"om.mem", "512m"}},
 		Note:   "Open it and create the admin account. It reaches any public host (that is what it monitors): om.policy.allow=egress says so."},
-	{Name: "vaultwarden", Verified: true, Title: "Vaultwarden", Icon: "🔐", Category: "security", Desc: "A password manager server for the Bitwarden apps",
+	{Name: "vaultwarden", ImageStarts: true, Title: "Vaultwarden", Icon: "🔐", Category: "security", Desc: "A password manager server for the Bitwarden apps",
 		Image: "docker.io/vaultwarden/server:1.37.5", Port: 8080, Data: []string{"/data"},
 		Env:    []KV{{"ROCKET_PORT", "8080"}, {"SIGNUPS_ALLOWED", "true"}},
 		Labels: []KV{{"om.mem", "256m"}}, Note: "Create your account, then set SIGNUPS_ALLOWED=false. The Bitwarden apps need HTTPS: use it through a domain (om public) or your VPN with a certificate."},
-	{Name: "it-tools", Verified: true, Title: "IT Tools", Icon: "🧰", Category: "tools", Desc: "Handy tools for developers: converters, generators, formatters",
+	{Name: "it-tools", ImageStarts: true, Title: "IT Tools", Icon: "🧰", Category: "tools", Desc: "Handy tools for developers: converters, generators, formatters",
 		Image: "docker.io/corentinth/it-tools:2024.10.22-7ca5933", Port: 80, Caps: []string{"NET_BIND_SERVICE"}, Labels: []KV{{"om.mem", "64m"}}},
-	{Name: "freshrss", Verified: true, Title: "FreshRSS", Icon: "📰", Category: "reading", Desc: "A feed reader: follow sites and read them in one place",
+	{Name: "freshrss", ImageStarts: true, Title: "FreshRSS", Icon: "📰", Category: "reading", Desc: "A feed reader: follow sites and read them in one place",
 		Image: "docker.io/freshrss/freshrss:1.31.0", Port: 8080, Data: []string{"/var/www/FreshRSS/data", "/var/www/FreshRSS/extensions"},
 		Env:    []KV{{"LISTEN", "0.0.0.0:8080"}, {"CRON_MIN", "*/20"}, {"TZ", "UTC"}},
 		Labels: []KV{{"om.egress", "internet"}, {"om.policy.allow", "egress"}, {"om.mem", "256m"}},
 		Note:   "Open it and follow the installer (SQLite is fine). It reaches any public host (the feeds you follow): om.policy.allow=egress says so."},
-	{Name: "syncthing", Verified: true, Title: "Syncthing", Icon: "🔄", Category: "files", Desc: "Keep folders in sync between your devices, with no cloud",
+	{Name: "syncthing", ImageStarts: true, Title: "Syncthing", Icon: "🔄", Category: "files", Desc: "Keep folders in sync between your devices, with no cloud",
 		Image: "docker.io/syncthing/syncthing:2.1.7", Port: 8384, Data: []string{"/var/syncthing"},
 		Labels: []KV{{"om.egress", "*.syncthing.net"}, {"om.tcp", "22000"}, {"om.mem", "256m"}},
 		Note:   "Set a GUI password in its settings first. Other devices connect to it on its om.tcp port; it finds them through *.syncthing.net."},
-	{Name: "actual", Verified: true, Title: "Actual Budget", Icon: "💰", Category: "finance", Desc: "A local-first personal budgeting app",
+	{Name: "actual", ImageStarts: true, Title: "Actual Budget", Icon: "💰", Category: "finance", Desc: "A local-first personal budgeting app",
 		Image: "docker.io/actualbudget/actual-server:26.12.0", Port: 5006, Data: []string{"/data"}, Labels: []KV{{"om.mem", "256m"}},
 		Note: "Its web app needs HTTPS or this machine's own address (http://<ws>.actual.localhost works here)."},
-	{Name: "navidrome", Verified: true, Title: "Navidrome", Icon: "🎵", Category: "media", Desc: "Stream your music collection to any device",
+	{Name: "navidrome", ImageStarts: true, Title: "Navidrome", Icon: "🎵", Category: "media", Desc: "Stream your music collection to any device",
 		Image: "docker.io/deluan/navidrome:0.65.0", Port: 4533, Data: []string{"/data", "/music"}, Labels: []KV{{"om.mem", "256m"}},
 		Note: "Copy your music into its music volume (or edit the compose file to mount a folder), then create the admin account."},
-	{Name: "forgejo", Verified: true, Title: "Forgejo", Icon: "🦊", Category: "development", Desc: "Your own Git forge: repositories, issues, pull requests",
+	{Name: "forgejo", ImageStarts: true, Title: "Forgejo", Icon: "🦊", Category: "development", Desc: "Your own Git forge: repositories, issues, pull requests",
 		Image: "codeberg.org/forgejo/forgejo:17.0.2-rootless", Port: 3000, Data: []string{"/var/lib/gitea", "/etc/gitea"}, NonRoot: true,
 		Labels: []KV{{"om.tcp", "2222"}, {"om.mem", "512m"}}, Note: "Open it and finish the installer (SQLite is fine); Git over SSH uses the om.tcp port."},
 	{Name: "jellyfin", Title: "Jellyfin", Icon: "🎬", Category: "media", Desc: "A media server for your films, shows and music",

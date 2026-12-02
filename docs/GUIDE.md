@@ -124,8 +124,10 @@ Each catalog app is the image scaffold below with its settings filled in: an exa
 data in managed volumes, a memory limit, no capability at all for images that run as non-root (else the five a
 root image needs to switch user), and outbound access only where its job needs it (a host list; the two that reach
 any host, Uptime Kuma and FreshRSS, say so with `om.policy.allow=egress`). Your own flags win: `--label om.mem=1g`,
-`--public`, `--domain`. The panel (`om ui`) has them under **Catalog**. Apps marked untested in `om catalog` have
-passed `om check` but were not started by om's own tests.
+`--public`, `--domain`. The panel (`om ui`) has them under **Catalog**. What was tested: every app passes `om check`; for those without
+`?` in `om catalog`, the image was also started with these settings and this hardening, but with plain Podman, not
+through om. None has been run through om itself yet, so its internal network and outbound proxy may still stop one
+doing its job (an app that reaches out does so through om's proxy, which it must honour): tell us how one goes.
 
 ### a. Scaffold it
 ```bash

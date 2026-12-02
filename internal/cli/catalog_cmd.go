@@ -20,7 +20,7 @@ func appJSON(x scaffold.App) map[string]any {
 	}
 	return map[string]any{"name": x.Name, "title": x.Title, "icon": x.Icon, "category": x.Category, "description": x.Desc,
 		"image": x.Image, "port": x.Port, "data": data, "caps": append([]string{}, x.Caps...), "env": kv(x.Env), "labels": kv(x.Labels), "non_root": x.NonRoot,
-		"verified": x.Verified, "note": x.Note}
+		"image_starts": x.ImageStarts, "note": x.Note}
 }
 
 // cmdCatalog lists the apps `om add --app` knows, or shows one.
@@ -51,9 +51,15 @@ func (a *App) cmdCatalog(ns Namespace) error {
 		} else {
 			a.p("  starts as root and switches user: keeps CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID")
 		}
-		if !x.Verified {
-			a.p("  \033[33mnot yet started by om's own tests: tell us how it goes\033[0m")
+		if len(x.Caps) > 0 {
+			a.p("  also:    %s", strings.Join(x.Caps, ", "))
 		}
+		if x.ImageStarts {
+			a.p("  tested:  its image starts with these settings and this hardening (plain Podman, not through om)")
+		} else {
+			a.p("  tested:  only om check (its image was not started here)")
+		}
+		a.p("  \033[33mnot yet run through om itself: its internal network and outbound proxy may still stop it doing its job; tell us how it goes\033[0m")
 		if x.Note != "" {
 			a.p("  then:    %s", x.Note)
 		}
@@ -70,12 +76,12 @@ func (a *App) cmdCatalog(ns Namespace) error {
 	}
 	for _, x := range scaffold.Catalog {
 		mark := " "
-		if !x.Verified {
+		if !x.ImageStarts {
 			mark = "?"
 		}
 		a.p("  %s %s %-14s %-12s %s", x.Icon, mark, x.Name, x.Category, x.Desc)
 	}
-	a.p("\n  om catalog <app> shows one; om add <name> --app <app> adds it (? = not yet started by om's own tests).")
+	a.p("\n  om catalog <app> shows one; om add <name> --app <app> adds it (? = its image was not started here).\n  None has been run through om itself yet (its internal network and outbound proxy): tell us how one goes.")
 	return nil
 }
 
