@@ -55,8 +55,9 @@ om is now one Go binary. The Python version is no longer in the tree (removed 20
 6. ~~The egress proxy's image channel~~ — done: `core/egress/Containerfile` builds Squid 7.6 on the
    pinned Alpine 3.24 (`squid=7.6-r0`), like `om-tools`; `om core start` builds it, the tag is a hash of
    the file. Bump the package pin when Alpine publishes a security update.
-7. **Version stays 1.0.0 until the first public release.** At release, fold `CHANGELOG.md`'s
-   "Unreleased" into the 1.0.0 entry and date it; upgrade notes start with the first published version.
+7. **The first public build is `1.0.0-rc.1`** (version set 2026-12-03; published once the signed tag is pushed, and
+   the release workflow marks it a pre-release). The `1.0.0` entry in `CHANGELOG.md` was never tagged. For the final
+   `1.0.0`, fold the entries above it into that entry and date it; upgrade notes start with `1.0.0-rc.1`.
 8. **Multi-machine sync: run end to end on one machine (2026-12-02), not yet on two.** With a bare repository
    as the remote, a workspace deploying from it on the live core (Arch, rootless Podman, `OM_SIGNED=enforce`)
    and a second clone pushing: the first deploy confirmed its signer; a signed change was pulled and deployed;
@@ -249,3 +250,20 @@ What exists: the `om.domain` label, `OM_DOMAINS`, `om public enable|disable|stat
 **Second trial, behind home NAT:** same steps with the router forwarding TCP 80/443 (and UDP 443) to the machine's LAN address; the A record points at the router's public IP. Expect failure behind CGNAT (the ISP does not give a public address): that case is the tunnel work in *Known gaps*.
 
 **Known gaps to decide or build:** no DNS-01 setting (wildcards impossible); no rate limit or body limit on a domain; the real client address is not passed to the service (the edge sees one internal address; no header is added because it would carry that address for every visitor: 2026-12-01, Podman 6.2.1 with pasta on the author's machine, a default-network container published on loopback, the LAN and a VPN address and reached from the same host saw 192.168.1.2, 169.254.1.2 and 100.117.253.5, so what a container sees depends on the path; the case that matters, a *remote* client reaching a container on `om_core_net` (a bridge network), could not be tried without a second machine. To settle it: from another host `curl` an `om_core_net` container that answers `{remote_host}`; if it prints the client's address, an `X-Forwarded-For` from the edge becomes safe to build); `om.net.deny` is not applied to domain traffic; a name behind a tunnel (`om.domain.tls=external`, built 2026-12-01) has never been tried with a real tunnel client: see the second trial above; `dashboard.port` is used as for every route, with no check that the service answers; HTTP→HTTPS redirect is off (`auto_https disable_redirects`), so `http://<name>/` gets nothing.
+
+---
+
+## 7. After 1.0, not started: a sandbox mode for `om preview`
+
+Design recorded 2026-12-03; build it only after the release, when someone needs to run a branch they do not trust
+(a pull request, an AI agent's work). `om preview <branch> --sandbox`, a flag on an existing command:
+
+- **The repository cannot loosen anything:** `om.policy.allow`, `om.egress` and `om.link` are ignored, so running
+  containers get no outbound access.
+- **This machine only:** no VPN, LAN or public-domain route. **No secrets** are decrypted.
+- **Fixed ceilings** for memory, processes and CPU that labels cannot raise.
+- **The mode is recorded in om's state,** never in the repository, so a restart or `om core heal` cannot drop it.
+- **Checked** by a hostile compose file in `internal/attacks` and a live run showing that the running container
+  reaches neither the internet, the LAN nor another workspace.
+- **Limits to state:** containers share the kernel (not VM-grade isolation); image builds can reach the network, so
+  the first version refuses services that need a build.
