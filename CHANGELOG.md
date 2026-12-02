@@ -6,7 +6,8 @@
 - The binary carries the core's compose file and the documents. Install with one line (`install.sh` piped to `sh`,
   `install.ps1` to `iex`); `om setup`, the same on Linux, macOS and Windows, prepares the machine; `om upgrade`
   downloads the newest release, checks its SHA-256 and replaces the binary (`--to` picks one).
-- `install.sh --system` (Linux, macOS) puts the program in `/usr/local/bin` for every user; state stays per user.
+- `install.sh` (Linux, macOS) asks where to install: for you, or for every user in `/usr/local/bin` (`--user` and
+  `--system` choose without asking). State stays per user.
 - **An existing `~/.om` install:** `git -C ~/.om pull && ~/.om/install.sh`, and let it restart the core.
 
 ### Rename a workspace: `om rename <new-id>` (2026-12-03)

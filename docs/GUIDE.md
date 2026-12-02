@@ -48,8 +48,9 @@ curl -fsSL https://github.com/Chitakasa/om/releases/latest/download/install.sh |
 irm https://github.com/Chitakasa/om/releases/latest/download/install.ps1 | iex           # Windows
 ```
 
-For all users of the machine, add `| sh -s -- --system` in place of `| sh` (or `./install.sh --system`): the program goes
-to `/usr/local/bin` with one sudo step, while settings, state and containers stay per user. Rerun it to update.
+On Linux and macOS the installer asks where to put om: only for you (`~/.local/bin`), or for all users
+(`/usr/local/bin`, one sudo step); settings, state and containers stay per user either way. Scripts choose with
+`| sh -s -- --user` or `--system`. Rerun it to update a system install.
 A pre-release is not "latest": take its installer from its own address (`…/releases/download/vX.Y.Z-rc.N/install.sh`).
 From a checkout, `./install.sh` (Windows: `install.ps1`) builds with Go instead of downloading.
 

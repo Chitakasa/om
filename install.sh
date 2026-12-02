@@ -2,8 +2,9 @@
 # ==============================================================================
 #  om installer for Linux and macOS   (Windows: install.ps1)
 #    curl -fsSL https://github.com/Chitakasa/om/releases/latest/download/install.sh | sh
-#    ... | sh -s -- --system     for all users: /usr/local/bin (asks sudo for that step only)
-#    ./install.sh [--system]     from a checkout: builds with Go when Go is installed
+#    ./install.sh                from a checkout: builds with Go when Go is installed
+#  In a terminal it asks where to install: only you, or all users (/usr/local/bin, sudo for that step only).
+#  Scripts choose with --user (the default without a terminal) or --system:  ... | sh -s -- --system
 #  om is one file: this puts it in ~/.local/bin (OM_BIN_DIR changes that), after checking its SHA-256 when it was
 #  downloaded, and runs `om setup`. Settings, state and containers are per user either way. Re-running is safe.
 # ==============================================================================
@@ -27,14 +28,26 @@ main() {
         dir="$(cd "$(dirname "$0")" && pwd)"
         if [ -f "$dir/go.mod" ] && [ -f "$dir/core/compose.yml" ]; then SRC="$dir"; fi
     fi
-    SUDO=""
-    BIN_DIR="${OM_BIN_DIR:-$HOME/.local/bin}"
+    SCOPE=""
     for arg in "$@"; do
         case "$arg" in
-            --system) SUDO=sudo; BIN_DIR="${OM_BIN_DIR:-/usr/local/bin}" ;;
-            *) fail "Unknown option $arg (only --system)." ;;
+            --system) SCOPE=system ;;
+            --user) SCOPE=user ;;
+            *) fail "Unknown option $arg (--user or --system)." ;;
         esac
     done
+    # someone to ask: a script run in a terminal, or one piped into sh with a terminal behind it
+    if [ -z "$SCOPE" ] && { { [ -f "$0" ] && [ -t 0 ]; } || { [ ! -f "$0" ] && (: </dev/tty) 2>/dev/null; }; }; then
+        default=1
+        [ ! -x "${OM_BIN_DIR:-/usr/local/bin}/om" ] || default=2     # keep how it is installed
+        printf '  Where should om be installed?\n    1) only for you   %s\n    2) for all users  %s (asks sudo)\n  Settings and data stay per user either way.\n  Choice [%s]: ' \
+            "${OM_BIN_DIR:-$HOME/.local/bin}" "${OM_BIN_DIR:-/usr/local/bin}" "$default"
+        read -r answer </dev/tty || answer=""
+        case "${answer:-$default}" in 1) SCOPE=user ;; 2) SCOPE=system ;; *) fail "Choose 1 or 2." ;; esac
+    fi
+    SUDO=""
+    BIN_DIR="${OM_BIN_DIR:-$HOME/.local/bin}"
+    if [ "$SCOPE" = system ]; then SUDO=sudo; BIN_DIR="${OM_BIN_DIR:-/usr/local/bin}"; fi
     [ -z "$SUDO" ] || command -v sudo >/dev/null 2>&1 || fail "--system needs sudo."
     OM_BIN="$BIN_DIR/om"
     [ -n "$SUDO" ] || mkdir -p "$BIN_DIR"
