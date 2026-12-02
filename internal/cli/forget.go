@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Chitakasa/om/internal/state"
@@ -63,10 +64,28 @@ func (a *App) forgetWorkspace(rt, ws string, dropHistory bool) []string {
 		}
 		if a.Run([]string{rt, "network", "rm", n}).Code == 0 { // not -f: a network a container still uses stays
 			removed = append(removed, "network "+n)
+		} else if a.Run([]string{rt, "network", "inspect", n}).Code == 0 {
+			a.reportKeptNetwork(rt, n)
 		}
 	}
 	if dropHistory {
 		gone(filepath.Join(a.D.State, "generations", ws))
 	}
 	return removed
+}
+
+// reportKeptNetwork says that a forgotten workspace's network had to stay, what still uses it and how to finish.
+func (a *App) reportKeptNetwork(rt, network string) {
+	var users []string
+	for _, c := range strings.Fields(a.Run([]string{rt, "ps", "-a", "--filter", "network=" + network, "--format", "{{.Names}}"}).Stdout) {
+		if !slices.Contains(state.CoreContainers, c) {
+			users = append(users, c)
+		}
+	}
+	if len(users) == 0 {
+		a.p("  \033[33m⚠ The network %s could not be removed: `%s network rm %s` shows why.\033[0m", network, rt, network)
+		return
+	}
+	a.p("  \033[33m⚠ The network %s stays: these containers still use it, and om no longer knows them: %s.\033[0m", network, strings.Join(users, ", "))
+	a.p("    When you do not need them: %s rm -f %s && %s network rm %s", rt, strings.Join(users, " "), rt, network)
 }

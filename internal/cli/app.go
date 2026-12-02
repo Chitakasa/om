@@ -114,6 +114,10 @@ type App struct {
 	LookPath func(string) (string, error)
 	Exe      string         // the running binary
 	Releases release.Source // where published binaries come from
+	Build    string         // the commit this binary was built from ("" when unknown)
+	// PortTaken reports that something on this machine answers on a port.
+	PortTaken  func(port int) bool
+	portsAsked bool
 }
 
 // Printf writes a line (the newline is added).
@@ -170,6 +174,7 @@ func NewApp(version string, in io.Reader, out, errOut io.Writer) *App {
 		a.Exe = r
 	}
 	a.Releases = release.New(a.Getenv("OM_RELEASE_URL"))
+	a.PortTaken, a.Build = portAnswers, buildCommit()
 	a.Run = func(c []string) state.Result { return state.Run(c) }
 	a.RunIn = func(c []string, dir string, env []string) state.Result {
 		var opts []func(*exec.Cmd)
@@ -274,6 +279,7 @@ func (a *App) wire() {
 	a.FW = firewall.New(d, a.Reg, a.GOOS)
 	a.FW.Run = a.Run
 	a.FW.Out = a.Out
+	a.FW.Confirm = a.Confirm
 	a.FW.EdgePorts = func() (int, int) { return a.Settings().EdgePorts() }
 	a.FW.VPNIPs = func() []string { return a.Settings().Resolve(a.D, a.Det).VPNIPs }
 	a.FW.VPNAllow = func() []string { return a.Settings().VPNAllow() }

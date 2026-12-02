@@ -32,7 +32,11 @@ var (
 
 // unversioned puts the version the goldens were recorded with where the program prints its own, so a release does
 // not mean editing them.
-func unversioned(s string) string { return strings.ReplaceAll(s, state.Version, "1.0.0") }
+func unversioned(s string) string {
+	return strings.ReplaceAll(reBuild.ReplaceAllString(s, "$1"), state.Version, "1.0.0")
+}
+
+var reBuild = regexp.MustCompile(`(?m)^(om \S+) \([0-9a-f]{7}(\+changes)?\)$`)
 
 func normalize(s string) string {
 	s = unversioned(s)

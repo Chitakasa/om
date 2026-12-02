@@ -68,7 +68,7 @@ settings, state and workspaces stay. When it asks, let it restart the core; `~/.
 
 **System packages** ship the one binary (Arch: `makepkg -si` in `packaging/arch`); each user then runs `om setup`.
 Update with the package manager, then `om core restart`; `om upgrade` refuses. One core per machine can hold ports
-80/443: a second user sets `OM_HTTP_PORT` / `OM_HTTPS_PORT`.
+80/443: for a second user, `om setup` offers a free set of ports ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)).
 
 An existing workspace on another machine: `git clone <repo> && cd <repo> && om start` — om registers
 it, starts the core and pins nothing new (the lock comes with the repo). Secrets: see §8.
@@ -109,12 +109,12 @@ by om"), so a service that seems to be missing is easy to find; to hand it to om
 
 Workspaces never bind host ports, so any number of them — even with identically named services —
 run side by side: `http://containers.web.localhost` and `http://perso.web.localhost`.
-`om list` shows every workspace on the machine; `om list --prune` forgets those whose folder is gone, with what om kept for them, except their deploy history and trusted signers.
+`om list` shows every workspace on the machine; `om list --prune` forgets those whose folder is gone, with what om kept for them, except their deploy history and trusted signers. A network that containers still use is never forced away: prune names it, the containers and the command that removes them.
 
 `om rename <new-id>`, run in the workspace, gives it a new id and takes its data along: the services stop, every
 named volume that carries the id is copied to its new name and compared with the original, and the port numbers and
-deploy history move over. Then commit `.om/config.json`. With signed deploys (`OM_SIGNED=enforce`) the services
-start only after that commit (`om start`). The old volumes are kept until you remove them (the command is printed),
+deploy history move over. Services that were running
+start again at once; until you commit `.om/config.json`, that generation is recorded as run from a changed tree. The old volumes are kept until you remove them (the command is printed),
 `om.link` labels that name the old id are listed for you to change, and earlier backups restore only under the old
 name. A failed copy leaves the workspace as it was.
 
@@ -504,7 +504,7 @@ camera/clipboard access) off there.
   VPN's access rules.
 - **Several people on one machine:** `om auth add <user>` puts a login on the private tier (one per
   person; `om auth list|remove|off`). `om doctor` fails when other accounts can log in here and there
-  is none; accounts that are yours go in `OM_TRUSTED_USERS` in `om.env`. A second OS user can run their own om with `OM_HTTP_PORT` / `OM_HTTPS_PORT` (e.g. 8081/8444).
+  is none; accounts that are yours go in `OM_TRUSTED_USERS` in `om.env`. A second OS user can run their own om on ports of its own (both front-door ports and all three port blocks; see [TROUBLESHOOTING.md](TROUBLESHOOTING.md)); the host firewall and VPN trust stay with the first user.
 - **Only some devices, or not some devices:** label the service with the addresses (or ranges, IPv4
   or IPv6) that may reach it, or that never may; deny wins, and this machine is always allowed:
 

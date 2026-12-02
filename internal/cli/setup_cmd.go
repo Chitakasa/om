@@ -43,11 +43,20 @@ func (a *App) cmdSetup() error {
 		a.ok("The dashboard now runs this om")
 	}
 	a.ok("Settings and state are ready")
+	second := false
+	if rt != "" {
+		a.offerFreePorts(rt)
+		second = a.anotherOm(rt)
+	}
 	a.setupPath()
 	a.setupSigning()
-	a.setupVPN()
+	if second {
+		a.warn("Another om runs on this machine: VPN trust and the firewall stay with it.")
+	} else {
+		a.setupVPN()
+	}
 	if rt != "" {
-		a.setupCore(rt)
+		a.setupCore(rt, second)
 	}
 	a.p("\n\033[32m✓ Setup done.\033[0m  Next:")
 	a.p("    cd <your project folder> && om init && om add web && om start")
@@ -199,7 +208,7 @@ func (a *App) coreElsewhere(rt string) string {
 	return ""
 }
 
-func (a *App) setupCore(rt string) {
+func (a *App) setupCore(rt string, second bool) {
 	if a.Eng.ContainerRunning(rt, state.CoreContainers[0]) {
 		old := a.coreElsewhere(rt)
 		if old == "" {
@@ -222,6 +231,9 @@ func (a *App) setupCore(rt string) {
 		if err := a.runOm("boot", "enable"); err != nil {
 			a.warn("%s", err)
 		}
+	}
+	if second {
+		return
 	}
 	if a.GOOS != "windows" && a.Confirm("  Apply the host firewall (only om's front door reachable from the network; uses sudo)?") {
 		if err := a.runOm("firewall", "apply"); err != nil {

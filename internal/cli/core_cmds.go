@@ -26,6 +26,7 @@ func (a *App) ensureCoreRunning(runtime, wsID string) error {
 	}
 	if !a.Core.Running(runtime) {
 		a.p("\033[1m🌐 Starting Global Core (edge proxy, router, dashboard)...\033[0m")
+		a.offerFreePorts(runtime)
 		ok, err := a.Core.Up(runtime, false, false)
 		if err != nil {
 			return Die("%s", err)
@@ -49,6 +50,7 @@ func (a *App) cmdCore(ns Namespace) error {
 	switch ns.Str("action") {
 	case "start":
 		a.p("\033[1m🚀 Starting Global Core...\033[0m")
+		a.offerFreePorts(rt)
 		ok, err := a.Core.Up(rt, false, false)
 		if err != nil {
 			return Die("%s", err)
@@ -71,6 +73,7 @@ func (a *App) cmdCore(ns Namespace) error {
 			return a.coreRestartContainers(rt, ns.List("services"))
 		}
 		a.p("\033[1m🔄 Restarting Global Core...\033[0m")
+		a.offerFreePorts(rt)
 		ok, err := a.Core.Up(rt, true, false)
 		if err != nil {
 			return Die("%s", err)

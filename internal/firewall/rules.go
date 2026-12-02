@@ -62,6 +62,10 @@ type Firewall struct {
 	Out          io.Writer
 	// Sudo runs a command as root and reports success; the default prints `$ sudo …` and runs it on the terminal.
 	Sudo func(cmd []string) bool
+	// Confirm asks before another user's firewall is replaced or removed (nil: no).
+	Confirm func(question string) bool
+	// AccountHome is this account's home folder (nil: from the user database).
+	AccountHome func() string
 }
 
 // New returns a Firewall for this machine; the caller sets the settings-backed functions.

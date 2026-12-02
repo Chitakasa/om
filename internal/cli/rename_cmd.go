@@ -214,7 +214,7 @@ func (a *App) cmdRename(root string, ns Namespace) error {
 	a.p("\033[32m✓ Renamed %s to %s.\033[0m", old, id)
 	if wasRunning {
 		if ok, err := a.startWorkspace(root, "", false, "start"); err != nil || !ok {
-			a.p("  \033[33m⚠ It did not start. With signed deploys, commit .om/config.json first, then `om start`.\033[0m")
+			a.p("  \033[33m⚠ It did not start: see above, then run `om start`.\033[0m")
 		}
 	}
 	a.p("  Commit the change: git add .om/config.json && git commit")
