@@ -3,10 +3,12 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Chitakasa/om/internal/backup"
 	"github.com/Chitakasa/om/internal/settings"
@@ -45,7 +47,46 @@ func (a *App) backupEngine(rt string) backup.Engine {
 		Start: func(names []string) bool {
 			return a.Run(a.Eng.Lifecycle(rt, append([]string{"start"}, names...)...)).Code == 0
 		},
+		Dump: func(container, cmd, file string) (string, int) {
+			f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+			if err != nil {
+				return err.Error(), 1
+			}
+			errText, code := a.Pipe([]string{rt, "exec", container, "sh", "-c", cmd}, nil, f)
+			if cerr := f.Close(); cerr != nil && code == 0 {
+				return cerr.Error(), 1
+			}
+			return errText, code
+		},
+		Feed: func(container, cmd, file string) (string, int) {
+			f, err := os.Open(file)
+			if err != nil {
+				return err.Error(), 1
+			}
+			defer f.Close()
+			return a.Pipe([]string{rt, "exec", "-i", container, "sh", "-c", cmd}, f, io.Discard)
+		},
+		Ready: func(container string) bool { return a.backupReady(rt, container) },
 	}
+}
+
+// backupReady waits (up to 90 s) for a started container to run and, when it has a health check, to be healthy.
+func (a *App) backupReady(rt, container string) bool {
+	for i := 0; i < 45; i++ {
+		r := a.Run([]string{rt, "inspect", "-f", "{{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{end}}", container})
+		f := strings.Fields(r.Stdout)
+		switch {
+		case r.Code != 0:
+		case len(f) == 1 && f[0] == "true":
+			return true // running, no health check
+		case len(f) == 2 && f[0] == "true" && f[1] == "healthy":
+			return true
+		case len(f) == 2 && f[1] == "unhealthy":
+			return false
+		}
+		a.Sleep(2 * time.Second)
+	}
+	return false
 }
 
 // backupFolders reads every compose folder of the workspace (or the one target) through the engine's compose config.

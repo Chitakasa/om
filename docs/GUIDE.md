@@ -567,6 +567,22 @@ for that (borg, restic, rclone): a backup on the same disk does not survive the 
 `om restore` checks the backup first, backs up the current data (so `om restore <that one>` undoes it), then puts
 the volumes and folders back and starts what was running. The panel (`om ui`) has the same under **Backups**.
 
+**A database makes its own copy.** A copy of a running database's files may not even start; its own dump is
+consistent. Give the service the command that writes one, and the one that reads it back:
+
+```yaml
+    labels:
+      - "om.backup.cmd=pg_dump -U app --clean --if-exists app"     # MySQL/MariaDB: mariadb-dump -u root --all-databases
+      - "om.backup.restore=psql -U app -q -v ON_ERROR_STOP=1 app"  # MySQL/MariaDB: mariadb -u root
+```
+
+`om backup` runs `om.backup.cmd` inside the running container and keeps what it prints as a file of the backup (with
+its SHA-256 like every file): that service is not stopped, and its volumes are not copied (the dump replaces them,
+and `om backup` lists them as left out). `om restore` starts it again, waits for it to run (and be healthy, if it has a
+health check: give a database one), and feeds the dump to `om.backup.restore`; with `--clean --if-exists` the dump
+replaces what is there, and if the volume was lost, it fills the fresh empty database. Without `om.backup.restore`,
+`om restore` says where the dump is. A dump that fails, or prints nothing, fails the backup.
+
 ### A control panel for this machine: `om ui`
 
 `om ui` prints an address like `http://127.0.0.1:41233/#<secret>` and opens it:

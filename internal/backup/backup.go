@@ -22,6 +22,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Chitakasa/om/internal/labels"
 )
 
 // Format is the manifest's format number.
@@ -126,9 +128,15 @@ func Plan(f Folder, ws, root string, inGit func(abs string) bool) ([]Mount, []Sk
 	for _, n := range names {
 		svc, _ := services[n].(map[string]any)
 		list, _ := svc["volumes"].([]any)
+		dumped := str(labels.Service(svc)[DumpLabel]) != ""
 		for _, v := range list {
 			vm, _ := v.(map[string]any)
 			src := str(vm["source"])
+			if dumped && (str(vm["type"]) == "volume" || str(vm["type"]) == "bind") {
+				// A live copy of a database's files may not even start; its own dump is the consistent copy.
+				skips = append(skips, Skip{f.Name, firstOf(src, str(vm["target"])), "its " + DumpLabel + " dump is the copy"})
+				continue
+			}
 			switch str(vm["type"]) {
 			case "volume":
 				if src == "" {
@@ -194,6 +202,12 @@ type Engine struct {
 	Running func(name string) bool
 	Start   func(names []string) bool
 	Stop    func(names []string) bool
+	// Dump runs cmd (sh -c) inside a container and writes its stdout to file; Feed runs cmd there with file as its
+	// stdin. Both answer what the command printed on stderr and its exit code. Ready waits for a started container to
+	// run and, if it has a health check, to be healthy.
+	Dump  func(container, cmd, file string) (string, int)
+	Feed  func(container, cmd, file string) (string, int)
+	Ready func(container string) bool
 }
 
 func (e Engine) host(p string) string {
@@ -257,6 +271,7 @@ func Create(e Engine, o Options, folders []Folder, inGit func(string) bool) (str
 	m := Manifest{Format: Format, OM: o.OM, Workspace: o.Workspace, Created: o.Now.UTC().Format(time.RFC3339), Commit: o.Commit,
 		Dirty: o.Dirty, Live: o.Live, Items: []Item{}, NotIncluded: []Skip{}}
 	var mounts []Mount
+	var dumps []Dump
 	using := map[string]bool{}
 	for _, f := range folders {
 		ms, sk := Plan(f, o.Workspace, o.Root, inGit)
@@ -265,13 +280,26 @@ func Create(e Engine, o Options, folders []Folder, inGit func(string) bool) (str
 		if len(ms) > 0 {
 			using[f.Name] = true
 		}
+		ds, problems := Dumps(f)
+		if len(problems) > 0 {
+			return "", m, fmt.Errorf("%s: %s", f.Name, strings.Join(problems, "; "))
+		}
+		dumps = append(dumps, ds...)
 	}
 	mounts = dedupe(mounts)
-	if len(mounts) == 0 {
+	if len(mounts) == 0 && len(dumps) == 0 {
 		return "", m, ErrNothing
 	}
-	if e.Image == "" {
+	if e.Image == "" && len(mounts) > 0 {
 		return "", m, errors.New("om's helper image is unknown (core/compose.yml has no alpine image)")
+	}
+	if len(dumps) > 0 && e.Dump == nil {
+		return "", m, errors.New("this engine cannot run a dump")
+	}
+	for _, d := range dumps {
+		if e.Running != nil && !e.Running(d.Container) {
+			return "", m, fmt.Errorf("%s makes its own copy (%s) and must run for it: om start %s, then back up again", d.Service, DumpLabel, d.Folder)
+		}
 	}
 	dir := filepath.Join(o.Base, o.Workspace, Stamp(o.Now))
 	if _, err := os.Stat(dir); err == nil {
@@ -280,7 +308,27 @@ func Create(e Engine, o Options, folders []Folder, inGit func(string) bool) (str
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", m, err
 	}
-	stopped := stopFolders(e, o, folders, using)
+	keep := map[string]bool{} // a service that makes its own copy keeps running
+	for _, d := range dumps {
+		keep[d.Container] = true
+		file := DumpFile(d.Service)
+		o.say("  ↳ dump of %s: %s", d.Service, d.Cmd)
+		if errText, code := e.Dump(d.Container, d.Cmd, filepath.Join(dir, file)); code != 0 {
+			os.RemoveAll(dir)
+			return "", m, fmt.Errorf("the dump of %s failed (exit %d): %s", d.Service, code, lastLines(errText))
+		}
+		size, sum, err := Hash(filepath.Join(dir, file))
+		if err != nil {
+			os.RemoveAll(dir)
+			return "", m, err
+		}
+		if size == 0 {
+			os.RemoveAll(dir)
+			return "", m, fmt.Errorf("the dump of %s printed nothing: %s must write the copy to its standard output", d.Service, DumpLabel)
+		}
+		m.Items = append(m.Items, Item{Kind: "dump", Folder: d.Folder, Name: d.Service, File: file, Size: size, SHA256: sum})
+	}
+	stopped := stopFolders(e, o, folders, using, keep)
 	defer startAgain(e, o, stopped)
 	for _, mt := range mounts {
 		file := FileName(mt)
@@ -304,7 +352,7 @@ func Create(e Engine, o Options, folders []Folder, inGit func(string) bool) (str
 }
 
 // stopFolders stops the running containers of the folders that have data (unless the backup is live) and returns them.
-func stopFolders(e Engine, o Options, folders []Folder, using map[string]bool) []string {
+func stopFolders(e Engine, o Options, folders []Folder, using, keep map[string]bool) []string {
 	if o.Live {
 		return nil
 	}
@@ -314,7 +362,7 @@ func stopFolders(e Engine, o Options, folders []Folder, using map[string]bool) [
 			continue
 		}
 		for _, c := range f.Containers {
-			if e.Running != nil && e.Running(c) {
+			if !keep[c] && e.Running != nil && e.Running(c) {
 				names = append(names, c)
 			}
 		}
@@ -388,7 +436,11 @@ func Verify(dir string) (Manifest, []string) {
 		problems = append(problems, "the manifest lists no files")
 	}
 	for _, it := range m.Items {
-		if !fileRE.MatchString(it.File) || (it.Kind != "volume" && it.Kind != "folder") {
+		switch {
+		case it.Kind == "dump" && (!dumpFileRE.MatchString(it.File) || !serviceRE.MatchString(it.Name)):
+			problems = append(problems, fmt.Sprintf("%q is not a dump a backup holds", it.File))
+			continue
+		case it.Kind != "dump" && (!fileRE.MatchString(it.File) || (it.Kind != "volume" && it.Kind != "folder")):
 			problems = append(problems, fmt.Sprintf("%q is not a file name a backup uses", it.File))
 			continue
 		}
@@ -509,9 +561,17 @@ func Restore(e Engine, o Options, dir string, folders []Folder) error {
 	for _, it := range m.Items {
 		using[it.Folder] = true
 	}
-	stopped := stopFolders(e, Options{Out: o.Out}, folders, using)
-	defer startAgain(e, o, stopped)
+	stopped := stopFolders(e, Options{Out: o.Out}, folders, using, nil)
+	started := false
+	defer func() {
+		if !started {
+			startAgain(e, o, stopped)
+		}
+	}()
 	for _, it := range m.Items {
+		if it.Kind == "dump" {
+			continue // fed once the service runs again, below
+		}
 		mt := Mount{Kind: it.Kind, Folder: it.Folder, Name: it.Name, Key: it.Key, Source: it.Name}
 		if it.Kind == "volume" {
 			if _, code := e.Run([]string{e.RT, "volume", "inspect", it.Name}); code != 0 {
@@ -534,5 +594,54 @@ func Restore(e Engine, o Options, dir string, folders []Folder) error {
 			return fmt.Errorf("restoring %s %s failed (exit %d): %s", it.Kind, it.Name, code, strings.TrimSpace(out))
 		}
 	}
+	startAgain(e, o, stopped)
+	started = true
+	return feedDumps(e, o, dir, m, folders)
+}
+
+// feedDumps gives each dump of the backup to its service's om.backup.restore, once the service runs (and, with a
+// health check, is healthy). A service with no restore command is told where its dump is.
+func feedDumps(e Engine, o Options, dir string, m Manifest, folders []Folder) error {
+	now := map[string]Dump{}
+	for _, f := range folders {
+		ds, _ := Dumps(f)
+		for _, d := range ds {
+			now[d.Service] = d
+		}
+	}
+	for _, it := range m.Items {
+		if it.Kind != "dump" {
+			continue
+		}
+		path := filepath.Join(dir, it.File)
+		d, ok := now[it.Name]
+		if !ok || d.Restore == "" {
+			o.say("  ⓘ %s: its dump is %s; restore it with the database's own tool (or set %s)", it.Name, path, RestoreLabel)
+			continue
+		}
+		if e.Ready != nil && !e.Ready(d.Container) {
+			return fmt.Errorf("%s is not running (or not healthy), so its dump was not restored: it is %s", it.Name, path)
+		}
+		if e.Feed == nil {
+			return errors.New("this engine cannot restore a dump")
+		}
+		o.say("  ↳ dump of %s: %s", it.Name, d.Restore)
+		if errText, code := e.Feed(d.Container, d.Restore, path); code != 0 {
+			return fmt.Errorf("restoring the dump of %s failed (exit %d): %s (the dump is %s)", it.Name, code, lastLines(errText), path)
+		}
+	}
 	return nil
+}
+
+// lastLines is the end of what a command printed, for an error message.
+func lastLines(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "(it printed nothing)"
+	}
+	lines := strings.Split(s, "\n")
+	if len(lines) > 5 {
+		lines = lines[len(lines)-5:]
+	}
+	return strings.Join(lines, " | ")
 }
