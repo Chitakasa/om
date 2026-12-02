@@ -7,69 +7,77 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><strong>om</strong> <span class="muted">control · this machine only</span></div>
-  <div class="row">
-    <button type="button" id="palette-open" class="ghost" aria-keyshortcuts="Control+K Meta+K">Search commands <kbd>Ctrl K</kbd></button>
-    <button type="button" id="live" class="pill" title="Refresh now">connecting…</button>
+<div class="shell">
+  <aside class="side">
+    <div class="brand"><span class="logo" aria-hidden="true">om</span><span><strong>om control</strong><small>this machine only</small></span></div>
+    <nav id="nav" aria-label="Sections">
+      <button type="button" data-tab="overview" data-icon="grid" aria-current="true">Overview</button>
+      <button type="button" data-tab="core" data-icon="cpu">Core</button>
+      <button type="button" data-tab="backups" data-icon="archive">Backups</button>
+      <button type="button" data-tab="domains" data-icon="globe">Domains</button>
+      <button type="button" data-tab="settings" data-icon="sliders">Settings</button>
+      <button type="button" data-tab="commands" data-icon="terminal">All commands</button>
+    </nav>
+    <div class="side-foot">
+      <button type="button" id="live" class="live" title="Refresh now"><span class="dot"></span><span id="live-text">connecting…</span></button>
+    </div>
+  </aside>
+  <div class="content">
+    <header class="top">
+      <div id="health" class="health" aria-live="polite"></div>
+      <button type="button" id="palette-open" class="search" aria-keyshortcuts="Control+K Meta+K"><span data-icon="search"></span><span class="grow">Search commands, services…</span><kbd>Ctrl K</kbd></button>
+    </header>
+    <main id="main" tabindex="-1"></main>
   </div>
-</header>
-<div class="layout">
-  <nav id="nav" aria-label="Sections">
-    <button type="button" data-tab="overview" aria-current="true">Overview</button>
-    <button type="button" data-tab="core">Core</button>
-    <button type="button" data-tab="backups">Backups</button>
-    <button type="button" data-tab="domains">Domains</button>
-    <button type="button" data-tab="settings">Settings</button>
-    <button type="button" data-tab="commands">All commands</button>
-  </nav>
-  <main id="main" tabindex="-1"></main>
 </div>
 
-<section id="activity" class="drawer" hidden aria-labelledby="activity-title">
-  <div class="drawer-head">
+<section id="activity" class="panel" hidden aria-labelledby="activity-title">
+  <div class="panel-head">
+    <span id="activity-state" class="badge"></span>
     <h2 id="activity-title">Activity</h2>
-    <span id="activity-state" class="pill"></span>
-    <button type="button" id="activity-view" class="ghost small" hidden>Text</button>
-    <button type="button" id="activity-close" class="ghost">Close</button>
+    <button type="button" id="activity-view" class="btn ghost sm" hidden>Text</button>
+    <button type="button" id="activity-close" class="btn icon ghost" aria-label="Close" data-icon="x"></button>
   </div>
   <div class="cmdline" id="activity-cmdline" hidden>
-    <code id="activity-cmd"></code>
-    <button type="button" id="activity-copy" class="ghost small">Copy</button>
+    <span class="prompt">$</span><code id="activity-cmd"></code>
+    <button type="button" id="activity-copy" class="btn ghost sm">Copy</button>
   </div>
-  <pre id="activity-out" aria-live="polite"></pre>
-  <div id="activity-table" class="drawer-table" hidden></div>
+  <pre id="activity-out" class="term" aria-live="polite"></pre>
+  <div id="activity-table" class="panel-table" hidden></div>
 </section>
 
-<section id="logs" class="drawer" hidden aria-labelledby="logs-title">
-  <div class="drawer-head">
+<section id="logs" class="panel wide" hidden aria-labelledby="logs-title">
+  <div class="panel-head">
+    <span class="badge ok">logs</span>
     <h2 id="logs-title">Logs</h2>
-    <input id="logs-filter" type="search" placeholder="Filter lines" aria-label="Filter log lines">
-    <label class="check"><input type="checkbox" id="logs-follow" checked> Follow</label>
-    <button type="button" id="logs-close" class="ghost">Close</button>
+    <input id="logs-filter" type="text" placeholder="Filter lines" aria-label="Filter log lines">
+    <label class="toggle"><input type="checkbox" id="logs-follow" checked><span>Follow</span></label>
+    <button type="button" id="logs-close" class="btn icon ghost" aria-label="Close" data-icon="x"></button>
   </div>
-  <pre id="logs-out"></pre>
+  <pre id="logs-out" class="term"></pre>
 </section>
 
 <dialog id="confirm" aria-labelledby="confirm-title">
   <form method="dialog">
+    <div class="dialog-icon" data-icon="alert"></div>
     <h2 id="confirm-title">Confirm</h2>
     <p id="confirm-text"></p>
     <pre id="confirm-cmd" class="cmd"></pre>
     <label for="confirm-input">Type <code id="confirm-word"></code> to continue</label>
     <input id="confirm-input" autocomplete="off" spellcheck="false">
     <div class="row end">
-      <button type="button" id="confirm-cancel" class="ghost">Cancel</button>
-      <button type="submit" id="confirm-ok" class="danger" disabled>Confirm</button>
+      <button type="button" id="confirm-cancel" class="btn ghost">Cancel</button>
+      <button type="submit" id="confirm-ok" class="btn danger" disabled>Confirm</button>
     </div>
   </form>
 </dialog>
 
 <dialog id="palette" class="palette" aria-label="Search commands">
-  <input id="palette-input" type="text" placeholder="Type a command, a service or a page…" autocomplete="off" spellcheck="false" aria-controls="palette-list">
+  <div class="palette-in"><span data-icon="search"></span><input id="palette-input" type="text" placeholder="Type a command, a service or a page…" autocomplete="off" spellcheck="false" aria-controls="palette-list"></div>
   <ul id="palette-list" role="listbox"></ul>
-  <p class="muted small-print">↑ ↓ to move · Enter to open · Esc to close</p>
+  <p class="palette-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close</p>
 </dialog>
+<div id="toasts" class="toasts" aria-live="polite"></div>
 <script src="/app.js"></script>
 </body>
 </html>
