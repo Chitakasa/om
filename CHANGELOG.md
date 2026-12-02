@@ -7,6 +7,9 @@
 ### `om list --prune` says which networks it had to leave
 - A network that containers still use is never forced away, but prune said nothing and had already forgotten those
   containers. It now names the network, the containers and the command that removes them.
+- On Linux, `om firewall apply` and `remove` ask before touching rules another user's om installed (without a
+  terminal they leave them).
+- A taken port now explains the second-user case, and the docs name all five port settings it needs, not two.
 - Guide: `om rename` starts running services again at once, also with signed deploys.
 
 ## 1.0.0 — 2026-12-03

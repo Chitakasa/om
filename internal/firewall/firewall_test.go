@@ -89,6 +89,7 @@ func build(t *testing.T, fx map[string]any, goos string) *Firewall {
 	write(rd.StreamPorts, fx["stream"])
 	write(rd.NoLog, map[string]any{"all": fx["no_log"]})
 	f := New(d, registry.New(rd), goos)
+	f.NftInstalled = filepath.Join(t.TempDir(), "om-firewall.nft") // never this machine's installed rules
 	edge := ints(fx["edge"])
 	f.EdgePorts = func() (int, int) { return edge[0], edge[1] }
 	f.VPNIPs = func() []string { return strs(fx["vpn_ips"]) }

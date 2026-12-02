@@ -274,6 +274,7 @@ func (a *App) wire() {
 	a.FW = firewall.New(d, a.Reg, a.GOOS)
 	a.FW.Run = a.Run
 	a.FW.Out = a.Out
+	a.FW.Confirm = a.Confirm
 	a.FW.EdgePorts = func() (int, int) { return a.Settings().EdgePorts() }
 	a.FW.VPNIPs = func() []string { return a.Settings().Resolve(a.D, a.Det).VPNIPs }
 	a.FW.VPNAllow = func() []string { return a.Settings().VPNAllow() }

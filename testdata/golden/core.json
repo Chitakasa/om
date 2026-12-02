@@ -863,7 +863,7 @@
    "steps": [
     {
      "result": false,
-     "stdout": "  Ingress: localhost, LAN 192.168.1.10 (public tier)\n\u001b[31m\u2717 Global Core failed to start:\u001b[0m\nError: address already in use\n  Hint: an ingress address changed or a port is taken. Check `om doctor`, or set OM_LAN_IP / OM_VPN in @T@/cfg/om.env.\n",
+     "stdout": "  Ingress: localhost, LAN 192.168.1.10 (public tier)\n\u001b[31m\u2717 Global Core failed to start:\u001b[0m\nError: address already in use\n  Hint: an ingress address changed or a port is taken. Check `om doctor`, or set OM_LAN_IP / OM_VPN in @T@/cfg/om.env.\n  Another user's om may hold it (one core per set of ports). A second user needs all of these, then `om core restart`:\n    om config set OM_HTTP_PORT=8081          om config set OM_HTTPS_PORT=8444\n    om config set OM_PRIVATE_PORT_BASE=23000  om config set OM_PUBLIC_PORT_BASE=24000\n    om config set OM_STREAM_PORT_BASE=25000\n",
      "calls": [
       [
        "podman",
