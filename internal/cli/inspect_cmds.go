@@ -305,8 +305,15 @@ func (a *App) cmdList(ns Namespace) error {
 			}
 			return nil
 		})
-		removed, _ := a.Syncer.PruneOrphanRoutes(a.Runtime(), true, true, true)
-		a.p("\n  \033[36mPruned: %s (%d route file(s) removed)\033[0m", strings.Join(missing, ", "), len(removed))
+		rt := a.Runtime()
+		removed, _ := a.Syncer.PruneOrphanRoutes(rt, true, true, true)
+		items := 0
+		for _, m := range missing {
+			items += len(a.forgetWorkspace(rt, m, false))
+		}
+		a.p("\n  \033[36mPruned: %s (%d route file(s) and %d other item(s) of state removed)\033[0m", strings.Join(missing, ", "), len(removed), items)
+		a.p("  Kept: their deploy history and trusted signers (%s), so a new workspace of the same name cannot deploy with other keys unnoticed. Delete those folders to forget them too.",
+			filepath.Join(a.D.State, "generations", "<id>"))
 	} else if len(missing) > 0 {
 		a.p("\n  Missing folders (e.g. unplugged drive) are kept; `om list --prune` removes them.")
 	}

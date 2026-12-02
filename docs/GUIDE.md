@@ -88,7 +88,7 @@ by om"), so a service that seems to be missing is easy to find; to hand it to om
 
 Workspaces never bind host ports, so any number of them — even with identically named services —
 run side by side: `http://containers.web.localhost` and `http://perso.web.localhost`.
-`om list` shows every workspace on the machine.
+`om list` shows every workspace on the machine; `om list --prune` forgets those whose folder is gone, with what om kept for them, except their deploy history and trusted signers.
 
 ---
 

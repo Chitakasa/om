@@ -31,6 +31,7 @@ func sandboxApp(t testing.TB) *App {
 	t.Setenv("OM_HOME", filepath.Join(base, "home"))
 	t.Setenv("OM_STATE_DIR", filepath.Join(base, "state"))
 	t.Setenv("OM_CONFIG_DIR", filepath.Join(base, "config"))
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run")) // decrypted secrets (Age) live here: never the real one
 	t.Setenv("NO_COLOR", "1")
 	return NewApp("test", strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
 }
