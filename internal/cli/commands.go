@@ -128,6 +128,8 @@ var commands = []*Command{
 			{Flags: []string{"--project"}, Dest: "project", Action: "store_true", Help: "Live-reload dev project in projects/"},
 			{Flags: []string{"--port"}, Dest: "port", Type: "int", Help: "Port the container listens on"},
 			{Flags: []string{"--app"}, Dest: "app", Help: "An app from om's catalog (`om catalog` lists them): its image, port, data and labels, least-privileged"},
+			{Flags: []string{"--git"}, Dest: "git", Help: "Bring in a git repository: its compose file, or its Dockerfile (built here); `om update` fetches it again", Metavar: "URL"},
+			{Flags: []string{"--ref"}, Dest: "ref", Help: "With --git: the branch or tag to follow (default: its default branch)"},
 			{Flags: []string{"--image"}, Dest: "image", Help: "Container image (requires --port)"},
 			{Flags: []string{"--public"}, Dest: "public", Action: "store_true", Help: "Also expose on the LAN (public tier)"},
 			{Flags: []string{"--domain"}, Dest: "domain", Help: "Informational domain label"},

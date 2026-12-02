@@ -103,6 +103,23 @@ om add vaultwarden --app vaultwarden      # add it (any name: om add vault --app
 om start vaultwarden
 ```
 
+### From a git repository
+
+```bash
+om add myapp --git https://codeberg.org/you/myapp.git [--ref main] [--port 8080]
+om start myapp
+om update myapp                           # fetches the ref again; rebuilds when it moved
+om update --dry-run                       # also says which repositories have new commits
+```
+
+A repository with its own compose file comes in like `om add --from` (ports become expose, om adds its labels,
+checks and proves it). One with only a Dockerfile (or Containerfile) is built here: om writes a compose file with
+`build: ./src` and the port from `--port` or its `EXPOSE`. The copy has no `.git` of its own (your workspace's
+repository holds plain files) and `.om-source.json` records the address, ref and commit; `om update` replaces the copy
+when the ref moved (for a repository with its own compose file, yours, which om edited, is kept and a change to
+theirs is reported). The panel's **Add a service** has a **From a git repository** tab, and each workspace's ⋯ menu
+has **Previews** (`om preview`).
+
 Each catalog app is the image scaffold below with its settings filled in: an exact version with its registry, its
 data in managed volumes, a memory limit, no capability at all for images that run as non-root (else the five a
 root image needs to switch user), and outbound access only where its job needs it (a host list; the two that reach

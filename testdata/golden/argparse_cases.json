@@ -141,7 +141,7 @@
 ],
 "result": {
 "exit": 2,
-"stderr": "usage: om add [-h] [-i] [--from FROM] [--run RUN] [-y] [--label LABEL] [--data DATA] [--env ENV]\n              [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP]\n              [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]\n              [name]\nom add: error: argument --port: invalid int value: 'x'\n",
+"stderr": "usage: om add [-h] [-i] [--from FROM] [--run RUN] [-y] [--label LABEL] [--data DATA] [--env ENV]\n              [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP]\n              [--git URL] [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON]\n              [--desc DESC] [--no-web]\n              [name]\nom add: error: argument --port: invalid int value: 'x'\n",
 "stdout": ""
 }
 },
@@ -174,7 +174,7 @@
 ],
 "result": {
 "exit": 2,
-"stderr": "usage: om add [-h] [-i] [--from FROM] [--run RUN] [-y] [--label LABEL] [--data DATA] [--env ENV]\n              [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP]\n              [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]\n              [name]\nom add: error: ambiguous option: --p could match --project, --port, --public\n",
+"stderr": "usage: om add [-h] [-i] [--from FROM] [--run RUN] [-y] [--label LABEL] [--data DATA] [--env ENV]\n              [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP]\n              [--git URL] [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON]\n              [--desc DESC] [--no-web]\n              [name]\nom add: error: ambiguous option: --p could match --project, --port, --public\n",
 "stdout": ""
 }
 },
