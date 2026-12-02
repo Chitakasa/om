@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### `om ui`: a new look (2026-12-02)
+- A sidebar with icons and a health bar (services running, the core, om's version, CPU and memory). The Overview shows summary tiles and a card per service: status, address, CPU and memory bars, one main action and a ⋯ menu with the rest (edit labels, update image, disable, remove…); each workspace has its own menu (back up, sync, routes, history, fsck).
+- **All commands** is a searchable list beside the selected command's form. Output and logs open in a panel at the side, styled like a terminal; a note pops up when an action ends while that panel is closed. Doctor results come with pass/warn/fail counts, failures first. Light and dark, and narrow screens.
+
 ### `om ui`: every om command, from the CLI's own table (2026-12-02)
 - The control panel now runs **every om command**: an **All commands** page builds a form for each from the CLI's command table, so a new command is in the panel the day it lands (a test fails until it is classed). Each command shows the exact `om …` line before it runs, with a Copy button; JSON output is also shown as a table.
 - **Ctrl K** (⌘K) searches commands, pages and services. The Overview refreshes itself when a container starts or stops (from the engine's events), and gains **Add a service** and **Edit** per service; Core gains reload and update; Backups gains the schedule; logs gain a filter.
