@@ -26,6 +26,7 @@ import (
 	"github.com/Chitakasa/om/internal/notify"
 	"github.com/Chitakasa/om/internal/py"
 	"github.com/Chitakasa/om/internal/registry"
+	"github.com/Chitakasa/om/internal/release"
 	"github.com/Chitakasa/om/internal/routes"
 	"github.com/Chitakasa/om/internal/routesync"
 	"github.com/Chitakasa/om/internal/sched"
@@ -111,6 +112,8 @@ type App struct {
 	Background func(ctx context.Context, cmd []string, onLine func(string)) int
 	// LookPath finds a program.
 	LookPath func(string) (string, error)
+	Exe      string         // the running binary
+	Releases release.Source // where published binaries come from
 }
 
 // Printf writes a line (the newline is added).
@@ -162,6 +165,11 @@ func NewApp(version string, in io.Reader, out, errOut io.Writer) *App {
 		a.Out = out
 	}
 	a.LookPath = exec.LookPath
+	a.Exe, _ = os.Executable()
+	if r, err := filepath.EvalSymlinks(a.Exe); err == nil {
+		a.Exe = r
+	}
+	a.Releases = release.New(a.Getenv("OM_RELEASE_URL"))
 	a.Run = func(c []string) state.Result { return state.Run(c) }
 	a.RunIn = func(c []string, dir string, env []string) state.Result {
 		var opts []func(*exec.Cmd)
@@ -271,14 +279,13 @@ func (a *App) wire() {
 	a.FW.VPNAllow = func() []string { return a.Settings().VPNAllow() }
 	a.FW.ExtraTCP = func() string { return a.Settings().Get("OM_FIREWALL_EXTRA_TCP", "") }
 	a.FW.ExtraUDP = func() string { return a.Settings().Get("OM_FIREWALL_EXTRA_UDP", "") }
-	exe, _ := os.Executable()
-	a.Sched = sched.New(a.GOOS, d.Home, []string{exe})
+	a.Sched = sched.New(a.GOOS, d.Home, []string{a.Exe})
 	a.Sched.Run = a.Run
 	a.Sched.Out = a.Out
 	a.Core = &core.Core{D: d, Reg: a.Reg, Eng: a.Eng, Egress: a.Egress, Stream: a.Stream, Det: a.Det, FW: a.FW, Out: a.Out,
 		Settings: a.Settings, Run: a.Run, Now: a.Now, Sleep: a.Sleep, ProcRoot: "/proc", CgroupRoot: "/sys/fs/cgroup", GOOS: a.GOOS,
 		Hostname: func() string { h, _ := os.Hostname(); return h }}
-	a.Core.DashboardBinary = func() (string, error) { return linuxBinary(exe, a.GOOS) }
+	a.Core.DashboardBinary = a.linuxBinary
 	core.DefaultRunners(a.Core)
 	a.Core.Run = a.Run
 	a.Core.NewWatcher = core.NewLinuxWatcher(a.Eng)
@@ -340,15 +347,24 @@ func (a *App) ensureNet(wsID, rt string) {
 	}
 }
 
-// linuxBinary is the om binary the dashboard container runs: this one on Linux, else the om-linux-<arch> file the
-// installer puts next to it (the engine runs in a Linux VM).
-func linuxBinary(exe, goos string) (string, error) {
-	if goos == "linux" {
-		return exe, nil
+// linuxBinary is the om binary the dashboard container runs: this one on Linux, else the om-linux-<arch> file next to
+// it, else that file of this version's release, downloaded once and checked (the engine runs in a Linux VM).
+func (a *App) linuxBinary() (string, error) {
+	if a.GOOS == "linux" {
+		return a.Exe, nil
 	}
-	p := filepath.Join(filepath.Dir(exe), "om-linux-"+runtime.GOARCH)
-	if _, err := os.Stat(p); err != nil {
-		return "", fmt.Errorf("%s is missing (the dashboard container needs a Linux build of om)", p)
+	name := "om-linux-" + runtime.GOARCH
+	if p := filepath.Join(filepath.Dir(a.Exe), name); isRegular(p) {
+		return p, nil
 	}
-	return p, nil
+	cached := filepath.Join(a.D.State, "cache", name+"-"+a.Version)
+	if isRegular(cached) {
+		return cached, nil
+	}
+	if err := a.Releases.Fetch(a.Version, name, cached); err != nil {
+		return "", fmt.Errorf("the dashboard container needs a Linux build of om (%s), and it could not be downloaded: %w", name, err)
+	}
+	return cached, nil
 }
+
+func isRegular(p string) bool { st, err := os.Stat(p); return err == nil && st.Mode().IsRegular() }

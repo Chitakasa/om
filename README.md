@@ -55,18 +55,27 @@ and run the tests. [Who did what](#-authorship).
 
 ## 🚀 Install
 
-**Requirements:** Podman (with a compose provider: docker-compose v2 or podman-compose), Git, and either Go (the installer builds om) or internet access (it downloads the release binary and checks its SHA-256).
+**Requirements:** Podman (with a compose provider: docker-compose v2 or podman-compose) and Git.
 
 **Podman only, no Docker needed.** om does not support Docker: rootful Docker is refused, and rootless Docker could not publish the same port on loopback and on the LAN address ([why](docs/DESIGN.md#why-podman-and-not-docker)). The standalone `docker-compose` binary is fine as the compose provider, because it only talks to Podman's socket.
 
 ```bash
-git clone https://github.com/Chitakasa/om.git ~/.om
-~/.om/install.sh            # Windows: powershell -ExecutionPolicy Bypass -File $HOME\.om\install.ps1
-om doctor                   # in a new terminal: no FAIL means you are ready
+curl -fsSL https://github.com/Chitakasa/om/releases/latest/download/install.sh | sh     # Linux, macOS
 ```
 
-The installer asks before each step (rootless ports 80/443, signed git commits, which VPNs to trust, starting the
-core, start at boot, the host firewall) and never runs om as root. Re-running it is safe.
+```powershell
+irm https://github.com/Chitakasa/om/releases/latest/download/install.ps1 | iex           # Windows
+```
+
+On Linux and macOS the installer asks where to put om: only for you (`~/.local/bin`), or for all users
+(`/usr/local/bin`, one sudo step); settings, state and containers stay per user either way. Scripts choose with
+`| sh -s -- --user` or `--system`. Rerun it to update a system install.
+A pre-release is not "latest": take its installer from its own address (`…/releases/download/vX.Y.Z-rc.N/install.sh`).
+From a checkout, `./install.sh` (Windows: `install.ps1`) builds with Go instead of downloading.
+
+Then `om doctor` in a new terminal: no FAIL means you are ready. om is one file; `om setup` (run by the installer, safe
+to repeat) asks before each step that changes your machine and never runs om as root. `om upgrade` updates it,
+`om uninstall` removes it.
 
 ---
 

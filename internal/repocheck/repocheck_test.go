@@ -454,14 +454,14 @@ func TestInstallersCallOnlyCommandsThatExist(t *testing.T) {
 	checked := 0
 	for _, name := range []string{"install.sh", "install.ps1"} {
 		text := read(t, name)
-		for _, m := range regexp.MustCompile(`(?m)(?:"\$WRAPPER"|"\$OM_BIN"|& \$omBin) ([a-z][a-z-]+)`).FindAllStringSubmatch(text, -1) {
+		for _, m := range regexp.MustCompile(`(?m)(?:"\$OM_BIN"|& \$omBin) ([a-z][a-z-]+)`).FindAllStringSubmatch(text, -1) {
 			checked++
 			if !known[m[1]] {
 				t.Errorf("%s runs `om %s`, which is no command", name, m[1])
 			}
 		}
 	}
-	if checked < 4 {
+	if checked < 3 {
 		t.Errorf("only %d om commands found in the installers", checked)
 	}
 }

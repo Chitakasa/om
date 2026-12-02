@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Chitakasa/om/internal/py"
 )
@@ -11,9 +12,12 @@ import (
 // (which refreshes the scheduled jobs and restarts the watcher and the dashboard) and says what is left to restart.
 // It never discards anything: a checkout with uncommitted changes, or one that cannot fast-forward, is left alone.
 func (a *App) cmdUpgrade(ns Namespace) error {
+	if a.D.Embedded {
+		return a.upgradeBinary(ns)
+	}
 	home := a.D.Home
-	if a.D.Packaged() {
-		return Die("om was installed system-wide (program files in %s): update it with your package manager, then `om core restart`.", home)
+	if ns.Str("release") != "" {
+		return Die("--to chooses a release; the om in %s is a git checkout: check out the tag there.", home)
 	}
 	git, err := a.LookPath("git")
 	if err != nil {
@@ -69,7 +73,16 @@ func (a *App) cmdUpgrade(ns Namespace) error {
 	}
 	if ns.Bool("core") {
 		a.p("  Restarting the core (--core)...")
-		if code := a.Passthrough([]string{filepath.Join(home, "build", "om"), "core", "restart"}, home, nil); code != 0 {
+		bin, env := filepath.Join(home, "build", "om"), []string(nil)
+		if installed := filepath.Join(a.Getenv("HOME"), ".local", "bin", "om"); isRegular(installed) { // install.sh put the single binary there
+			bin = installed
+			for _, kv := range os.Environ() {
+				if !strings.HasPrefix(kv, "OM_HOME=") {
+					env = append(env, kv)
+				}
+			}
+		}
+		if code := a.Passthrough([]string{bin, "core", "restart"}, home, env); code != 0 {
 			return Die("om core restart failed (exit %d): run `om doctor`.", code)
 		}
 		a.p("\033[32m✓ om upgraded to %s; the watcher, the dashboard and the core run it.\033[0m", after)

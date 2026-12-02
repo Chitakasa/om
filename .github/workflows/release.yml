@@ -33,6 +33,10 @@ jobs:
             os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags="-s -w" -o "dist/om-$os-$arch$ext" ./cmd/om
           done
+          version="${GITHUB_REF_NAME#v}"
+          sed "s/^OM_VERSION=\"\"/OM_VERSION=\"$version\"/" install.sh > dist/install.sh
+          sed "s/^\$OmVersion = \"\"/\$OmVersion = \"$version\"/" install.ps1 > dist/install.ps1
+          grep -q "OM_VERSION=\"$version\"" dist/install.sh && grep -q "OmVersion = \"$version\"" dist/install.ps1
           (cd dist && sha256sum om-* > SHA256SUMS && cat SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

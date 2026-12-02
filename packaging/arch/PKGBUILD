@@ -1,4 +1,4 @@
-# Arch package of om from the main branch: makepkg -si
+# Arch package of om from the main branch: makepkg -si, then `om setup`
 pkgname=om-git
 pkgver=1.0.0rc1
 pkgrel=1
@@ -28,5 +28,6 @@ build() {
 
 package() {
     cd om
-    DESTDIR="$pkgdir" PREFIX=/usr sh packaging/install-system.sh
+    install -Dm755 build/om "$pkgdir/usr/bin/om"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

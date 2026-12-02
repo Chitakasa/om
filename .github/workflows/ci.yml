@@ -300,8 +300,14 @@ jobs:
           export HOME="$RUNNER_TEMP/home-build"; mkdir -p "$HOME"
           ./install.sh < /dev/null
           "$HOME/.local/bin/om" version
+          "$HOME/.local/bin/om" docs > /dev/null    # the single binary carries its files
           test -x build/om
-          if [ "$RUNNER_OS" = macOS ]; then test -f build/om-linux-arm64 -o -f build/om-linux-amd64; fi
+          if [ "$RUNNER_OS" = macOS ]; then ls "$HOME/.local/bin"/om-linux-*; fi
+          ./install.sh --system < /dev/null
+          /usr/local/bin/om version
+          test ! -e "$HOME/.local/bin/om"      # the per-user install gives way
+          test "$(ls -ld /usr/local/bin/om | awk '{print $3}')" = root
+          sudo rm -f /usr/local/bin/om /usr/local/bin/om-linux-*
       - name: install.sh downloads the binary and checks its SHA-256
         if: runner.os != 'Windows'
         run: |
@@ -320,16 +326,15 @@ jobs:
           nogo="$farm"
           # a fresh shell: this one has go in its command hash table
           if PATH="$nogo" /bin/bash -c 'command -v go' > /dev/null 2>&1; then echo "go is still on the PATH"; PATH="$nogo" /bin/bash -c 'command -v go'; exit 1; fi
-          rm -rf build
           export HOME="$RUNNER_TEMP/home-dl"; mkdir -p "$HOME"
-          OM_RELEASE_URL=http://127.0.0.1:8099 PATH="$nogo" ./install.sh < /dev/null
+          cat install.sh | OM_RELEASE_URL=http://127.0.0.1:8099 PATH="$nogo" sh
           "$HOME/.local/bin/om" version
           # a wrong checksum is refused and nothing is replaced
-          rm -rf build
+          export HOME="$RUNNER_TEMP/home-bad"; mkdir -p "$HOME"
           printf '%s  %s\n' 0000000000000000000000000000000000000000000000000000000000000000 "om-$os-$arch" > rel/SHA256SUMS
           if OM_RELEASE_URL=http://127.0.0.1:8099 PATH="$nogo" ./install.sh < /dev/null > refused.log 2>&1; then echo "installed a binary with a wrong checksum"; cat refused.log; exit 1; fi
           grep -q "Checksum mismatch" refused.log
-          test ! -e build/om
+          test ! -e "$HOME/.local/bin/om"
       - name: install.ps1 builds the binary
         if: runner.os == 'Windows'
         shell: powershell
@@ -337,9 +342,9 @@ jobs:
           $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-build"; New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null
           powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
           if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed" }
-          & .\build\om.exe version
-          if (-not (Test-Path (Join-Path $env:USERPROFILE ".local\bin\om.cmd"))) { throw "no om.cmd wrapper" }
-          if (-not (Test-Path build\om-linux-amd64)) { throw "no Linux build for the dashboard container" }
+          $bin = Join-Path $env:USERPROFILE ".local\bin"
+          & "$bin\om.exe" version
+          if (-not (Test-Path "$bin\om-linux-amd64")) { throw "no Linux build for the dashboard container" }
       - name: install.ps1 downloads the binary and checks its SHA-256
         if: runner.os == 'Windows'
         shell: powershell
@@ -356,20 +361,19 @@ jobs:
           Start-Sleep 3
           $env:PATH = (($env:PATH -split ";") | Where-Object { $_ -and -not (Test-Path (Join-Path $_ "go.exe")) }) -join ";"
           if (Get-Command go -ErrorAction SilentlyContinue) { throw "go is on a PATH entry shared with other tools; cannot hide it" }
-          Remove-Item -Recurse -Force build
           $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-dl"; New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null
           $env:OM_RELEASE_URL = "http://127.0.0.1:8099"
           powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
           if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed" }
-          & .\build\om.exe version
+          & (Join-Path $env:USERPROFILE ".local\bin\om.exe") version
           # a wrong checksum is refused and nothing is replaced
-          Remove-Item -Recurse -Force build
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP "home-bad"; New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null
           "{0}  {1}" -f ("0" * 64), "om-windows-amd64.exe" | Set-Content -Encoding ascii rel/SHA256SUMS
           # cmd redirects the installer's stderr itself: the step's Stop preference would turn it into an error record
           cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 > refused.log 2>&1"
           if ($LASTEXITCODE -eq 0) { throw "installed a binary with a wrong checksum" }
           if (-not (Select-String -Path refused.log -Pattern "Checksum mismatch" -Quiet)) { Get-Content refused.log; throw "no checksum message" }
-          if (Test-Path build\om.exe) { throw "a refused binary was installed" }
+          if (Test-Path (Join-Path $env:USERPROFILE ".local\bin\om.exe")) { throw "a refused binary was installed" }
           # the step ends with the last native command's exit code, which is the refusal's 1 on purpose
           exit 0
 

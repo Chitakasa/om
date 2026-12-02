@@ -270,10 +270,11 @@ Design recorded 2026-12-03; build it only after the release, when someone needs 
 
 ---
 
-## 8. System-wide install (built 2026-12-03)
+## 8. One-binary install (built 2026-12-03)
 
-Checked: an install staged into a temporary prefix finds its program files and runs the read commands from a
-read-only tree. Not yet run: `om core start` from root-owned files under `/usr/share/om` (the core's read-only
-mounts, the `om-tools` and egress image builds; with SELinux too), a real `pacman -U`, and two users on one machine.
-The package skips `install.sh`'s setup (unprivileged ports, signed commits, VPN trust); `om doctor` reports what is
-missing. Publishing `om-git` to the AUR is the author's step (check that the name is free).
+om is one file with `om setup`, one-line installers and a self-replacing `om upgrade`. Checked on Linux by hand and in
+unit tests. Not yet run: the one-line installers against a published release (none exists; a pre-release is not
+"latest"), `om core start` from `<state>/program` on a real engine, moving this author's `~/.om` install over,
+`om setup` and `om upgrade` on macOS and Windows (including the download of the dashboard's Linux build), `pacman -U`
+of `om-git`, and two users on one machine. A release's `SHA256SUMS` catches a damaged download, not a compromised
+release: signed releases are open. Publishing to package managers is the author's step.

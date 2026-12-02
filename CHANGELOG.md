@@ -2,11 +2,13 @@
 
 ## Unreleased
 
-### System-wide install with per-user state (2026-12-03)
-- om finds its program files in `<prefix>/share/om` when the binary is `<prefix>/bin/om` and `OM_HOME` is not set.
-  `packaging/install-system.sh` puts it there; `packaging/arch/PKGBUILD` makes an Arch package. `om upgrade` refuses on
-  such an install and `om uninstall --purge` leaves its program files to the package manager. A `~/.om` install is
-  unchanged.
+### om is one file (2026-12-03)
+- The binary carries the core's compose file and the documents. Install with one line (`install.sh` piped to `sh`,
+  `install.ps1` to `iex`); `om setup`, the same on Linux, macOS and Windows, prepares the machine; `om upgrade`
+  downloads the newest release, checks its SHA-256 and replaces the binary (`--to` picks one).
+- `install.sh` (Linux, macOS) asks where to install: for you, or for every user in `/usr/local/bin` (`--user` and
+  `--system` choose without asking). State stays per user.
+- **An existing `~/.om` install:** `git -C ~/.om pull && ~/.om/install.sh`, and let it restart the core.
 
 ### Rename a workspace: `om rename <new-id>` (2026-12-03)
 - The id names a workspace's containers, networks and volumes, so editing `.om/config.json` alone started it on empty
