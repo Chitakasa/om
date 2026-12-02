@@ -109,12 +109,12 @@ by om"), so a service that seems to be missing is easy to find; to hand it to om
 
 Workspaces never bind host ports, so any number of them — even with identically named services —
 run side by side: `http://containers.web.localhost` and `http://perso.web.localhost`.
-`om list` shows every workspace on the machine; `om list --prune` forgets those whose folder is gone, with what om kept for them, except their deploy history and trusted signers.
+`om list` shows every workspace on the machine; `om list --prune` forgets those whose folder is gone, with what om kept for them, except their deploy history and trusted signers. A network that containers still use is never forced away: prune names it, the containers and the command that removes them.
 
 `om rename <new-id>`, run in the workspace, gives it a new id and takes its data along: the services stop, every
 named volume that carries the id is copied to its new name and compared with the original, and the port numbers and
-deploy history move over. Then commit `.om/config.json`. With signed deploys (`OM_SIGNED=enforce`) the services
-start only after that commit (`om start`). The old volumes are kept until you remove them (the command is printed),
+deploy history move over. Services that were running
+start again at once; until you commit `.om/config.json`, that generation is recorded as run from a changed tree. The old volumes are kept until you remove them (the command is printed),
 `om.link` labels that name the old id are listed for you to change, and earlier backups restore only under the old
 name. A failed copy leaves the workspace as it was.
 

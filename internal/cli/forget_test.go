@@ -72,3 +72,24 @@ func TestForgettingAWorkspaceClearsItsStateButKeepsItsTrust(t *testing.T) {
 		t.Error("history")
 	}
 }
+
+// A network a container still uses is never forced away, and the user is told: which containers, and how to finish.
+func TestForgettingSaysWhichNetworkHadToStay(t *testing.T) {
+	a := sandboxApp(t)
+	var out strings.Builder
+	a.Out = &out
+	fake := func(c []string) state.Result {
+		switch k := strings.Join(c, " "); {
+		case strings.Contains(k, "network rm"):
+			return state.Result{Code: 1, Stderr: "in use"}
+		case strings.Contains(k, "ps -a --filter network=fgt_net"):
+			return state.Result{Stdout: "om_router\nfgt_web\n"}
+		}
+		return state.Result{}
+	}
+	a.Run, a.Egress.Run, a.Eng.Run = fake, fake, fake
+	a.forgetWorkspace("podman", "fgt", false)
+	if got := out.String(); !strings.Contains(got, "podman rm -f fgt_web && podman network rm fgt_net") || strings.Contains(got, "om_router") {
+		t.Errorf("output:\n%s", got)
+	}
+}

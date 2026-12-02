@@ -277,3 +277,6 @@ date), then the author's `~/.om` install moved to a system-wide `/usr/local/bin/
 reboot of that install, `om upgrade` to a newer release, `om setup` and `om upgrade` on macOS and Windows (including
 the download of the dashboard's Linux build), `pacman -U` of `om-git`, and two users on one machine. A release's `SHA256SUMS` catches a damaged download, not a compromised
 release: signed releases are open. Publishing to package managers is the author's step.
+
+`om rename` on a running workspace was verified live on 2026-12-03 (signed deploys enforced: volume data and owner,
+port slot, trusted signers and the generation chain carried over).

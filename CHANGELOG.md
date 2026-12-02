@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.0.1 — 2026-12-03
+
+### `om list --prune` says which networks it had to leave
+- A network that containers still use is never forced away, but prune said nothing and had already forgotten those
+  containers. It now names the network, the containers and the command that removes them.
+- Guide: `om rename` starts running services again at once, also with signed deploys.
+
 ## 1.0.0 — 2026-12-03
 
 The first published release. The core has run for real on Linux (Arch, rootless Podman), also from the published single
