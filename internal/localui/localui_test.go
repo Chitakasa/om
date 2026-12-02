@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -192,6 +193,7 @@ func TestRunChecksEveryArgument(t *testing.T) {
 	s, f, tok := newServer(t)
 	folder := t.TempDir()
 	tmp := os.TempDir()
+	js := func(s string) string { b, _ := json.Marshal(s); return string(b) } // a path as a JSON string (Windows paths have \)
 	cases := []struct {
 		name, body string
 		want       int
@@ -249,9 +251,9 @@ func TestRunChecksEveryArgument(t *testing.T) {
 		{"a secret, as it is", `{"op":"secrets set","workspace":"lab","args":{"file":"web/key","_stdin":"line 1\nline 2"}}`, 200, "/srv/lab$ secrets set web/key", "line 1\nline 2"},
 		{"a gap before a positional", `{"op":"secrets migrate","workspace":"lab","args":{"destination":"web/key"}}`, 400, "", ""},
 		{"init, a relative folder", `{"op":"init","folder":"apps"}`, 400, "", ""},
-		{"init, an unclean folder", `{"op":"init","folder":"` + folder + `/../x"}`, 400, "", ""},
-		{"init, no such folder", `{"op":"init","folder":"` + folder + `/nope"}`, 400, "", ""},
-		{"init", `{"op":"init","folder":"` + folder + `","args":{"name":"apps"}}`, 200, folder + "$ init apps", ""},
+		{"init, an unclean folder", `{"op":"init","folder":` + js(folder+"/../x") + `}`, 400, "", ""},
+		{"init, no such folder", `{"op":"init","folder":` + js(filepath.Join(folder, "nope")) + `}`, 400, "", ""},
+		{"init", `{"op":"init","folder":` + js(folder) + `,"args":{"name":"apps"}}`, 200, folder + "$ init apps", ""},
 		{"restore", `{"op":"restore","workspace":"lab","args":{"backup":"20261202T010203Z"},"confirm":"lab"}`, 200, "/srv/lab$ restore 20261202T010203Z --yes", ""},
 		{"restore an option", `{"op":"restore","workspace":"lab","args":{"backup":"--yes"},"confirm":"lab"}`, 400, "", ""},
 		{"rollback", `{"op":"rollback","workspace":"lab","args":{"generation":3},"confirm":"lab"}`, 200, "/srv/lab$ rollback 3", ""},
