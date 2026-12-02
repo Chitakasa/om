@@ -15,7 +15,7 @@ om works like git, for the containers your code runs.
 
 | git | om | What it is |
 | :--- | :--- | :--- |
-| `/usr/bin/git` | `~/.om/` | The program only. Reinstall or update it freely. |
+| `/usr/bin/git` | `~/.local/bin/om` | The program, one file. Reinstall or update it freely. |
 | `~/.gitconfig` | `~/.config/om/om.env` | Your machine settings (`auto` / `off` / value). Mode 0600: `OM_NOTIFY_URL` (a webhook or ntfy topic) is a bearer-like secret; `om doctor` warns if the file is readable by others. |
 | `.git/` | `.om/` in a workspace | Marks a folder as a workspace; `.om/config.json` is the only required file. |
 | — | `~/.local/state/om/` | Generated state: routes, keys, registry, logs. Never edit by hand. |
@@ -41,21 +41,31 @@ browser ─► om_caddy (edge) ─► om_router (token check) ─► <ws>_net �
 ## 2. Install
 
 ```bash
-git clone <repo> ~/.om && ~/.om/install.sh        # Windows: install.ps1
+curl -fsSL https://github.com/Chitakasa/om/releases/latest/download/install.sh | sh     # Linux, macOS
 ```
 
-The installer builds (or downloads and verifies) the `om` binary; checks Podman and a compose provider; allows rootless engines to bind
-80/443 (one sudo step); installs the `om` command; sets up SSH-signed git commits (then refuses
-unsigned deploys); asks which VPNs on the machine to trust; and offers to start the core, start it at boot,
-and apply the host firewall. Re-running it is safe. Afterwards, `om doctor` must show no `FAIL`.
+```powershell
+irm https://github.com/Chitakasa/om/releases/latest/download/install.ps1 | iex           # Windows
+```
 
-**System-wide, state per user** (Linux packages): the binary goes in `<prefix>/bin/om` and the program files in
-`<prefix>/share/om`, which om finds by itself when `OM_HOME` is not set; every user still has their own settings, state
-and containers. On Arch: `makepkg -si` in `packaging/arch`. Elsewhere: build, then
-`sudo packaging/install-system.sh` (prefix `/usr/local`; `PREFIX` and `DESTDIR` change it). Such an install does none of
-`install.sh`'s setup, so check with `om doctor`, which says what to fix. Update it with your package manager, then run
-`om core restart`; `om upgrade` refuses. A `~/.om` install of the same user comes first on `PATH`. One core per
-machine can hold ports 80/443: a second user sets `OM_HTTP_PORT` / `OM_HTTPS_PORT`.
+A pre-release is not "latest": take its installer from its own address (`…/releases/download/vX.Y.Z-rc.N/install.sh`).
+From a checkout, `./install.sh` (Windows: `install.ps1`) builds with Go instead of downloading.
+
+om is one file that carries the core's compose file and these documents (it writes them to `<state>/program/`).
+The installer puts it in `~/.local/bin`, checks its SHA-256 and runs `om setup`.
+
+`om setup` is the same on every OS and safe to repeat: it checks Podman and a compose provider (on macOS and Windows
+it offers to create and start Podman's VM), offers to allow rootless containers ports 80/443 (one sudo step), sets up
+SSH-signed git commits (then unsigned deploys are refused), asks which VPNs to trust, and offers to start the core,
+start it at boot and apply the host firewall. Without a terminal it changes nothing of the system. Afterwards,
+`om doctor` must show no `FAIL`.
+
+**Moving an older `~/.om` install:** `git -C ~/.om pull && ~/.om/install.sh`. It replaces the wrapper with the binary;
+settings, state and workspaces stay. When it asks, let it restart the core; `~/.om` is then only a source checkout.
+
+**System packages** ship the one binary (Arch: `makepkg -si` in `packaging/arch`); each user then runs `om setup`.
+Update with the package manager, then `om core restart`; `om upgrade` refuses. One core per machine can hold ports
+80/443: a second user sets `OM_HTTP_PORT` / `OM_HTTPS_PORT`.
 
 An existing workspace on another machine: `git clone <repo> && cd <repo> && om start` — om registers
 it, starts the core and pins nothing new (the lock comes with the repo). Secrets: see §8.
@@ -318,7 +328,7 @@ om never rebuilds an image unless you ask, or `om sync` pulls new commits.
 | Get told when something needs you | An image update, an auto-update applied or rolled back, a scheduled sync that failed (once per failing commit) and the core healing itself (a container restarted, the core recreated; at most once an hour per message) are announced. The dashboard card shows `⬆ update`. Messages go to `<state>/logs/notify.log`; desktop toasts are on by default (`OM_NOTIFY=auto`; `off` disables them); add `webhook` with `OM_NOTIFY_URL=https://ntfy.sh/<topic>` in `om.env` to get them on a phone too. Each new digest is announced once. `om notify test` tries every channel. The webhook leaves the machine and carries only the workspace and image names; desktop toasts need a graphical session, so a timer on a headless box may not reach them |
 | See which pinned images have known vulnerabilities | `om scan` (needs trivy or grype on the machine; om ships neither). `om doctor` also warns about running services without a healthcheck, which updates and rollbacks cannot judge |
 | Want newer images | `om update --dry-run` (per image: services using it, build date, size), then `om update` (pins new digests, commits the lock, redeploys). `om update --image REF` (repeatable) or `om update -i` (asks per image) moves only some. Label `om.update=hold` on a service keeps its image's pin where it is; `om update` skips it and `om status` stops listing it. Label `om.update=auto` (every service using the image must have it) lets the scheduled sync (`om autosync`) move that image at most every 6 hours: it commits the lock, redeploys and health-checks; if that fails it reverts the lock commit, redeploys the previous images and does not retry that digest (see `<state>/logs/autosync.log`) |
-| Upgrade om itself | `om upgrade` (fast-forwards the checkout in `~/.om`, rebuilds through `install.sh`, refreshes the scheduled jobs, restarts the watcher and the dashboard; it refuses a checkout with uncommitted changes and never discards anything). The core's other containers keep running: `om upgrade --core` also restarts the whole core, which the changelog tells you when it is needed. Not `om update`, which moves service images. On Windows it pulls, then tells you to run `install.ps1` (a running `om.exe` cannot replace itself). |
+| Upgrade om itself | `om upgrade` downloads the newest release, checks its SHA-256, replaces the binary and refreshes the scheduled jobs and the dashboard (`--to X.Y.Z` picks a release). The core's other containers keep running: `om upgrade --core` also restarts the whole core, which the changelog tells you when it is needed. Not `om update`, which moves service images. An om run from a git checkout (`OM_HOME`, or its `build/om`) is pulled and rebuilt instead. |
 
 `om status` shows "updates N available" when the heal timer found newer digests (it looks every 6
 hours; `om update --dry-run` looks right now). The self-heal timer needs `om boot enable`, the

@@ -11,15 +11,20 @@ om has been verified on; macOS and Windows are designed for but not yet tested l
 ## 1. Install (2 minutes)
 
 ```bash
-git clone https://github.com/Chitakasa/om.git ~/.om
-~/.om/install.sh
+curl -fsSL https://github.com/Chitakasa/om/releases/latest/download/install.sh | sh     # Linux, macOS
 ```
 
-On Windows, clone to `$HOME\.om` and run `powershell -ExecutionPolicy Bypass -File $HOME\.om\install.ps1`.
+```powershell
+irm https://github.com/Chitakasa/om/releases/latest/download/install.ps1 | iex           # Windows
+```
 
-The installer builds (or downloads and verifies) the `om` binary, checks the engine and compose, installs the `om` command, and asks before each optional step
-(signed git commits, which VPN to trust, starting the core, starting at boot, the host firewall). The defaults are
-safe, and you can run it again. Open a new terminal, then check the install:
+A pre-release is not "latest": take its installer from its own address (`…/releases/download/vX.Y.Z-rc.N/install.sh`).
+From a checkout, `./install.sh` (Windows: `install.ps1`) builds with Go instead of downloading.
+
+om is one file. The installer downloads it, checks its SHA-256, puts it in `~/.local/bin` and runs `om setup`, which
+checks the engine and compose and asks before each step that changes your machine (rootless ports, signed git
+commits, which VPN to trust, starting the core, starting at boot, the host firewall). You can run `om setup` again
+any time. Open a new terminal, then check the install:
 
 ```bash
 om doctor

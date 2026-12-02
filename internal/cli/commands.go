@@ -461,9 +461,14 @@ var commands = []*Command{
 		},
 	},
 	{
+		Name: "setup",
+		Help: "Prepare this machine for om: engine, ports, signed commits, VPNs, the core (safe to repeat)",
+	},
+	{
 		Name: "upgrade",
-		Help: "Upgrade om itself: pull the new code, rebuild, restart what runs the old build",
+		Help: "Upgrade om itself to the newest release (a git checkout: pull and rebuild), restarting what runs the old build",
 		Args: []Arg{
+			{Flags: []string{"--to"}, Dest: "release", Help: "Install this release instead of the newest"},
 			{Flags: []string{"--core"}, Dest: "core", Action: "store_true", Help: "Also restart the whole core (`om core restart`), needed when the changelog says its configuration changed"},
 		},
 	},
@@ -487,7 +492,7 @@ var helpGroups = []HelpGroup{
 	{"Services", []string{"catalog", "edit", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
 	{"Deploy and GitOps", []string{"sync", "autosync", "drift", "lock", "log", "rollback", "fsck", "secrets", "policy"}},
 	{"Network and security", []string{"exposure", "vpn", "public", "ui", "firewall", "auth", "links", "network", "egress", "ports"}},
-	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "rename", "prune", "scan", "reload", "down", "docs", "completion", "version", "upgrade", "uninstall"}},
+	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "rename", "prune", "scan", "reload", "down", "docs", "completion", "version", "setup", "upgrade", "uninstall"}},
 }
 
 // NewParser builds the `om` command line. Help texts that name om's folders get this machine's (d).

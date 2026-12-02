@@ -7,9 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	om "github.com/Chitakasa/om"
 	"github.com/Chitakasa/om/internal/dashboard"
 	"github.com/Chitakasa/om/internal/migration"
 	"github.com/Chitakasa/om/internal/probe"
+	"github.com/Chitakasa/om/internal/program"
 	"github.com/Chitakasa/om/internal/state"
 )
 
@@ -70,7 +72,7 @@ func (a *App) Dispatch(ns Namespace) error {
 	cmd := ns.Str("command")
 	root, _ := a.workspaceRoot()
 	switch cmd {
-	case "version", "completion", "uninstall", "upgrade":
+	case "version", "completion", "uninstall", "upgrade", "setup":
 	default:
 		if err := a.ensureStateMigrated(); err != nil {
 			return err
@@ -120,6 +122,8 @@ func (a *App) Dispatch(ns Namespace) error {
 		return a.cmdCatalog(ns)
 	case "uninstall":
 		return a.cmdUninstall(ns)
+	case "setup":
+		return a.cmdSetup()
 	case "upgrade":
 		return a.cmdUpgrade(ns)
 	case "version":
@@ -253,6 +257,11 @@ func (a *App) Main(args []string) (code int) {
 	}
 	if base := strings.TrimSuffix(filepath.Base(a.Getenv("OM_RUNTIME")), ".exe"); base == "docker" {
 		return a.fail(Die("%s", dockerRefusal))
+	}
+	if a.D.Embedded {
+		if err := program.Write(om.Files, a.D.Home); err != nil {
+			return a.fail(Die("Cannot write om's program files to %s: %s", a.D.Home, err))
+		}
 	}
 	ns, err := a.Parser.Parse(args)
 	if err != nil {

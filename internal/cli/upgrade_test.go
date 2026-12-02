@@ -13,6 +13,7 @@ import (
 
 func upgradeApp(t *testing.T, git func(args []string) state.Result) (*App, *bytes.Buffer, *[][]string) {
 	t.Helper()
+	t.Setenv("HOME", t.TempDir())
 	a := sandboxApp(t)
 	var out bytes.Buffer
 	a.Out, a.GOOS = &out, "linux"
@@ -137,14 +138,4 @@ func TestUpgradeBuildsThroughTheInstallerAndSaysWhatIsLeft(t *testing.T) {
 			t.Errorf("err=%v", err)
 		}
 	})
-}
-
-func TestUpgradeLeavesASystemInstallToThePackageManager(t *testing.T) {
-	a := sandboxApp(t)
-	a.D.Home = filepath.Join(t.TempDir(), "share", "om")
-	a.LookPath = func(string) (string, error) { t.Fatal("looked for git"); return "", nil }
-	err := a.cmdUpgrade(Namespace{})
-	if err == nil || !strings.Contains(err.Error(), "package manager") {
-		t.Errorf("%v", err)
-	}
 }

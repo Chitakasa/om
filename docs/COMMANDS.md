@@ -730,16 +730,25 @@ Print the version
 om version
 ```
 
-### `om upgrade`
+### `om setup`
 
-Upgrade om itself: pull the new code, rebuild, restart what runs the old build
+Prepare this machine for om: engine, ports, signed commits, VPNs, the core (safe to repeat)
 
 ```text
-om upgrade [--core]
+om setup
+```
+
+### `om upgrade`
+
+Upgrade om itself to the newest release (a git checkout: pull and rebuild), restarting what runs the old build
+
+```text
+om upgrade [--to RELEASE] [--core]
 ```
 
 | Argument | Meaning |
 | :--- | :--- |
+| `--to RELEASE` | Install this release instead of the newest |
 | `--core` | Also restart the whole core (`om core restart`), needed when the changelog says its configuration changed |
 
 ### `om uninstall`

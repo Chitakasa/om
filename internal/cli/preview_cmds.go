@@ -204,8 +204,7 @@ func (a *App) cmdUninstall(ns Namespace) error {
 	a.Sched.AutosyncDisable()
 	a.Sched.BootDisable()
 	home, _ := os.UserHomeDir()
-	exe, _ := os.Executable()
-	exeReal, _ := filepath.EvalSymlinks(exe)
+	exeReal, _ := filepath.EvalSymlinks(a.Exe)
 	for _, name := range []string{"om", "om.cmd", "om.exe"} {
 		link := filepath.Join(home, ".local", "bin", name)
 		fi, err := os.Lstat(link)
@@ -226,15 +225,23 @@ func (a *App) cmdUninstall(ns Namespace) error {
 			}
 		}
 	}
+	if a.D.Embedded { // the binary is all there is: remove it, unless the system owns it or it is running on Windows
+		switch {
+		case a.GOOS == "windows":
+			a.p("  Delete %s once this command has ended.", a.Exe)
+		case strings.HasPrefix(a.Exe, filepath.Join(home, ".local", "bin")+string(filepath.Separator)):
+			if err := os.Remove(a.Exe); err != nil && !os.IsNotExist(err) {
+				a.p("  ⚠ left %s in place: %s", a.Exe, err)
+			}
+		default:
+			a.p("  %s stays: remove it the way it was installed.", a.Exe)
+		}
+	}
 	a.p("\033[32m✓ om stopped and unlinked.\033[0m")
 	a.p("  Host firewall (if applied) stays active: `om firewall remove` before uninstalling to drop it.")
 	if ns.Bool("purge") {
 		var targets []string
 		for _, p := range []string{a.D.Home, a.D.State} {
-			if p == a.D.Home && a.D.Packaged() {
-				a.p("  The program in %s stays: remove it with your package manager.", p)
-				continue
-			}
 			if _, err := os.Stat(p); err == nil {
 				targets = append(targets, p)
 			}

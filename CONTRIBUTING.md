@@ -89,7 +89,7 @@ setting or a label.
 5. The `Release` workflow builds the static binaries for Linux, macOS and Windows (amd64, arm64), writes
    `SHA256SUMS` and publishes the release that `install.sh` and `install.ps1` download from. Add the changelog
    entry to its notes.
-6. Check CI on the tag, then `git clone` into a fresh folder and run `install.sh`, `om version` and `om doctor`.
+6. Check CI on the tag, then run the published installer as a fresh user, and `om version` and `om doctor`.
 
 `internal/repocheck` fails if the changelog has no entry for the current `Version`.
 

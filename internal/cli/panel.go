@@ -164,6 +164,7 @@ var panelRules = map[string]panelRule{
 	"notify test": {class: pChange, about: "Send a test notification on every channel"},
 
 	"completion": {class: pNever, reason: "it prints a script for your shell's setup"},
+	"setup":      {class: pTerminal, reason: "it asks questions and some steps need sudo"},
 	"upgrade":    {class: pDanger},
 	"uninstall":  {class: pNever, reason: "it removes om, and this panel with it"},
 	"version":    {class: pRead},

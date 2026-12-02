@@ -64,6 +64,8 @@ func Disabled(slot string) string { return slot + ".disabled.invalid" }
 type Dirs struct {
 	Home, Core, CoreRoutes, Config, State string
 
+	Embedded bool // the program files come from the binary and are written to Home
+
 	UserEnv, RuntimeEnv, PortsFile, MountsFile string
 	Data, TokenFile, StopMarker                string
 	Routes, Auth, Firewall, Logs               string
@@ -100,8 +102,9 @@ func defaultDirs() (cfg, state string) {
 func NewDirs() Dirs {
 	dc, ds := defaultDirs()
 	exe, _ := os.Executable()
+	home, embedded := programHome(os.Getenv("OM_HOME"), exe, envOr("OM_STATE_DIR", ds))
 	d := Dirs{
-		Home:   envOr("OM_HOME", programDir(exe)),
+		Home: home, Embedded: embedded,
 		Config: envOr("OM_CONFIG_DIR", dc),
 		State:  envOr("OM_STATE_DIR", ds),
 	}
