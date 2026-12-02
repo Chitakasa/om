@@ -55,9 +55,7 @@ om is now one Go binary. The Python version is no longer in the tree (removed 20
 6. ~~The egress proxy's image channel~~ — done: `core/egress/Containerfile` builds Squid 7.6 on the
    pinned Alpine 3.24 (`squid=7.6-r0`), like `om-tools`; `om core start` builds it, the tag is a hash of
    the file. Bump the package pin when Alpine publishes a security update.
-7. **The first public build is `1.0.0-rc.1`** (version set 2026-12-03; published once the signed tag is pushed, and
-   the release workflow marks it a pre-release). The `1.0.0` entry in `CHANGELOG.md` was never tagged. For the final
-   `1.0.0`, fold the entries above it into that entry and date it; upgrade notes start with `1.0.0-rc.1`.
+7. **The first public release is `1.0.0`** (2026-12-03). Upgrade notes start with it.
 8. **Multi-machine sync: run end to end on one machine (2026-12-02), not yet on two.** With a bare repository
    as the remote, a workspace deploying from it on the live core (Arch, rootless Podman, `OM_SIGNED=enforce`)
    and a second clone pushing: the first deploy confirmed its signer; a signed change was pulled and deployed;

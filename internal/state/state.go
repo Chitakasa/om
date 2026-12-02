@@ -12,7 +12,7 @@ import (
 	"runtime"
 )
 
-const Version = "1.0.0-rc.1"
+const Version = "1.0.0"
 
 var (
 	IsWindows = runtime.GOOS == "windows"

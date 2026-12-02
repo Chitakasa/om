@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.0.0 — 2026-12-03
+
+The first published release. The core has run for real on Linux (Arch, rootless Podman), from a source checkout; macOS,
+Windows, other Linux setups, the core started from the single binary, two-machine sync and public domains against a
+real certificate authority are not verified yet (docs/REMAINING.md).
+
 ### om is one file (2026-12-03)
 - The binary carries the core's compose file and the documents. Install with one line (`install.sh` piped to `sh`,
   `install.ps1` to `iex`); `om setup`, the same on Linux, macOS and Windows, prepares the machine; `om upgrade`
@@ -14,12 +20,6 @@
 - The id names a workspace's containers, networks and volumes, so editing `.om/config.json` alone started it on empty
   volumes. `om rename` copies those volumes (and compares each copy with the original), moves the port numbers and the
   deploy history with its trusted signers, and keeps the old volumes.
-
-## 1.0.0-rc.1 — 2026-12-03
-
-Pre-release: the first published build. Run on Linux with rootless Podman; macOS, Windows, other Linux
-setups, two-machine sync and public domains against a real certificate authority are not verified yet
-(docs/REMAINING.md).
 
 ### Consistent database backups: `om.backup.cmd` and `om.backup.restore` (2026-12-02)
 - A service can make its own copy: `om.backup.cmd` (say `pg_dump -U app --clean --if-exists app`) runs inside its running container at `om backup`, and what it prints is kept in the backup with its SHA-256. That service keeps running and its volumes are not copied (a live copy of a database's files may not even start). `om restore` starts it, waits for it to be healthy, and feeds the dump to `om.backup.restore` (say `psql -U app app`); without that label it says where the dump is. A failed or empty dump fails the backup. Documented in `om docs labels` and the GUIDE's backups section.
@@ -347,7 +347,7 @@ setups, two-machine sync and public domains against a real certificate authority
   by the CI workflow, which has not run yet (see docs/REMAINING.md).
 - Existing installs switch to the pinned core images on the next `om core update`.
 
-## 1.0.0 — 2026-10-06
+### Before the first release (2026-10-06)
 
 First release intended for use on any machine.
 
