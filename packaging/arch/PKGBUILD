@@ -1,0 +1,32 @@
+# Arch package of om from the main branch: makepkg -si
+pkgname=om-git
+pkgver=1.0.0rc1
+pkgrel=1
+pkgdesc='Zero-daemon workspace orchestrator on rootless Podman and Caddy'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Chitakasa/om'
+license=('MIT')
+depends=('podman' 'podman-compose' 'git')
+makedepends=('go')
+optdepends=('nftables: om firewall' 'openssh: signed deploys')
+provides=('om')
+conflicts=('om')
+options=('!strip' '!debug')
+source=('om::git+https://github.com/Chitakasa/om.git')
+sha256sums=('SKIP')
+
+pkgver() {
+    cd om
+    printf '%s.r%s.g%s' "$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/state/state.go | tr -d '-')" \
+        "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+    cd om
+    CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o build/om ./cmd/om
+}
+
+package() {
+    cd om
+    DESTDIR="$pkgdir" PREFIX=/usr sh packaging/install-system.sh
+}

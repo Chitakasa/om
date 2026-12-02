@@ -49,6 +49,14 @@ The installer builds (or downloads and verifies) the `om` binary; checks Podman 
 unsigned deploys); asks which VPNs on the machine to trust; and offers to start the core, start it at boot,
 and apply the host firewall. Re-running it is safe. Afterwards, `om doctor` must show no `FAIL`.
 
+**System-wide, state per user** (Linux packages): the binary goes in `<prefix>/bin/om` and the program files in
+`<prefix>/share/om`, which om finds by itself when `OM_HOME` is not set; every user still has their own settings, state
+and containers. On Arch: `makepkg -si` in `packaging/arch`. Elsewhere: build, then
+`sudo packaging/install-system.sh` (prefix `/usr/local`; `PREFIX` and `DESTDIR` change it). Such an install does none of
+`install.sh`'s setup, so check with `om doctor`, which says what to fix. Update it with your package manager, then run
+`om core restart`; `om upgrade` refuses. A `~/.om` install of the same user comes first on `PATH`. One core per
+machine can hold ports 80/443: a second user sets `OM_HTTP_PORT` / `OM_HTTPS_PORT`.
+
 An existing workspace on another machine: `git clone <repo> && cd <repo> && om start` — om registers
 it, starts the core and pins nothing new (the lock comes with the repo). Secrets: see §8.
 

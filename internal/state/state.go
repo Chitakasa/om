@@ -99,8 +99,9 @@ func defaultDirs() (cfg, state string) {
 // NewDirs resolves OM_HOME, OM_CONFIG_DIR and OM_STATE_DIR (with the platform defaults).
 func NewDirs() Dirs {
 	dc, ds := defaultDirs()
+	exe, _ := os.Executable()
 	d := Dirs{
-		Home:   envOr("OM_HOME", filepath.Join(homeDir(), ".om")),
+		Home:   envOr("OM_HOME", programDir(exe)),
 		Config: envOr("OM_CONFIG_DIR", dc),
 		State:  envOr("OM_STATE_DIR", ds),
 	}

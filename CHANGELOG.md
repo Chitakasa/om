@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### System-wide install with per-user state (2026-12-03)
+- om finds its program files in `<prefix>/share/om` when the binary is `<prefix>/bin/om` and `OM_HOME` is not set.
+  `packaging/install-system.sh` puts it there; `packaging/arch/PKGBUILD` makes an Arch package. `om upgrade` refuses on
+  such an install and `om uninstall --purge` leaves its program files to the package manager. A `~/.om` install is
+  unchanged.
+
 ### Rename a workspace: `om rename <new-id>` (2026-12-03)
 - The id names a workspace's containers, networks and volumes, so editing `.om/config.json` alone started it on empty
   volumes. `om rename` copies those volumes (and compares each copy with the original), moves the port numbers and the
