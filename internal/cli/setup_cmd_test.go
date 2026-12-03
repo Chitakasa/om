@@ -64,3 +64,19 @@ func TestSetupAllowsThePortsOnAYes(t *testing.T) {
 		t.Errorf("ran:\n%s", got)
 	}
 }
+
+func TestRunOmJudgesASilentExitByItsCode(t *testing.T) {
+	for sudo, failed := range map[bool]bool{true: false, false: true} {
+		a, out, _ := setupApp(t, "")
+		a.FW.OS, a.FW.Out, a.FW.NftInstalled = "linux", out, filepath.Join(t.TempDir(), "om-firewall.nft")
+		a.FW.LookPath = func(string) (string, error) { return "nft", nil }
+		a.FW.Sudo = func([]string) bool { return sudo }
+		if err := a.Core.EnsureCorePrerequisites(); err != nil {
+			t.Fatal(err)
+		}
+		err := a.runOm("firewall", "apply")
+		if (err != nil) != failed || (err != nil && !strings.Contains(err.Error(), "om firewall apply")) {
+			t.Errorf("sudo %v: %v\n%s", sudo, err, out.String())
+		}
+	}
+}

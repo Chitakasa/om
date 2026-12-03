@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,13 +17,21 @@ const unprivilegedPorts = "net.ipv4.ip_unprivileged_port_start=80"
 func (a *App) ok(format string, v ...any)   { a.p("  \033[32m✓\033[0m "+format, v...) }
 func (a *App) warn(format string, v ...any) { a.p("  \033[33m⚠\033[0m "+format, v...) }
 
-// runOm runs one om command in this process, as if typed.
+// runOm runs one om command in this process, as if typed. A command that only says its exit code is judged by it.
 func (a *App) runOm(args ...string) error {
 	ns, err := a.Parser.Parse(args)
 	if err != nil {
 		return err
 	}
-	return a.Dispatch(ns)
+	err = a.Dispatch(ns)
+	var e *ExitError
+	if errors.As(err, &e) && e.Msg == "" {
+		if e.Code == 0 {
+			return nil
+		}
+		return Die("`om %s` failed: see above.", strings.Join(args, " "))
+	}
+	return err
 }
 
 // cmdSetup prepares this machine for om, the same way on every OS. Every change that matters is asked about, and

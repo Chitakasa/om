@@ -7,6 +7,10 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### `om setup` no longer prints an empty warning (2026-12-03)
+- After applying the firewall successfully, `om setup` printed a lone warning sign: the command's successful exit was
+  read as an error. A step that fails without a message of its own is now named.
+
 ### `om upgrade` takes a republished release (2026-12-03)
 - With the same version published again, `om upgrade` said "up to date". It now compares its own SHA-256 with the
   release's and replaces a binary that differs (also one built locally from that version). The Arch package starts at
