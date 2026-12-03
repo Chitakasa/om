@@ -1178,7 +1178,7 @@ om doctor  (om 1.0.0, podman)
   FAIL  Engine           podman not responding
         ↳ Check that `podman info` works (macOS and Windows: `podman machine start`). om runs on Podman only; Docker is not supported.
   FAIL  Compose          `podman compose` missing
-        ↳ Install a compose provider for Podman: docker-compose v2 or podman-compose.
+        ↳ Install docker-compose v2 as Podman's compose provider (it only talks to Podman's socket; podman-compose is not enough).
   PASS  Ports            can bind 18080/18443
   FAIL  Core             not running: om_caddy, om_router, om_egress, om_sockguard, om_dashboard, om_stream_edge, om_stream_router
         ↳ om core start

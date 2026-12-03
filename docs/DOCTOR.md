@@ -13,7 +13,7 @@ Podman answers, and runs rootless or in a VM (a rootful engine on Linux fails: o
 
 ### Compose
 
-The engine's `compose` command is available (a compose provider for Podman: docker-compose v2 or podman-compose).
+The engine's `compose` command is available (docker-compose v2 as Podman's compose provider).
 
 ### Ports
 

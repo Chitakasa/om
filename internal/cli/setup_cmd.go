@@ -95,35 +95,50 @@ func (a *App) setupEngine() (string, *unfinished) {
 		return "", &unfinished{what, steps}
 	}
 	if _, err := a.LookPath(rt); err != nil {
-		switch a.GOOS {
-		case "windows":
-			if _, err := a.LookPath("winget"); err == nil && a.Confirm("  Podman is missing. Install it now with winget?") {
-				a.Passthrough([]string{"winget", "install", "-e", "--id", "RedHat.Podman"}, "", nil)
-				return stop("Podman was just installed; this terminal does not see it yet", "open a new terminal")
-			}
-			return stop("Podman is missing", "install Podman Desktop (https://podman-desktop.io) at this PC and let it set up Podman, its machine and Compose", "open a new terminal")
-		case "darwin":
-			return stop("Podman is missing", "brew install podman docker-compose", "podman machine init", "podman machine start")
+		want := []string{"podman", "compose"}
+		if _, err := a.LookPath("git"); err != nil {
+			want = append(want, "git")
 		}
-		return stop("Podman is missing", "install podman and a compose provider with your package manager")
+		done, steps := a.installMissing("Podman is missing", want)
+		if !done {
+			return stop("Podman is missing", steps...)
+		}
+		if _, err := a.LookPath(rt); err != nil {
+			return stop("Podman is installed now, but this terminal does not see it yet", "open a new terminal")
+		}
 	}
 	if a.Run([]string{rt, "info"}).Code != 0 {
 		if a.GOOS != "darwin" && a.GOOS != "windows" {
 			return stop(rt+" is installed but not responding", rt+" info    (shows why)")
 		}
-		if strings.TrimSpace(a.Run([]string{rt, "machine", "list", "--format", "{{.Name}}"}).Stdout) == "" {
-			if !a.Confirm("  Podman needs its Linux VM. Create it now (downloads an image)?") {
-				return stop("Podman has no Linux VM yet", "podman machine init", "podman machine start")
-			}
-			a.Passthrough([]string{rt, "machine", "init"}, "", nil)
+		fresh := strings.TrimSpace(a.Run([]string{rt, "machine", "list", "--format", "{{.Name}}"}).Stdout) == ""
+		question := "  Start the Podman VM now?"
+		if fresh {
+			question = "  Podman needs its Linux VM. Create it (downloads an image) and start it now?"
 		}
-		if !a.Confirm("  Start the Podman VM now?") || a.Passthrough([]string{rt, "machine", "start"}, "", nil) != 0 {
-			return stop("The Podman VM is not running", "podman machine start")
+		manual := []string{"podman machine start"}
+		if fresh {
+			manual = []string{"podman machine init", "podman machine start"}
+		}
+		if !a.Confirm(question) {
+			return stop("The Podman VM is not running", manual...)
+		}
+		if (fresh && a.Passthrough([]string{rt, "machine", "init"}, "", nil) != 0) || a.Passthrough([]string{rt, "machine", "start"}, "", nil) != 0 {
+			if a.GOOS == "windows" {
+				manual = append([]string{"if WSL is missing: run `wsl --install` in an administrator PowerShell, then restart the PC"}, manual...)
+			}
+			return stop("The Podman VM did not start", manual...)
 		}
 	}
 	a.ok("Engine: %s", rt)
-	if a.Run([]string{rt, "compose", "version"}).Code != 0 {
-		return stop("`"+rt+" compose` is missing", "install a compose provider: docker-compose v2 or podman-compose (Podman Desktop offers Compose)")
+	if problem := a.composeProblem(rt); problem != "" {
+		done, steps := a.installMissing(problem, []string{"compose"})
+		if !done {
+			return stop(problem, steps...)
+		}
+		if again := a.composeProblem(rt); again != "" {
+			return stop(again, "open a new terminal")
+		}
 	}
 	return rt, nil
 }
@@ -156,8 +171,11 @@ func (a *App) setupPath() {
 // setupSigning turns on signed deploys when git signs with an SSH key.
 func (a *App) setupSigning() {
 	if _, err := a.LookPath("git"); err != nil {
-		a.warn("git is missing (workspaces are git repositories): install it, then run `om setup` again.")
-		return
+		done, _ := a.installMissing("git is missing (workspaces are git repositories)", []string{"git"})
+		if _, err := a.LookPath("git"); !done || err != nil {
+			a.warn("git is missing (workspaces are git repositories): install it, then run `om setup` again.")
+			return
+		}
 	}
 	get := func(key string) string {
 		return strings.TrimSpace(a.Run([]string{"git", "config", "--global", "--get", key}).Stdout)

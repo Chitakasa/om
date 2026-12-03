@@ -144,7 +144,7 @@ func (c *Core) Preflight(runtime string) []string {
 	}
 	var problems []string
 	if !c.Eng.ComposeAvailable(runtime) {
-		problems = append(problems, fmt.Sprintf("`%s compose` is unavailable. Install a compose provider for Podman: docker-compose v2 or podman-compose.", runtime))
+		problems = append(problems, fmt.Sprintf("`%s compose` is unavailable. Install docker-compose v2 as Podman's compose provider (podman-compose is not enough).", runtime))
 	}
 	if c.GOOS == "linux" && !eng.Rootless && !eng.RemoteVM {
 		problems = append(problems, RootfulProblem)

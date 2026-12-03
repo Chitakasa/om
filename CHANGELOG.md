@@ -7,6 +7,13 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### `om setup` installs what is missing (2026-12-03)
+- After one question it installs Podman, docker-compose v2 and git with winget, Homebrew, apt, dnf or pacman, and on
+  macOS and Windows creates and starts Podman's VM. Without a terminal, or without such a manager, it names the steps.
+- Fix: the documents and the Arch package named `podman-compose` as a compose provider. om cannot use it (it cannot
+  print the resolved configuration as JSON): `om setup` and `om doctor` say so, and the package depends on
+  `docker-compose`.
+
 ### An unfinished setup says so (2026-12-03)
 - Without a working Podman, `om setup` ended with "Setup done". It now ends with `Setup is NOT finished`, what is
   missing and the numbered steps, in words (colour may not show over SSH); the installers still install om.

@@ -102,10 +102,10 @@ func (a *App) docEngine(rt string) docResult {
 }
 
 func (a *App) docCompose(rt string) docResult {
-	if a.Eng.ComposeAvailable(rt) {
-		return dr(docPass, fmt.Sprintf("`%s compose` available", rt), "")
+	if problem := a.composeProblem(rt); problem != "" {
+		return dr(docFail, problem, composeAdvice)
 	}
-	return dr(docFail, fmt.Sprintf("`%s compose` missing", rt), "Install a compose provider for Podman: docker-compose v2 or podman-compose.")
+	return dr(docPass, fmt.Sprintf("`%s compose` available", rt), "")
 }
 
 func (a *App) docPorts(rt string) docResult {

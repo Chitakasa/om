@@ -66,6 +66,11 @@ start it at boot and apply the host firewall. Without a terminal it changes noth
 **Moving an older `~/.om` install:** `git -C ~/.om pull && ~/.om/install.sh`. It replaces the wrapper with the binary;
 settings, state and workspaces stay. When it asks, let it restart the core; `~/.om` is then only a source checkout.
 
+**What is missing, `om setup` offers to install**, after one question, with the machine's own package manager (winget,
+Homebrew, apt, dnf or pacman): Podman, docker-compose v2 and git; on macOS and Windows it then creates and starts
+Podman's VM. Windows may show an administrator prompt, and a missing WSL needs `wsl --install` and a restart.
+Without such a package manager (winget is usually unavailable over SSH) it says what to do by hand.
+
 **Podman on macOS and Windows** runs in a Linux VM. macOS: `brew install podman docker-compose`, `podman machine init`,
 `podman machine start`. Windows: install [Podman Desktop](https://podman-desktop.io) at the PC itself (its installers
 show prompts) and let it set up Podman, its machine and Compose. Then, in a new terminal, `om setup`; until the engine

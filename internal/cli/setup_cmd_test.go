@@ -78,3 +78,51 @@ func TestRunOmJudgesASilentExitByItsCode(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupInstallsWhatIsMissingAfterOneYes(t *testing.T) {
+	for _, c := range []struct {
+		goos, manager string
+		want          []string
+	}{
+		{"linux", "pacman", []string{"TTY sudo pacman -S --needed --noconfirm podman docker-compose git"}},
+		{"darwin", "brew", []string{"TTY brew install podman docker-compose git"}},
+		{"windows", "winget", []string{"TTY winget install -e --id RedHat.Podman", "TTY winget install -e --id Docker.DockerCompose", "TTY winget install -e --id Git.Git"}},
+	} {
+		for answer, installs := range map[string]bool{"y\n": true, "n\n": false} {
+			a, out, calls := setupApp(t, answer)
+			a.GOOS = c.goos
+			a.Core.ProcRoot = t.TempDir() // no port question
+			a.LookPath = func(name string) (string, error) {
+				if name == c.manager {
+					return "/bin/" + name, nil
+				}
+				return "", errors.New("missing")
+			}
+			_, missing := a.setupEngine()
+			ran := strings.Join(*calls, "\n")
+			if missing == nil { // the tools still cannot be seen
+				t.Fatalf("%s %q: finished", c.goos, answer)
+			}
+			for _, w := range c.want {
+				if strings.Contains(ran, w) != installs {
+					t.Errorf("%s %q: ran\n%s\n%s", c.goos, answer, ran, out.String())
+				}
+			}
+			if installs != strings.Contains(missing.what, "does not see it yet") {
+				t.Errorf("%s %q: %s", c.goos, answer, missing.what)
+			}
+		}
+	}
+}
+
+func TestPodmanComposeIsNotEnough(t *testing.T) {
+	a, _, _ := setupApp(t, "")
+	a.Run = func([]string) state.Result { return state.Result{Stdout: "podman-compose version 1.6.0\n"} }
+	if p := a.composeProblem("podman"); !strings.Contains(p, "docker-compose v2") {
+		t.Error(p)
+	}
+	a.Run = func([]string) state.Result { return state.Result{Stdout: "Docker Compose version v2.30.0\n"} }
+	if p := a.composeProblem("podman"); p != "" {
+		t.Error(p)
+	}
+}

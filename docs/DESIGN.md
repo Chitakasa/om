@@ -177,8 +177,9 @@ by default.
 Faced with an engine om could not verify, we removed it (2026-11-24) instead of shipping a path nobody had tested.
 Docker support could return with a design for both problems; none is planned.
 
-**Do I need Docker installed?** No. om needs Podman and a compose provider. The standalone `docker-compose` binary is a good
-provider because it only talks to Podman's socket; `podman-compose` works too. Some Docker names remain because they are not
+**Do I need Docker installed?** No. om needs Podman and a compose provider. The standalone `docker-compose` binary (v2) is the
+provider: it only talks to Podman's socket. `podman-compose` is not enough, because it cannot print the resolved
+configuration as JSON, which om's checks and routes are read from. Some Docker names remain because they are not
 the engine: `docker.io` is a registry, compose sets `com.docker.compose.*` labels, `docker-compose.yml` is a file name, and
 the policy gate still refuses a mount of `/var/lib/docker` or `~/.docker`, or of any engine socket.
 

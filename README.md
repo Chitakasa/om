@@ -55,7 +55,7 @@ and run the tests. [Who did what](#-authorship).
 
 ## 🚀 Install
 
-**Requirements:** Podman (with a compose provider: docker-compose v2 or podman-compose) and Git.
+**Requirements:** Podman (with docker-compose v2 as its compose provider) and Git.
 
 **Podman only, no Docker needed.** om does not support Docker: rootful Docker is refused, and rootless Docker could not publish the same port on loopback and on the LAN address ([why](docs/DESIGN.md#why-podman-and-not-docker)). The standalone `docker-compose` binary is fine as the compose provider, because it only talks to Podman's socket.
 
