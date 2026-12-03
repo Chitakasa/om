@@ -3,1132 +3,274 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OM Portal · Universal Infrastructure Substrate</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⬡</text></svg>">
-  <link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="Universal Dashboard Search">
+  <title>om</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%236366f1'/><path d='M16 6l9 5v10l-9 5-9-5V11z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/></svg>">
+  <link rel="search" type="application/opensearchdescription+xml" href="/opensearch.xml" title="om dashboard search">
   <style>
+    /* The same colours as om's control panel; light or dark follows the system. */
     :root {
-      --bg-base: #07090e;
-      --card-bg: rgba(18, 24, 38, 0.65);
-      --card-border: rgba(255, 255, 255, 0.10);
-      --card-hover-border: rgba(56, 189, 248, 0.5);
-      --card-hover-bg: rgba(26, 35, 54, 0.85);
-      --accent: #38bdf8;
-      --accent-glow: rgba(56, 189, 248, 0.35);
-      --accent-purple: #818cf8;
-      --online: #10b981;
-      --online-glow: rgba(16, 185, 129, 0.35);
-      --stopped: #94a3b8;
-      --crashed: #f43f5e;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --text-dim: #64748b;
-      --nav-bg: rgba(10, 14, 22, 0.82);
+      --bg: #f4f5f9;
+      --rgb: 255, 255, 255;
+      --fg: #0f172a;
+      --fg-2: #334155;
+      --muted: #5b6880;
+      --line: rgba(15, 23, 42, .09);
+      --line-2: rgba(15, 23, 42, .17);
+      --chip: rgba(15, 23, 42, .055);
+      --accent: #4f46e5;
+      --accent-soft: rgba(79, 70, 229, .11);
+      --ok: #059669;
+      --warn: #b45309;
+      --bad: #dc2626;
+      --bad-soft: rgba(220, 38, 38, .09);
+      --idle: #94a3b8;
+      --shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 6px 20px rgba(15, 23, 42, .06);
+      --lift: 0 2px 4px rgba(15, 23, 42, .06), 0 16px 36px rgba(15, 23, 42, .13);
+      /* set by the appearance dialog */
       --wp-blur: 0px;
       --wp-dim: 0.20;
       --card-blur: 16px;
       --card-dim: 0.65;
-      --radius-sm: 8px;
-      --radius-md: 14px;
-      --radius-lg: 18px;
-      --radius-full: 9999px;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0a0c11;
+        --rgb: 20, 23, 31;
+        --fg: #eceef4;
+        --fg-2: #c3c9d6;
+        --muted: #949cb0;
+        --line: rgba(255, 255, 255, .075);
+        --line-2: rgba(255, 255, 255, .15);
+        --chip: rgba(255, 255, 255, .065);
+        --accent: #8b8dff;
+        --accent-soft: rgba(139, 141, 255, .16);
+        --ok: #34d399;
+        --warn: #fbbf24;
+        --bad: #f87171;
+        --bad-soft: rgba(248, 113, 113, .12);
+        --idle: #667085;
+        --shadow: 0 1px 2px rgba(0, 0, 0, .35);
+        --lift: 0 18px 40px rgba(0, 0, 0, .5);
+        color-scheme: dark;
+      }
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-
     body {
-      background: var(--bg-base);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
       min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow-x: hidden;
-      position: relative;
-      letter-spacing: -0.01em;
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
+    #wallpaper-layer, #wallpaper-vignette { position: fixed; inset: -30px; z-index: -2; pointer-events: none; }
+    #wallpaper-layer { background-size: cover; background-position: center; filter: blur(var(--wp-blur)); }
+    #wallpaper-vignette { z-index: -1; background: rgba(0, 0, 0, var(--wp-dim)); }
+    body:not(.has-wp) #wallpaper-vignette { display: none; }
 
-    /* ── 1. Independent Wallpaper Layering (Decoupled from Glass) ── */
-    #wallpaper-layer {
-      position: fixed;
-      top: -25px;
-      left: -25px;
-      right: -25px;
-      bottom: -25px;
-      z-index: 0;
-      background-size: cover;
-      background-position: center center;
-      background-repeat: no-repeat;
-      image-rendering: high-quality;
-      filter: blur(var(--wp-blur, 0px)) brightness(calc(1 - var(--wp-dim, 0.20)));
-      transform: translate3d(0, 0, 0) scale(1.04);
-      contain: strict;
-      will-change: transform;
-      backface-visibility: hidden;
-      transition: background-image 0.4s ease-in-out, filter 0.3s ease;
-      pointer-events: none;
+    svg.i { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Surfaces stay readable over any picture: the dimming slider moves them between 82% and 98% opaque. */
+    .surface {
+      background: rgba(var(--rgb), calc(.82 + var(--card-dim) * .17));
+      -webkit-backdrop-filter: blur(var(--card-blur)) saturate(140%);
+      backdrop-filter: blur(var(--card-blur)) saturate(140%);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
     }
 
-    #wallpaper-vignette {
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 1;
-      background: radial-gradient(circle at center, rgba(7, 9, 14, 0.15) 0%, rgba(7, 9, 14, 0.65) 100%);
-      pointer-events: none;
-      opacity: min(1, calc(var(--wp-dim, 0.20) * 5));
-    }
+    .page { width: min(1160px, 100% - 32px); margin: 0 auto; padding: 16px 0 64px; }
 
-    .dashboard-main {
-      position: relative;
-      z-index: 10;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      max-width: 1560px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 1.5rem 2rem 3rem 2rem;
-      gap: 1.5rem;
-    }
+    header { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; position: sticky; top: 12px; z-index: 20; }
+    .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; min-width: 0; }
+    .logo { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #6366f1, #8b5cf6); }
+    .logo svg { width: 20px; height: 20px; }
+    .brand strong { display: block; font-size: 15px; line-height: 1.15; letter-spacing: -.01em; }
+    .brand small { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+    .search { flex: 1; display: flex; align-items: center; gap: 9px; max-width: 460px; margin: 0 auto; padding: 0 12px; height: 38px; border-radius: 10px; background: var(--chip); border: 1px solid transparent; color: var(--muted); }
+    .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; }
+    .search input::placeholder { color: var(--muted); }
+    kbd { font: 11px ui-monospace, monospace; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line-2); }
+    .clock { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--fg-2); }
+    .icon-btn { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line); background: none; color: var(--fg-2); cursor: pointer; }
+    .icon-btn:hover { background: var(--chip); color: var(--fg); }
+    .icon-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .search input:focus-visible { outline: 0; }
 
-    /* ── 2. Sleek Modern Header ── */
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.75rem 2rem;
-      background: var(--nav-bg);
-      backdrop-filter: blur(24px) saturate(180%);
-      -webkit-backdrop-filter: blur(24px) saturate(180%);
-      border-bottom: 1px solid var(--card-border);
-      gap: 1.5rem;
-      box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4);
-    }
+    .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 18px; }
+    .summary, .tabs { display: flex; flex-wrap: wrap; align-items: center; border-radius: 12px; }
+    .summary { gap: 2px 16px; padding: 9px 14px; font-size: 13px; color: var(--fg-2); }
+    .summary b { color: var(--fg); font-weight: 650; }
+    .summary .bad, .summary .bad b { color: var(--bad); }
+    .summary .dot { display: inline-block; margin-right: 8px; }
+    .tabs { gap: 3px; padding: 4px; }
+    .tab { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; color: var(--fg-2); font: inherit; font-weight: 550; font-size: 13px; padding: 5px 11px; border-radius: 9px; cursor: pointer; }
+    .tab:hover { background: var(--chip); }
+    .tab[aria-selected="true"] { background: var(--accent); color: #fff; }
+    .tab em { font-style: normal; font-size: 11px; font-variant-numeric: tabular-nums; opacity: .75; }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 0.85rem;
-      text-decoration: none;
-      color: var(--text);
-      flex-shrink: 0;
-      transition: opacity 0.2s;
-    }
-    .brand:hover { opacity: 0.9; }
+    .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--idle); }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent); }
+    .dot.bad { background: var(--bad); box-shadow: 0 0 0 3px var(--bad-soft); }
+    .dot.warn { background: var(--warn); }
 
-    .brand-icon {
-      width: 36px;
-      height: 36px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: linear-gradient(135deg, #0ea5e9, #38bdf8);
-      border-radius: 10px;
-      box-shadow: 0 0 20px var(--accent-glow);
-    }
-    .brand-icon svg { width: 22px; height: 22px; fill: #fff; }
+    .heading { display: inline-flex; align-items: center; gap: 8px; margin: 26px 0 10px; padding: 3px 11px; border-radius: 8px; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+    .heading.bad { color: var(--bad); }
 
-    .brand-title {
-      font-weight: 700;
-      font-size: 1.05rem;
-      display: flex;
-      flex-direction: column;
-    }
-    .brand-subtitle {
-      font-size: 0.68rem;
-      font-weight: 600;
-      color: var(--text-muted);
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-    }
+    .attention { border-radius: 14px; overflow: hidden; }
+    .row { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-top: 1px solid var(--line); }
+    .row:first-child { border-top: 0; }
+    .row b { font-weight: 600; }
+    .row .where { color: var(--muted); }
+    .row .why { margin-left: auto; color: var(--bad); font-size: 13px; font-variant-numeric: tabular-nums; }
 
-    /* ── 3. Command Palette Search Bar (Dedicated Service Filter) ── */
-    .search-wrapper {
-      flex: 1;
-      max-width: 580px;
-      position: relative;
-    }
-    .search-box {
-      width: 100%;
-      display: flex;
-      align-items: center;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--card-border);
-      border-radius: var(--radius-full);
-      padding: 0.4rem 0.85rem;
-      gap: 0.65rem;
-      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    }
-    .search-box:focus-within {
-      background: rgba(255, 255, 255, 0.09);
-      border-color: var(--accent);
-      box-shadow: 0 0 24px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-    }
-    .search-icon {
-      font-size: 0.95rem;
-      color: var(--text-muted);
-      opacity: 0.8;
-      user-select: none;
-    }
-    #search-input {
-      flex: 1;
-      background: none;
-      border: none;
-      outline: none;
-      font-size: 0.92rem;
-      color: var(--text);
-      caret-color: var(--accent);
-    }
-    #search-input::placeholder { color: var(--text-dim); font-size: 0.85rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 12px; }
+    .tile { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; color: inherit; text-decoration: none; min-width: 0; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+    a.tile:hover { transform: translateY(-2px); box-shadow: var(--lift); border-color: var(--accent); }
+    .tile.crashed { border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+    .top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .icon { width: 46px; height: 46px; flex: none; display: grid; place-items: center; font-size: 23px; border-radius: 13px; background: var(--chip); }
+    .names { min-width: 0; flex: 1; }
+    .name { font-size: 15px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .desc { font-size: 12.5px; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .open { color: var(--muted); }
+    a.tile:hover .open { color: var(--accent); }
+    .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: auto; font-size: 12px; color: var(--fg-2); }
+    .state { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; padding-left: 3px; }
+    .chip { padding: 1px 8px; border-radius: 99px; background: var(--chip); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .chip.update { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .tile.off .icon { filter: grayscale(1); opacity: .55; }
+    .tile.off .name { color: var(--fg-2); }
 
-    .kbd-shortcut {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.7rem;
-      padding: 0.15rem 0.45rem;
-      border-radius: 5px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: var(--text-muted);
-      user-select: none;
-    }
+    .empty { display: none; margin-top: 26px; padding: 46px 20px; border-radius: 16px; text-align: center; color: var(--muted); }
+    .empty strong { display: block; margin-bottom: 4px; color: var(--fg); font-size: 16px; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; padding: 1px 6px; border-radius: 5px; background: var(--chip); }
 
-    /* ── 4. Header Actions & Status Pill ── */
-    .nav-actions { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
+    /* Focus mode: only the apps */
+    body.zen-mode #overview, body.zen-mode .heading, body.zen-mode #attention, body.zen-mode .meta, body.zen-mode .desc { display: none; }
+    body.zen-mode .grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); margin-top: 18px; }
+    body.zen-mode .group + .group .grid { margin-top: 12px; }
 
-    .status-pill {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.35rem 0.85rem;
-      border-radius: var(--radius-full);
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.28);
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: var(--online);
-      white-space: nowrap;
-    }
-    .pulse-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--online);
-      box-shadow: 0 0 10px var(--online-glow);
-      animation: pulse 2.2s infinite ease-in-out;
-    }
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(0.85); }
-    }
-
-    .time-widget {
-      font-family: ui-monospace, monospace;
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      display: none;
-    }
-    @media (min-width: 992px) { .time-widget { display: block; } }
-
-    .btn-action {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--card-border);
-      border-radius: 10px;
-      padding: 0.42rem 0.85rem;
-      color: var(--text);
-      font-size: 0.82rem;
-      font-weight: 500;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      cursor: pointer;
-      transition: all 0.2s;
-      user-select: none;
-    }
-    .btn-action:hover {
-      background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.25);
-    }
-    .btn-label-desktop { display: none; }
-    @media (min-width: 600px) { .btn-label-desktop { display: inline; } }
-    .dropzone-box.dragover { border-color: var(--accent); background: rgba(255, 255, 255, 0.08); }
-
-    /* ── 5. World-Class Overview & Infrastructure Metrics Strip ── */
-    .overview-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1rem;
-    }
-    .metric-card {
-      background: linear-gradient(135deg, rgba(20, 26, 40, 0.55) 0%, rgba(12, 16, 26, 0.72) 100%);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--card-border);
-      border-radius: var(--radius-md);
-      padding: 1rem 1.25rem;
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      transition: transform 0.2s, border-color 0.2s;
-    }
-    .metric-card:hover {
-      transform: translateY(-2px);
-      border-color: rgba(255, 255, 255, 0.2);
-    }
-    .metric-icon-box {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.3rem;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      flex-shrink: 0;
-    }
-    .metric-info { display: flex; flex-direction: column; gap: 0.15rem; }
-    .metric-label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; color: var(--text-dim); letter-spacing: 0.05em; }
-    .metric-value { font-size: 1.15rem; font-weight: 700; color: var(--text); }
-    .metric-sub { font-size: 0.74rem; color: var(--text-muted); }
-
-    /* ── 6. Scoped Workspace Hero Banner (For *.dashboard.localhost) ── */
-    #scoped-workspace-banner {
-      display: none;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.12) 0%, rgba(129, 140, 248, 0.12) 100%);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: var(--radius-md);
-      padding: 1rem 1.4rem;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-    }
-    .scoped-info {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-    .scoped-icon {
-      font-size: 1.6rem;
-      width: 46px;
-      height: 46px;
-      border-radius: 12px;
-      background: rgba(56, 189, 248, 0.18);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .scoped-title {
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: #fff;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .scoped-badge {
-      font-size: 0.68rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      padding: 0.15rem 0.55rem;
-      border-radius: 6px;
-      background: rgba(56, 189, 248, 0.25);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.4);
-    }
-    .scoped-details {
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      margin-top: 0.15rem;
-    }
-    .btn-return-universal {
-      background: rgba(255, 255, 255, 0.1);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      border-radius: 8px;
-      padding: 0.45rem 0.95rem;
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: #fff;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      transition: all 0.2s;
-    }
-    .btn-return-universal:hover {
-      background: var(--accent);
-      color: #000;
-      border-color: var(--accent);
-      box-shadow: 0 0 15px var(--accent-glow);
-    }
-
-    /* ── 7. World-Class Workspace Segmented Control Hub ── */
-    .section-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 1rem;
-      margin-top: 0.25rem;
-    }
-    .section-title-wrap {
-      display: flex;
-      align-items: center;
-      gap: 0.65rem;
-    }
-    .section-title {
-      font-size: 1.15rem;
-      font-weight: 700;
-      color: var(--text);
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .active-badge {
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.14);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      padding: 0.18rem 0.55rem;
-      border-radius: var(--radius-full);
-    }
-
-    /* Modern Glass Segmented Navigation */
-    .workspace-nav-hub {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      background: rgba(18, 24, 38, 0.65);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--card-border);
-      border-radius: var(--radius-full);
-      padding: 0.3rem 0.4rem;
-      flex-wrap: wrap;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-    }
-
-    .ws-pill {
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--text-muted);
-      padding: 0.38rem 0.95rem;
-      border-radius: var(--radius-full);
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-      display: inline-flex;
-      align-items: center;
-      gap: 0.55rem;
-      user-select: none;
-    }
-    .ws-pill:hover {
-      color: #fff;
-      background: rgba(255, 255, 255, 0.08);
-    }
-    .ws-pill.active {
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22) 0%, rgba(129, 140, 248, 0.22) 100%);
-      border-color: rgba(56, 189, 248, 0.5);
-      color: #fff;
-      box-shadow: 0 0 16px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    }
-    .ws-pill-badge {
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 0.1rem 0.45rem;
-      border-radius: var(--radius-full);
-      background: rgba(0, 0, 0, 0.35);
-      color: var(--text-muted);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      transition: all 0.2s;
-    }
-    .ws-pill.active .ws-pill-badge {
-      background: rgba(56, 189, 248, 0.35);
-      color: #fff;
-      border-color: rgba(56, 189, 248, 0.5);
-    }
-
-    /* ── 8. Fluid Bento Glass Cards Grid ── */
-    #services-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-      gap: 1.25rem;
-    }
-
-    .service-card {
-      background: linear-gradient(135deg, rgba(20, 26, 40, var(--card-dim, 0.65)) 0%, rgba(12, 16, 26, calc(var(--card-dim, 0.65) + 0.12)) 100%);
-      backdrop-filter: blur(var(--card-blur, 16px)) saturate(160%);
-      -webkit-backdrop-filter: blur(var(--card-blur, 16px)) saturate(160%);
-      border: 1px solid var(--card-border);
-      border-radius: var(--radius-lg);
-      padding: 1.35rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.9rem;
-      text-decoration: none;
-      color: var(--text);
-      transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-                  border-color 0.25s ease,
-                  box-shadow 0.25s ease,
-                  background 0.25s ease;
-      position: relative;
-      overflow: hidden;
-      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.35), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
-    }
-    .service-card:hover {
-      background: linear-gradient(135deg, rgba(28, 38, 58, 0.85) 0%, rgba(16, 22, 36, 0.92) 100%);
-      border-color: var(--card-hover-border);
-      transform: translateY(-4px);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 24px var(--accent-glow), inset 0 1px 0 0 rgba(255, 255, 255, 0.22);
-    }
-
-    .card-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 0.75rem;
-    }
-    .card-icon-title {
-      display: flex;
-      align-items: center;
-      gap: 0.85rem;
-      min-width: 0;
-    }
-    .card-icon-box {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.4rem;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
-      flex-shrink: 0;
-      transition: transform 0.2s, background 0.2s;
-    }
-    .service-card:hover .card-icon-box {
-      transform: scale(1.06);
-      background: rgba(56, 189, 248, 0.15);
-      border-color: var(--accent);
-    }
-    .card-name {
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .live-status {
-      font-size: 0.7rem;
-      font-weight: 600;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      margin-top: 0.15rem;
-      padding: 0.1rem 0.45rem;
-      border-radius: 4px;
-    }
-    .state-running { color: var(--online); background: rgba(16, 185, 129, 0.12); }
-    .state-exited { color: var(--stopped); background: rgba(148, 163, 184, 0.12); }
-    .state-crashed { color: var(--crashed); background: rgba(244, 63, 94, 0.12); }
-    .state-paused { color: #f59e0b; background: rgba(245, 158, 11, 0.12); }
-
-    .card-ws-pill {
-      font-size: 0.68rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      padding: 0.15rem 0.5rem;
-      border-radius: 6px;
-      white-space: nowrap;
-    }
-
-    .card-desc {
-      font-size: 0.84rem;
-      color: var(--text-muted);
-      line-height: 1.45;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-      min-height: 2.45em;
-    }
-
-    .card-bottom {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      padding-top: 0.75rem;
-      font-size: 0.75rem;
-      color: var(--text-dim);
-    }
-    .card-tag {
-      font-family: ui-monospace, monospace;
-      color: var(--text-muted);
-      background: rgba(255, 255, 255, 0.05);
-      padding: 0.15rem 0.45rem;
-      border-radius: 4px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
-    }
-    .card-ram-pill {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: #38bdf8;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      padding: 0.15rem 0.5rem;
-      border-radius: 4px;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      letter-spacing: 0;
-    }
-    .card-arrow {
-      font-size: 0.95rem;
-      color: var(--text-muted);
-      transition: transform 0.2s, color 0.2s;
-    }
-    .service-card:hover .card-arrow {
-      transform: translate(2px, -2px);
-      color: var(--accent);
-    }
-
-    .service-card.offline {
-      opacity: 0.65;
-      filter: grayscale(40%);
-    }
-    .service-card.offline:hover {
-      border-color: rgba(255, 255, 255, 0.25);
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
-    }
-    .service-card.offline .card-arrow { display: none; }
-
-    /* Empty state */
-    #no-results {
-      grid-column: 1 / -1;
-      text-align: center;
-      padding: 4rem 2rem;
-      color: var(--text-muted);
-      background: rgba(18, 24, 38, 0.4);
-      border: 1px dashed var(--card-border);
-      border-radius: var(--radius-lg);
-      display: none;
-    }
-
-    /* ── 9. Zen Mode ── */
-    body.zen-mode .overview-strip,
-    body.zen-mode .section-header,
-    body.zen-mode #scoped-workspace-banner,
-    body.zen-mode #services-grid {
-      opacity: 0.05;
-      filter: blur(12px) brightness(0.6);
-      transform: scale(0.98);
-      pointer-events: none;
-      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    /* ── 10. Native Graphical Wallpaper Modal ── */
-    dialog {
-      background: rgba(14, 18, 28, 0.95);
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      border-radius: var(--radius-lg);
-      color: var(--text);
-      max-width: 680px;
-      width: 92vw;
-      margin: auto;
-      padding: 0;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.15);
-    }
-    dialog::backdrop {
-      background: rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-    }
-
-    .modal-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 1.25rem 1.5rem;
-      border-bottom: 1px solid var(--card-border);
-    }
-    .modal-title {
-      font-size: 1.1rem;
-      font-weight: 700;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .modal-close {
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      font-size: 1.25rem;
-      cursor: pointer;
-      padding: 0.2rem 0.5rem;
-      border-radius: 6px;
-      transition: all 0.2s;
-    }
-    .modal-close:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
-
-    .modal-body {
-      padding: 1.5rem;
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-      max-height: 80vh;
-      overflow-y: auto;
-    }
-
-    .dropzone-box {
-      border: 2px dashed rgba(56, 189, 248, 0.4);
-      background: rgba(56, 189, 248, 0.05);
-      border-radius: var(--radius-md);
-      padding: 1.5rem;
-      text-align: center;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .dropzone-box:hover {
-      background: rgba(56, 189, 248, 0.1);
-      border-color: var(--accent);
-    }
-    .dropzone-icon { font-size: 2rem; margin-bottom: 0.4rem; }
-    .dropzone-main { font-weight: 600; font-size: 0.95rem; }
-    .dropzone-sub { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.2rem; }
-
-    .path-row {
-      display: flex;
-      gap: 0.6rem;
-    }
-    .path-input {
-      flex: 1;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--card-border);
-      border-radius: var(--radius-sm);
-      padding: 0.5rem 0.8rem;
-      color: var(--text);
-      font-size: 0.85rem;
-      outline: none;
-    }
-    .path-input:focus { border-color: var(--accent); }
-    .btn-load {
-      background: rgba(255, 255, 255, 0.1);
-      border: 1px solid var(--card-border);
-      border-radius: var(--radius-sm);
-      color: #fff;
-      padding: 0.5rem 0.9rem;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-load:hover { background: rgba(255, 255, 255, 0.18); }
-
-    /* Tuning Controls Grid */
-    .controls-panel {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1rem;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--card-border);
-      border-radius: var(--radius-md);
-      padding: 1rem;
-    }
-    .control-group {
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-    }
-    .control-label {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.78rem;
-      font-weight: 600;
-      color: var(--text-muted);
-    }
-    .control-slider {
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-
-    /* Live Preview Banner */
-    #modal-preview-box {
-      display: none;
-      flex-direction: column;
-      gap: 0.75rem;
-      background: rgba(0, 0, 0, 0.4);
-      border: 1px solid var(--card-border);
-      border-radius: var(--radius-md);
-      padding: 0.85rem;
-    }
-    .preview-img-frame {
-      width: 100%;
-      height: 180px;
-      border-radius: var(--radius-sm);
-      overflow: hidden;
-    }
-    .preview-img-frame img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .btn-apply {
-      background: var(--accent);
-      color: #000;
-      border: none;
-      border-radius: 6px;
-      padding: 0.55rem 1.25rem;
-      font-size: 0.85rem;
-      font-weight: 700;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      transition: all 0.2s;
-    }
-    .btn-apply:hover {
-      filter: brightness(1.15);
-      transform: translateY(-1px);
-    }
-    .btn-apply:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-      transform: none;
-    }
-    .btn-cancel {
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-      border: 1px solid var(--card-border);
-      border-radius: 6px;
-      padding: 0.55rem 1rem;
-      font-size: 0.85rem;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-    .btn-cancel:hover {
-      background: rgba(255, 255, 255, 0.2);
-    }
-
-    .modal-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 1rem 1.5rem;
-      border-top: 1px solid var(--card-border);
-      background: rgba(10, 14, 22, 0.95);
-      border-bottom-left-radius: var(--radius-lg);
-      border-bottom-right-radius: var(--radius-lg);
-    }
-    .modal-footer-status {
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      max-width: 320px;
-    }
-    .modal-footer-actions {
-      display: flex;
-      gap: 0.6rem;
-      align-items: center;
-    }
-
-    /* Preset Gallery */
-    .presets-accordion summary {
-      cursor: pointer;
-      font-size: 0.88rem;
-      font-weight: 600;
-      color: var(--accent);
-      padding: 0.4rem 0;
-      user-select: none;
-    }
-    .presets-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-      gap: 0.6rem;
-      max-height: 220px;
-      overflow-y: auto;
-      margin-top: 0.6rem;
-      padding-right: 0.3rem;
-    }
-    .preset-thumb {
-      aspect-ratio: 16/9;
-      border-radius: 6px;
-      overflow: hidden;
-      border: 2px solid transparent;
-      cursor: pointer;
-      background: #111;
-      transition: all 0.2s;
-      position: relative;
-    }
-    .preset-thumb:hover {
-      border-color: rgba(56, 189, 248, 0.6);
-      transform: scale(1.03);
-    }
-    .preset-thumb.active {
-      border-color: #38bdf8;
-      box-shadow: 0 0 0 2px #38bdf8, 0 4px 14px rgba(56, 189, 248, 0.5);
-      transform: scale(1.04);
-    }
-    .preset-thumb.active::after {
-      content: '✓';
-      position: absolute;
-      top: 4px;
-      right: 4px;
-      background: #38bdf8;
-      color: #000;
-      font-weight: 800;
-      font-size: 0.7rem;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
+    /* Appearance dialog */
+    dialog { margin: auto; width: min(600px, 100% - 24px); max-height: min(86vh, 780px); border: 1px solid var(--line-2); border-radius: 18px; background: rgb(var(--rgb)); color: var(--fg); box-shadow: var(--lift); overflow: hidden; }
+    dialog[open] { display: flex; flex-direction: column; }
+    dialog::backdrop { background: rgba(5, 7, 12, .35); }
+    .modal-header, .modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; }
+    .modal-header { border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 650; }
+    .modal-footer { border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+    .modal-body { padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+    .dropzone-box { padding: 22px; text-align: center; border: 1.5px dashed var(--line-2); border-radius: 12px; cursor: pointer; color: var(--muted); }
+    .dropzone-box strong { display: block; color: var(--fg); }
+    .dropzone-box:hover, .dropzone-box.dragover { border-color: var(--accent); background: var(--accent-soft); }
+    .path-row { display: flex; gap: 8px; }
+    .path-input { flex: 1; min-width: 0; height: 36px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--line-2); background: none; color: var(--fg); font: inherit; }
+    .btn { height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line-2); background: none; color: var(--fg); font: inherit; font-weight: 550; cursor: pointer; white-space: nowrap; }
+    .btn:hover { background: var(--chip); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn:disabled { opacity: .6; cursor: default; }
+    .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 22px; }
+    .slider { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--fg-2); }
+    .slider div { display: flex; justify-content: space-between; }
+    .slider input { width: 100%; accent-color: var(--accent); }
+    summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+    .presets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; margin-top: 10px; }
+    .preset-thumb { aspect-ratio: 16 / 10; border-radius: 9px; overflow: hidden; border: 2px solid transparent; cursor: pointer; background: var(--chip); }
+    .preset-thumb.active { border-color: var(--accent); }
     .preset-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .modal-actions { display: flex; gap: 8px; }
+
+    @media (max-width: 640px) {
+      header { flex-wrap: wrap; top: 8px; }
+      .search { order: 5; flex-basis: 100%; max-width: none; }
+      .brand { margin-right: auto; }
+      .clock, kbd { display: none; }
+      .bar { flex-direction: column; align-items: stretch; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
   </style>
 </head>
 <body>
 
-  <!-- Decoupled Wallpaper Layers -->
   <div id="wallpaper-layer"></div>
   <div id="wallpaper-vignette"></div>
 
-  <!-- Top Sticky Navigation -->
-  <header>
-    <a class="brand" href="/" id="brand-link">
-      <div class="brand-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
-          <line x1="12" y1="22" x2="12" y2="15.5"></line>
-          <polyline points="22 8.5 12 15.5 2 8.5"></polyline>
-          <polyline points="2 15.5 12 8.5 22 15.5"></polyline>
-          <line x1="12" y1="2" x2="12" y2="8.5"></line>
-        </svg>
-      </div>
-      <div class="brand-title">
-        <span id="portal-title">OM Portal</span>
-        <span class="brand-subtitle" id="portal-subtitle">Universal Substrate</span>
-      </div>
-    </a>
-
-    <!-- Command Palette Style Service Filter -->
-    <div class="search-wrapper">
-      <div class="search-box">
-        <span class="search-icon">🔍</span>
-        <input id="search-input" type="text" placeholder="Filter containers or press / to search…" autocomplete="off" />
-        <span class="kbd-shortcut" title="Press / or Ctrl+K to search">/</span>
-      </div>
-    </div>
-
-    <!-- Navigation Actions -->
-    <div class="nav-actions">
-      <div class="status-pill">
-        <div class="pulse-dot"></div>
-        <span id="service-count">Scanning…</span>
-      </div>
-      <div class="time-widget" id="time-display">--:--:--</div>
-      <button class="btn-action" id="theme-btn" title="Customize Appearance & Wallpaper" aria-label="Customize Appearance & Wallpaper">
-        <span>🎨</span>
-        <span class="btn-label-desktop">Theme</span>
-      </button>
-      <button class="btn-action" id="zen-btn" title="Toggle Zen / Focus Mode">
-        <span id="zen-icon">👁️</span>
-      </button>
-    </div>
-  </header>
-
-  <!-- Main Container Space -->
-  <main class="dashboard-main">
-
-    <!-- Scoped Workspace Hero Banner (Shown only on *.dashboard.localhost) -->
-    <div id="scoped-workspace-banner">
-      <div class="scoped-info">
-        <div class="scoped-icon">📁</div>
-        <div>
-          <div class="scoped-title">
-            <span id="scoped-name">Workspace</span>
-            <span class="scoped-badge">Active Workspace</span>
-          </div>
-          <div class="scoped-details" id="scoped-path">Isolated Environment · Ingress: Port 80 / 443</div>
-        </div>
-      </div>
-      <a href="http://localhost/" class="btn-return-universal">
-        <span>🌐</span>
-        <span>Universal Dashboard</span>
+  <div class="page">
+    <header class="surface">
+      <a class="brand" href="/" id="brand-link">
+        <span class="logo"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 4.6v8.8L12 21l-8-4.6V7.6z"/></svg></span>
+        <span>
+          <strong>om</strong>
+          <small id="portal-subtitle">All workspaces</small>
+        </span>
       </a>
-    </div>
+      <label class="search">
+        <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="search-input" type="text" placeholder="Search apps" aria-label="Search apps" autocomplete="off" />
+        <kbd title="Press / or Ctrl+K to search">/</kbd>
+      </label>
+      <span class="clock" id="time-display">--:--</span>
+      <button class="icon-btn" id="theme-btn" title="Appearance and wallpaper" aria-label="Appearance and wallpaper">
+        <svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>
+      </button>
+      <button class="icon-btn" id="zen-btn" title="Focus mode: only the apps" aria-label="Focus mode" aria-pressed="false">
+        <svg class="i" viewBox="0 0 24 24"><path d="M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4"/></svg>
+      </button>
+    </header>
 
-    <!-- World-Class Infrastructure Overview Strip -->
-    <section class="overview-strip" id="overview-strip">
-      <div class="metric-card">
-        <div class="metric-icon-box" style="color: #10b981;">🚀</div>
-        <div class="metric-info">
-          <span class="metric-label">Container Workloads</span>
-          <span class="metric-value" id="stat-running">-- / --</span>
-          <span class="metric-sub" id="stat-running-sub">Healthy & Active</span>
-        </div>
+    <main>
+      <div class="bar" id="overview">
+        <div class="summary surface" id="summary" aria-live="polite"><span>Loading…</span></div>
+        <div class="tabs surface" id="workspace-tabs" role="tablist"></div>
       </div>
-      <div class="metric-card">
-        <div class="metric-icon-box" style="color: #38bdf8;">🌐</div>
-        <div class="metric-info">
-          <span class="metric-label">Universal Ingress</span>
-          <span class="metric-value" id="stat-ingress">--</span>
-          <span class="metric-sub">RFC 6761 DNS Active</span>
-        </div>
+      <section id="attention"></section>
+      <section id="board"></section>
+      <div class="empty surface" id="no-results">
+        <strong id="empty-title">No match</strong>
+        <span id="empty-text">Try another word or another workspace.</span>
       </div>
-      <div class="metric-card">
-        <div class="metric-icon-box" style="color: #818cf8;">📁</div>
-        <div class="metric-info">
-          <span class="metric-label">Workspace Registry</span>
-          <span class="metric-value" id="stat-workspaces">--</span>
-          <span class="metric-sub" id="stat-workspaces-sub">Isolated Environments</span>
-        </div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-icon-box" style="color: #f59e0b;">⚡</div>
-        <div class="metric-info">
-          <span class="metric-label">Platform Overhead</span>
-          <span class="metric-value" id="stat-platform-ram">-- MB RAM</span>
-          <span class="metric-sub" id="stat-platform-sub">Core Ingress & UI</span>
-        </div>
-      </div>
-    </section>
+    </main>
+  </div>
 
-    <!-- Workspace Navigation Bar & Section Title -->
-    <section class="section-header">
-      <div class="section-title-wrap">
-        <div class="section-title">
-          <span>📦</span>
-          <span id="grid-header-title">Services & Containers</span>
-        </div>
-        <span class="active-badge" id="active-badge">Connecting…</span>
-      </div>
-
-      <!-- Segmented Pill Selector (For Universal Mode) -->
-      <div class="workspace-nav-hub" id="workspace-tabs"></div>
-    </section>
-
-    <!-- Bento Grid of Container Cards -->
-    <section id="services-grid"></section>
-
-    <!-- No Results Placeholder -->
-    <div id="no-results">
-      <div style="font-size: 2.5rem; margin-bottom: 0.6rem;">🔍</div>
-      <h3 style="color: var(--text); font-size: 1.1rem; margin-bottom: 0.3rem;">No matching containers found</h3>
-      <p style="font-size: 0.85rem;">Try a different keyword or switch workspaces using the tabs above.</p>
-    </div>
-
-  </main>
-
-  <!-- Wallpaper & Appearance Dialog Modal -->
   <dialog id="wallpaper-dialog">
     <div class="modal-header">
-      <div class="modal-title">
-        <span>🎨</span>
-        <span>Appearance & Wallpaper Studio</span>
-      </div>
-      <button class="modal-close" id="wp-close-btn">✕</button>
+      <span>Appearance</span>
+      <button class="icon-btn" id="wp-close-btn" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
-
     <div class="modal-body">
-      <!-- 1. System Dropzone -->
       <div class="dropzone-box" id="wp-dropzone">
         <input type="file" id="system-file-input" accept="image/*" style="display:none" />
-        <div class="dropzone-icon">📁</div>
-        <div class="dropzone-main">Drop or Choose Image from Your System</div>
-        <div class="dropzone-sub">Supports PNG, JPG, WEBP from host (automatically optimized).</div>
+        <strong>Drop a picture here, or click to choose one</strong>
+        PNG, JPG or WEBP; large pictures are scaled down.
       </div>
-
-      <!-- 2. Direct Path Input -->
       <div class="path-row">
-        <input type="text" class="path-input" id="host-path-input" placeholder="Or enter full Linux path (e.g. /path/to/wallpaper.png)…" />
-        <button class="btn-load" id="wp-load-btn">Load Path</button>
+        <input type="text" class="path-input" id="host-path-input" placeholder="Or a picture's full path on this machine" />
+        <button class="btn" id="wp-load-btn">Load</button>
       </div>
-
-      <!-- 3. Tuning Sliders -->
-      <div class="controls-panel">
-        <div class="control-group">
-          <div class="control-label">
-            <span>Container Glass Blur</span>
-            <span id="card-blur-val">16px</span>
-          </div>
-          <input type="range" class="control-slider" id="card-blur-slider" min="0" max="40" value="16" />
-        </div>
-        <div class="control-group">
-          <div class="control-label">
-            <span>Container Glass Dimming</span>
-            <span id="card-dim-val">65%</span>
-          </div>
-          <input type="range" class="control-slider" id="card-dim-slider" min="0" max="95" value="65" />
-        </div>
-        <div class="control-group">
-          <div class="control-label">
-            <span>Wallpaper Blur (Decoupled)</span>
-            <span id="blur-val">0px</span>
-          </div>
-          <input type="range" class="control-slider" id="blur-slider" min="0" max="25" value="0" />
-        </div>
-        <div class="control-group">
-          <div class="control-label">
-            <span>Wallpaper Dimming</span>
-            <span id="dim-val">20%</span>
-          </div>
-          <input type="range" class="control-slider" id="dim-slider" min="0" max="80" value="20" />
-        </div>
+      <div class="sliders">
+        <label class="slider"><div><span>Tile blur</span><span id="card-blur-val">16px</span></div><input type="range" id="card-blur-slider" min="0" max="40" value="16" /></label>
+        <label class="slider"><div><span>Tile solidity</span><span id="card-dim-val">65%</span></div><input type="range" id="card-dim-slider" min="0" max="95" value="65" /></label>
+        <label class="slider"><div><span>Wallpaper blur</span><span id="blur-val">0px</span></div><input type="range" id="blur-slider" min="0" max="25" value="0" /></label>
+        <label class="slider"><div><span>Wallpaper dimming</span><span id="dim-val">20%</span></div><input type="range" id="dim-slider" min="0" max="80" value="20" /></label>
       </div>
-
-      <!-- 4. Host Wallpaper Presets -->
-      <details class="presets-accordion" open>
-        <summary>🖼️ Browse ~/Pictures/Wallpapers Gallery</summary>
+      <details open>
+        <summary>Pictures in your wallpapers folder</summary>
         <div class="presets-grid" id="presets-grid"></div>
       </details>
     </div>
-
-    <!-- Permanent Sticky Footer with Always-Visible Save Button -->
     <div class="modal-footer">
-      <div class="modal-footer-status">
-        <span id="footer-status-label">Active: Current Wallpaper</span>
-      </div>
-      <div class="modal-footer-actions">
-        <button type="button" class="btn-cancel" id="wp-cancel-btn">Cancel</button>
-        <button type="button" class="btn-apply" id="btn-save-appearance">
-          <span>💾</span>
-          <span>Apply & Save Appearance</span>
-        </button>
+      <span id="footer-status-label">Current wallpaper</span>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="wp-cancel-btn">Cancel</button>
+        <button type="button" class="btn primary" id="btn-save-appearance">Save</button>
       </div>
     </div>
   </dialog>
 
   <script>
-    // ── Global State ──
+    // ── State ──
     function escHtml(str) {
       if (str === null || str === undefined) return '';
       return String(str)
@@ -1140,6 +282,7 @@
     }
 
     let allLoadedServices = [];
+    let servicesLoaded = false;
     let registeredWorkspaces = [];
     let selectedWorkspace = 'all';
     let isScopedSubdomain = false;
@@ -1147,50 +290,52 @@
     let savedSettings = { name: '', blur: 0, dim: 20, card_blur: 16, card_dim: 65, timestamp: 0 };
     let previewState = null;
     let isPublicScope = false;
+    let platformRam = '';
+    let platformDetail = '';
+    const shown = {}; // what each region shows, so an unchanged poll redraws nothing
 
-    // Detect workspace from hostname (e.g. containers.dashboard.localhost, container.dashboard.localhost)
+    function put(id, html) {
+      if (shown[id] === html) return false;
+      shown[id] = html;
+      document.getElementById(id).innerHTML = html;
+      return true;
+    }
+
+    // <workspace>.dashboard.localhost shows that workspace alone
     const hostParts = window.location.hostname.split('.');
-    document.querySelector('.btn-return-universal').href = `http://localhost${window.location.port ? ':' + window.location.port : ''}/`;
     if (hostParts.length >= 3 && hostParts[1] === 'dashboard' && hostParts[2] === 'localhost') {
       detectedWorkspaceId = hostParts[0].toLowerCase();
       isScopedSubdomain = true;
       selectedWorkspace = detectedWorkspaceId;
+      document.getElementById('brand-link').href = `http://localhost${window.location.port ? ':' + window.location.port : ''}/`;
+      document.getElementById('brand-link').title = 'All workspaces';
     }
 
-    // ── Live Digital Clock ──
     function updateClock() {
-      const now = new Date();
-      const el = document.getElementById('time-display');
-      if (el) el.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      document.getElementById('time-display').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
     }
-    setInterval(updateClock, 1000);
+    setInterval(updateClock, 5000);
     updateClock();
 
-    // ── Keyboard Shortcuts (Ctrl+K or /) ──
     window.addEventListener('keydown', (e) => {
+      const input = document.getElementById('search-input');
       if ((e.key === '/' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) && document.activeElement.tagName !== 'INPUT') {
         e.preventDefault();
-        const input = document.getElementById('search-input');
-        if (input) { input.focus(); input.select(); }
+        input.focus();
+        input.select();
       }
-      if (e.key === 'Escape') {
-        const input = document.getElementById('search-input');
-        if (document.activeElement === input) {
-          input.value = '';
-          filterServices('');
-          input.blur();
-        }
+      if (e.key === 'Escape' && document.activeElement === input) {
+        input.value = '';
+        filterServices('');
+        input.blur();
       }
     });
 
     function handleSearchKey(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const visibleCards = Array.from(document.querySelectorAll('.service-card')).filter(c => c.style.display !== 'none');
-        if (visibleCards.length > 0 && visibleCards[0].href) {
-          window.location.href = visibleCards[0].href;
-        }
-      }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const first = Array.from(document.querySelectorAll('a.tile')).find(c => c.style.display !== 'none');
+      if (first) window.location.href = first.href;
     }
 
     // The front door's port is whatever this page came through (OM_HTTP_PORT, OM_HTTPS_PORT): nothing is assumed.
@@ -1198,7 +343,12 @@
       return location.port || (location.protocol === 'https:' ? '443' : '80');
     }
 
-    // ── Load Workspaces & Configure Subdomain Scoping ──
+    function workspaceName(id) {
+      const ws = registeredWorkspaces.find(w => w.id === id);
+      return ws ? ws.name : (id || 'Other');
+    }
+
+    // ── Workspaces ──
     async function loadWorkspaces() {
       try {
         const res = await fetch(`/api/workspaces${selectedWorkspace !== 'all' ? '?workspace=' + encodeURIComponent(selectedWorkspace) : ''}`);
@@ -1206,252 +356,155 @@
         const data = await res.json();
         if (data.is_public_scope) {
           isPublicScope = true;
-          const tabs = document.getElementById('workspace-tabs');
-          if (tabs) tabs.style.display = 'none';
-
-          const strip = document.getElementById('overview-strip');
-          if (strip) strip.style.display = 'none';
-
-          const themeBtn = document.getElementById('theme-btn');
-          if (themeBtn) themeBtn.style.display = 'none';
-
-          document.title = 'OM Portal · Public Ingress';
-          const sub = document.getElementById('portal-subtitle');
-          if (sub) sub.textContent = 'Public Portal';
-
-          const gridTitle = document.getElementById('grid-header-title');
-          if (gridTitle) gridTitle.textContent = 'Public Services';
-
-          const countEl = document.getElementById('service-count');
-          if (countEl) countEl.textContent = `${data.total_running} Online`;
-
+          document.getElementById('theme-btn').style.display = 'none';
+          document.getElementById('workspace-tabs').style.display = 'none';
+          document.getElementById('portal-subtitle').textContent = 'Public services';
           return;
         }
-
         registeredWorkspaces = data.workspaces || [];
 
-        // Update Overview Stats
-        const statWs = document.getElementById('stat-workspaces');
-        const statWsSub = document.getElementById('stat-workspaces-sub');
-        if (statWs) statWs.textContent = `${registeredWorkspaces.length}`;
-        if (statWsSub) statWsSub.textContent = registeredWorkspaces.map(w => w.name).join(', ') || 'Isolated Environments';
-
-        // Check if on a scoped subdomain URL
         if (isScopedSubdomain) {
-          // Resolve fuzzy match (e.g. container -> containers)
-          const matchedWs = registeredWorkspaces.find(w =>
+          // fuzzy: container.dashboard.localhost finds containers
+          const match = registeredWorkspaces.find(w =>
             w.id === detectedWorkspaceId ||
             w.id.startsWith(detectedWorkspaceId) ||
             detectedWorkspaceId.startsWith(w.id) ||
-            w.id.replace(/s$/, '') === detectedWorkspaceId.replace(/s$/, '')
-          );
-
-          if (matchedWs) {
-            selectedWorkspace = matchedWs.id;
-            document.title = `om · ${matchedWs.name} Workspace`;
-            document.getElementById('portal-title').innerHTML = `OM <span style="font-weight:400; opacity:0.65; font-size:0.85em;">· ${escHtml(matchedWs.name)}</span>`;
-            document.getElementById('portal-subtitle').textContent = `Workspace Capsule · ${matchedWs.id}`;
-            document.getElementById('scoped-workspace-banner').style.display = 'flex';
-            document.getElementById('scoped-name').textContent = matchedWs.name;
-            document.getElementById('scoped-path').textContent = `${matchedWs.path || matchedWs.id} · Ingress: Port ${frontPort()}`;
+            w.id.replace(/s$/, '') === detectedWorkspaceId.replace(/s$/, ''));
+          if (match) {
+            selectedWorkspace = match.id;
+            document.title = `om · ${match.name}`;
+            document.getElementById('portal-subtitle').textContent = match.name;
             document.getElementById('workspace-tabs').style.display = 'none';
-            document.getElementById('overview-strip').style.display = 'none';
             return;
           }
         }
-
-        // Universal Dashboard Mode: Render sleek Segmented Control
-        const tabsContainer = document.getElementById('workspace-tabs');
-        if (!tabsContainer) return;
-        tabsContainer.style.display = 'flex';
-        tabsContainer.innerHTML = '';
-
-        // "Universal (All)" Pill
-        const totalRunning = data.total_running || allLoadedServices.filter(s => s.state === 'running').length;
-        const allPill = document.createElement('button');
-        allPill.dataset.wsId = 'all';
-        allPill.className = 'ws-pill' + (selectedWorkspace === 'all' ? ' active' : '');
-        allPill.innerHTML = `<span>🌐 Universal</span><span class="ws-pill-badge">${escHtml(totalRunning)} Online</span>`;
-        allPill.onclick = async () => {
-          selectedWorkspace = 'all';
-          document.title = 'OM Portal · Universal Substrate';
-          document.getElementById('portal-title').textContent = 'OM Portal';
-          document.getElementById('portal-subtitle').textContent = 'Universal Substrate';
-          updateWorkspacePills();
-          renderServices();
-          await loadSavedWallpaper();
-        };
-        tabsContainer.appendChild(allPill);
-
-        // Per-Workspace Pills
-        registeredWorkspaces.forEach(ws => {
-          const pill = document.createElement('button');
-          pill.dataset.wsId = ws.id;
-          pill.className = 'ws-pill' + (selectedWorkspace === ws.id ? ' active' : '');
-          pill.innerHTML = `<span>📁 ${escHtml(ws.name)}</span><span class="ws-pill-badge">${escHtml(ws.running)} Online</span>`;
-          pill.onclick = async () => {
-            selectedWorkspace = ws.id;
-            document.title = `om · ${ws.name} Workspace`;
-            document.getElementById('portal-title').innerHTML = `OM <span style="font-weight:400; opacity:0.65; font-size:0.85em;">· ${escHtml(ws.name)}</span>`;
-            document.getElementById('portal-subtitle').textContent = `Workspace Capsule · ${ws.id}`;
-            updateWorkspacePills();
-            renderServices();
-            await loadSavedWallpaper();
-          };
-          tabsContainer.appendChild(pill);
-        });
-
+        renderTabs(data);
       } catch (err) {
         console.warn('Failed to load workspaces:', err);
       }
     }
 
-    function updateWorkspacePills() {
-      document.querySelectorAll('.ws-pill').forEach(pill => {
-        pill.classList.toggle('active', pill.dataset.wsId === selectedWorkspace);
+    function renderTabs(data) {
+      const tab = (id, name, running, total) => `<button class="tab" role="tab" data-ws-id="${escHtml(id)}" aria-selected="${selectedWorkspace === id}">${escHtml(name)}<em>${escHtml(running)}/${escHtml(total)}</em></button>`;
+      const html = tab('all', 'All', data.total_running, data.total_services) +
+        registeredWorkspaces.map(ws => tab(ws.id, ws.name, ws.running, ws.total)).join('');
+      if (!put('workspace-tabs', html)) return;
+      document.querySelectorAll('.tab').forEach(button => {
+        button.onclick = async () => {
+          selectedWorkspace = button.dataset.wsId;
+          document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t === button));
+          shown['workspace-tabs'] = null;
+          const name = selectedWorkspace === 'all' ? 'All workspaces' : workspaceName(selectedWorkspace);
+          document.getElementById('portal-subtitle').textContent = name;
+          document.title = selectedWorkspace === 'all' ? 'om' : `om · ${name}`;
+          renderServices();
+          await loadSavedWallpaper();
+        };
       });
     }
 
-    // ── Render Services Bento Grid ──
+    // ── Services ──
+    function isCrashed(s) { return s.state === 'exited' && s.exit_code !== 0; }
+
+    function memoryText(bytes) {
+      if (!bytes) return '';
+      return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
+    }
+
+    function tile(svc) {
+      const running = svc.state === 'running';
+      const hasWeb = svc.has_web !== false;
+      const url = getServiceUrl(svc);
+      const open = running && hasWeb && url;
+      let dot = 'ok';
+      let label = 'Running';
+      if (!running) {
+        if (isCrashed(svc)) { dot = 'bad'; label = `Exited (${svc.exit_code})`; }
+        else if (svc.state === 'paused') { dot = 'warn'; label = 'Paused'; }
+        else if (isPublicScope) { dot = ''; label = 'Offline'; }
+        else { dot = ''; label = svc.state === 'exited' ? 'Stopped' : (svc.state || 'Stopped'); }
+      }
+      let chips = '';
+      if (!isPublicScope) {
+        if (running && svc.memory_str && svc.memory_str !== '—') chips += `<span class="chip" title="Memory in use">${escHtml(svc.memory_str)}</span>`;
+        if (svc.update_available) chips += '<span class="chip update" title="A newer image exists. In the workspace folder: om update --dry-run, then om update">Update</span>';
+        chips += `<span class="chip">${!hasWeb ? 'Background' : (svc.is_public ? 'Public' : 'Private')}</span>`;
+      }
+      const tag = open ? 'a' : 'div';
+      const link = open ? ` href="${escHtml(url)}" target="_blank" rel="noopener noreferrer"` : '';
+      const cls = 'tile surface' + (running ? '' : ' off') + (isCrashed(svc) ? ' crashed' : '');
+      return `<${tag} class="${cls}"${link}>
+        <div class="top">
+          <div class="icon">${escHtml(svc.icon || '📦')}</div>
+          <div class="names"><div class="name" title="${escHtml(svc.name)}">${escHtml(svc.name)}</div><div class="desc">${escHtml(svc.description || 'Self-hosted service')}</div></div>
+          ${open ? '<svg class="i open" viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg>' : ''}
+        </div>
+        <div class="meta"><span class="state"><span class="dot ${dot}"></span>${escHtml(label)}</span>${chips}</div>
+      </${tag}>`;
+    }
+
+    function visibleServices() {
+      if (selectedWorkspace === 'all') return allLoadedServices;
+      return allLoadedServices.filter(s => (s.workspace_id || '').toLowerCase() === selectedWorkspace);
+    }
+
+    function renderSummary(services) {
+      const running = services.filter(s => s.state === 'running');
+      const crashed = isPublicScope ? [] : services.filter(isCrashed);
+      const parts = [`<span><span class="dot ${running.length ? 'ok' : ''}"></span><b>${running.length}</b> ${isPublicScope ? 'online' : `of ${services.length} running`}</span>`];
+      if (crashed.length) parts.push(`<span class="bad"><b>${crashed.length}</b> ${crashed.length === 1 ? 'needs' : 'need'} attention</span>`);
+      if (!isPublicScope) {
+        const memory = memoryText(running.reduce((sum, s) => sum + (s.memory_usage || 0), 0));
+        if (memory) parts.push(`<span title="Memory used by running services"><b>${memory}</b> apps</span>`);
+        if (platformRam) parts.push(`<span title="${escHtml(platformDetail)}"><b>${escHtml(platformRam)}</b> om</span>`);
+        parts.push(`<span title="The port this page came through">port <b>${escHtml(frontPort())}</b></span>`);
+      }
+      put('summary', parts.join(''));
+      put('attention', crashed.length ? `<h2 class="heading surface bad">Needs attention</h2><div class="attention surface">${crashed.map(s =>
+        `<div class="row"><span class="dot bad"></span><b>${escHtml(s.name)}</b><span class="where">${escHtml(workspaceName(s.workspace_id))}</span><span class="why">Exited (${escHtml(s.exit_code)})</span></div>`).join('')}</div>` : '');
+    }
+
     function renderServices() {
-      const grid = document.getElementById('services-grid');
-      const activeBadge = document.getElementById('active-badge');
-      const serviceCountEl = document.getElementById('service-count');
-      const statRunning = document.getElementById('stat-running');
-      if (!grid) return;
+      if (!servicesLoaded) return;
+      const services = visibleServices();
+      renderSummary(services);
 
-      let services = allLoadedServices;
-      if (selectedWorkspace !== 'all') {
-        services = allLoadedServices.filter(s => {
-          const sid = (s.workspace_id || '').toLowerCase();
-          return sid === selectedWorkspace;
-        });
-      }
-
-      const runningCount = services.filter(s => s.state === 'running').length;
-      const totalCount = services.length;
-
-      // Compute Total RAM across running workloads
-      let totalMemBytes = 0;
+      const groups = new Map();
       services.forEach(s => {
-        if (s.state === 'running' && s.memory_usage) {
-          totalMemBytes += s.memory_usage;
-        }
+        const key = isPublicScope ? '' : (s.workspace_id || '');
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(s);
       });
-      const totalMemStr = totalMemBytes > 0
-        ? (totalMemBytes >= 1024**3
-            ? `${(totalMemBytes / (1024**3)).toFixed(2)} GB RAM`
-            : `${(totalMemBytes / (1024**2)).toFixed(1)} MB RAM`)
-        : '';
-      const crashedCount = services.filter(s => s.state === 'exited' && s.exit_code !== 0).length;
-      const stoppedCount = totalCount - runningCount;
-      const workloadNote = [crashedCount ? `${crashedCount} crashed` : '', totalMemStr ? `Total: ${totalMemStr}` : ''].filter(Boolean).join(' · ')
-        || (stoppedCount ? `${stoppedCount} not running` : 'All running');
-
-      // Update Header Badges & Metrics
-      if (isPublicScope) {
-        if (activeBadge) activeBadge.textContent = `${runningCount} Available`;
-        if (serviceCountEl) serviceCountEl.textContent = `${runningCount} Online`;
-      } else {
-        if (activeBadge) activeBadge.textContent = `${runningCount}/${totalCount} Online`;
-        if (serviceCountEl) serviceCountEl.textContent = `${runningCount} Online • ${totalCount} Total`;
-        if (statRunning) statRunning.textContent = `${runningCount} / ${totalCount}`;
-        const statRunningSub = document.getElementById('stat-running-sub');
-        if (statRunningSub) statRunningSub.textContent = workloadNote;
-      }
-
-      grid.innerHTML = '';
-      if (services.length === 0) {
-        const noResultsDesc = document.querySelector('#no-results p');
-        if (noResultsDesc) {
-          noResultsDesc.textContent = isPublicScope ? 'No public services are currently available on this network.' : 'Try a different keyword or switch workspaces using the tabs above.';
-        }
-        document.getElementById('no-results').style.display = 'block';
-        return;
-      }
-      document.getElementById('no-results').style.display = 'none';
-
-      services.forEach(svc => {
-        const isRunning = svc.state === 'running';
-        const isCrashed = svc.state === 'exited' && svc.exit_code !== 0;
-        const hasWeb = svc.has_web !== false;
-        const serviceUrl = getServiceUrl(svc);
-        const isClickable = isRunning && hasWeb && serviceUrl;
-
-        const card = document.createElement(isClickable ? 'a' : 'div');
-        card.className = 'service-card' + (!isRunning ? ' offline' : '') + (!hasWeb ? ' daemon-service' : '');
-        if (isClickable) {
-          card.href = serviceUrl;
-          card.target = '_blank';
-          card.rel = 'noopener noreferrer';
-        }
-
-        let tag = svc.is_public ? 'Public Web' : 'Private Web';
-        if (!hasWeb) {
-          tag = 'system daemon';
-        }
-
-        let stateClass = 'state-running';
-        let stateLabel = 'running';
-        let stateIcon = '🟢';
-        if (!isRunning) {
-          if (isCrashed) {
-            stateClass = 'state-crashed'; stateLabel = `crashed (${svc.exit_code})`; stateIcon = '⚠️';
-          } else if (svc.state === 'paused') {
-            stateClass = 'state-paused'; stateLabel = 'paused'; stateIcon = '⏸';
-          } else {
-            stateClass = 'state-exited'; stateLabel = svc.state || 'stopped'; stateIcon = '⏹';
-          }
-        }
-
-        const wsPill = (!isPublicScope && svc.workspace_id) ? `<span class="card-ws-pill">📁 ${escHtml(svc.workspace_id)}</span>` : '';
-
-        card.innerHTML = `
-          <div class="card-top">
-            <div class="card-icon-title">
-              <div class="card-icon-box">${escHtml(svc.icon || '📦')}</div>
-              <div>
-                <div class="card-name">${escHtml(svc.name)}</div>
-                <span class="live-status ${escHtml(stateClass)}">${escHtml(stateIcon)} ${escHtml(stateLabel)}</span>
-              </div>
-            </div>
-            ${wsPill}
-          </div>
-          <div class="card-desc">${escHtml(svc.description || 'Self-hosted service')}</div>
-          <div class="card-bottom">
-            <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-              <span class="card-tag">${escHtml(tag)}</span>
-              ${!isPublicScope && isRunning && svc.memory_str && svc.memory_str !== '—' ? `<span class="card-ram-pill" title="Live Container RAM">💾 ${escHtml(svc.memory_str)}</span>` : ''}
-              ${!isPublicScope && svc.update_available ? `<span class="card-ram-pill" title="A newer image exists. In the workspace folder: om update --dry-run, then om update">⬆ update</span>` : ''}
-            </div>
-            ${isClickable ? '<span class="card-arrow">↗</span>' : ''}
-          </div>
-        `;
-        grid.appendChild(card);
-      });
-
-      const currentQ = document.getElementById('search-input')?.value;
-      if (currentQ) filterServices(currentQ);
+      // running services first, by name, so tiles keep their places
+      const order = list => list.slice().sort((a, b) => (b.state === 'running') - (a.state === 'running') || a.name.localeCompare(b.name));
+      const html = Array.from(groups.keys()).sort().map(key =>
+        `<div class="group"><h2 class="heading surface">${escHtml(isPublicScope ? 'Services' : workspaceName(key))}</h2><div class="grid">${order(groups.get(key)).map(tile).join('')}</div></div>`).join('');
+      put('board', html);
+      filterServices(document.getElementById('search-input').value);
     }
 
-    // ── Dedicated Live Container Filter ──
     function filterServices(query) {
       const q = query.toLowerCase().trim();
-      const cards = document.querySelectorAll('.service-card');
       let visible = 0;
-      cards.forEach(card => {
-        const text = card.textContent.toLowerCase();
-        if (text.includes(q)) {
-          card.style.display = 'flex';
-          visible++;
-        } else {
-          card.style.display = 'none';
-        }
+      document.querySelectorAll('.group').forEach(group => {
+        let here = 0;
+        group.querySelectorAll('.tile').forEach(card => {
+          const match = (card.textContent + ' ' + group.querySelector('.heading').textContent).toLowerCase().includes(q);
+          card.style.display = match ? '' : 'none';
+          if (match) here++;
+        });
+        group.style.display = here ? '' : 'none';
+        visible += here;
       });
-      document.getElementById('no-results').style.display = visible === 0 ? 'block' : 'none';
+      document.getElementById('attention').style.display = q ? 'none' : '';
+      const none = visibleServices().length === 0;
+      document.getElementById('no-results').style.display = servicesLoaded && visible === 0 ? 'block' : 'none';
+      document.getElementById('empty-title').textContent = none ? 'Nothing here yet' : 'No match';
+      document.getElementById('empty-text').innerHTML = !none ? 'Try another word or another workspace.'
+        : (isPublicScope ? 'No public service is available on this network.' : 'Add a service in a workspace with <code>om add</code>, then <code>om start</code>.');
     }
 
-    // ── Construct Precise RFC 6761 URLs ──
+    // ── Service addresses ──
     function getServiceUrl(svc) {
       if (svc.url) return /^(https?:\/\/|\/(?!\/))/i.test(svc.url) ? svc.url : null;
       if (svc.has_web === false) return null;
@@ -1474,116 +527,119 @@
       return `http://${host}:${port}${path}`;
     }
 
-    // ── Fetch Services ──
     async function loadServices() {
       try {
-        const endpoint = `/api/services${selectedWorkspace !== 'all' ? '?workspace=' + encodeURIComponent(selectedWorkspace) : ''}`;
-        const res = await fetch(endpoint);
+        const res = await fetch(`/api/services${isScopedSubdomain ? '?workspace=' + encodeURIComponent(selectedWorkspace) : ''}`);
         if (!res.ok) return;
         allLoadedServices = await res.json();
+        servicesLoaded = true;
         renderServices();
       } catch (err) {
-        console.error("Failed to load services:", err);
+        console.error('Failed to load services:', err);
       }
     }
 
-    // ── Independent Wallpaper & Visuals Studio (Decoupled from Cards) ──
+    async function loadSystemStats() {
+      if (isPublicScope) return;
+      try {
+        const res = await fetch('/api/system');
+        if (!res.ok) return;
+        const data = await res.json();
+        platformRam = data.platform_ram_str && data.platform_ram_str !== '0 MB' ? data.platform_ram_str : '';
+        platformDetail = (data.platform_ram_cache_free ? 'om\'s own containers, file cache excluded: ' : 'om\'s own containers, as the engine reports: ') +
+          (data.platform_containers || []).map(c => `${c.name.replace(/^om_/, '')} ${c.memory_str}`).join(', ');
+        renderServices();
+      } catch (err) {
+        console.error('Failed to load system stats:', err);
+      }
+    }
+
+    // ── Appearance ──
+    function setSlider(slider, value, unit) {
+      document.getElementById(`${slider}-slider`).value = value;
+      document.getElementById(`${slider}-val`).textContent = `${value}${unit}`;
+    }
+
     function syncSlidersToSettings(settings) {
       if (!settings) return;
-      const bVal = (settings.blur !== undefined && settings.blur !== null) ? parseInt(settings.blur, 10) : 0;
-      const dVal = (settings.dim !== undefined && settings.dim !== null) ? parseInt(settings.dim, 10) : 20;
-      const cbVal = (settings.card_blur !== undefined && settings.card_blur !== null) ? parseInt(settings.card_blur, 10) : 16;
-      const cdVal = (settings.card_dim !== undefined && settings.card_dim !== null) ? parseInt(settings.card_dim, 10) : 65;
-
-      const bSlider = document.getElementById('blur-slider');
-      const dSlider = document.getElementById('dim-slider');
-      const cbSlider = document.getElementById('card-blur-slider');
-      const cdSlider = document.getElementById('card-dim-slider');
-
-      if (bSlider) { bSlider.value = bVal; const el = document.getElementById('blur-val'); if (el) el.textContent = `${bVal}px`; }
-      if (dSlider) { dSlider.value = dVal; const el = document.getElementById('dim-val'); if (el) el.textContent = `${dVal}%`; }
-      if (cbSlider) { cbSlider.value = cbVal; const el = document.getElementById('card-blur-val'); if (el) el.textContent = `${cbVal}px`; }
-      if (cdSlider) { cdSlider.value = cdVal; const el = document.getElementById('card-dim-val'); if (el) el.textContent = `${cdVal}%`; }
+      const num = (v, d) => (v !== undefined && v !== null) ? parseInt(v, 10) : d;
+      setSlider('blur', num(settings.blur, 0), 'px');
+      setSlider('dim', num(settings.dim, 20), '%');
+      setSlider('card-blur', num(settings.card_blur, 16), 'px');
+      setSlider('card-dim', num(settings.card_dim, 65), '%');
     }
 
     function safeWallpaperUrl(url) {
       if (!url) return null;
-      if (url.startsWith('/api/wallpaper/') || url.startsWith('blob:')) {
-        return url;
-      }
+      if (url.startsWith('/api/wallpaper/') || url.startsWith('blob:')) return url;
       return null;
     }
 
+    function showWallpaper(url) {
+      const layer = document.getElementById('wallpaper-layer');
+      const safe = safeWallpaperUrl(url);
+      if (!safe) {
+        layer.style.backgroundImage = 'none';
+        document.body.classList.remove('has-wp');
+        return;
+      }
+      // only a picture that loads counts: without one the page keeps its own background
+      const probe = new Image();
+      probe.onload = () => {
+        layer.style.backgroundImage = `url("${safe}")`;
+        document.body.classList.add('has-wp');
+      };
+      probe.onerror = () => {
+        layer.style.backgroundImage = 'none';
+        document.body.classList.remove('has-wp');
+      };
+      probe.src = safe;
+    }
+
+    const visual = {
+      'blur': v => ['--wp-blur', `${v}px`, 'px'],
+      'dim': v => ['--wp-dim', (v / 100).toFixed(2), '%'],
+      'card-blur': v => ['--card-blur', `${v}px`, 'px'],
+      'card-dim': v => ['--card-dim', (v / 100).toFixed(2), '%'],
+    };
+
+    function updateVisual(slider, value) {
+      const [name, css, unit] = visual[slider](value);
+      document.documentElement.style.setProperty(name, css);
+      document.getElementById(`${slider}-val`).textContent = `${value}${unit}`;
+    }
+
     function applyVisuals(url, blur, dim, cardBlur, cardDim, updateInputs = false) {
-      const wpLayer = document.getElementById('wallpaper-layer');
-      if (wpLayer) {
-        const safeUrl = safeWallpaperUrl(url);
-        if (safeUrl) {
-          wpLayer.style.backgroundImage = `url("${safeUrl}")`;
-        } else if (url === null || url === '') {
-          wpLayer.style.backgroundImage = 'none';
-        }
-      }
-      if (blur !== undefined && blur !== null) {
-        document.documentElement.style.setProperty('--wp-blur', `${blur}px`);
-        if (updateInputs) {
-          const s = document.getElementById('blur-slider');
-          const v = document.getElementById('blur-val');
-          if (s) s.value = blur;
-          if (v) v.textContent = `${blur}px`;
-        }
-      }
-      if (dim !== undefined && dim !== null) {
-        document.documentElement.style.setProperty('--wp-dim', (dim / 100).toFixed(2));
-        if (updateInputs) {
-          const s = document.getElementById('dim-slider');
-          const v = document.getElementById('dim-val');
-          if (s) s.value = dim;
-          if (v) v.textContent = `${dim}%`;
-        }
-      }
-      if (cardBlur !== undefined && cardBlur !== null) {
-        document.documentElement.style.setProperty('--card-blur', `${cardBlur}px`);
-        if (updateInputs) {
-          const s = document.getElementById('card-blur-slider');
-          const v = document.getElementById('card-blur-val');
-          if (s) s.value = cardBlur;
-          if (v) v.textContent = `${cardBlur}px`;
-        }
-      }
-      if (cardDim !== undefined && cardDim !== null) {
-        document.documentElement.style.setProperty('--card-dim', (cardDim / 100).toFixed(2));
-        if (updateInputs) {
-          const s = document.getElementById('card-dim-slider');
-          const v = document.getElementById('card-dim-val');
-          if (s) s.value = cardDim;
-          if (v) v.textContent = `${cardDim}%`;
-        }
-      }
+      showWallpaper(url);
+      Object.entries({ 'blur': blur, 'dim': dim, 'card-blur': cardBlur, 'card-dim': cardDim }).forEach(([slider, value]) => {
+        if (value === undefined || value === null) return;
+        const [name, css, unit] = visual[slider](value);
+        document.documentElement.style.setProperty(name, css);
+        if (updateInputs) setSlider(slider, value, unit);
+      });
+    }
+
+    function wallpaperQuery() {
+      return (selectedWorkspace && selectedWorkspace !== 'all') ? `?workspace=${encodeURIComponent(selectedWorkspace)}` : '';
+    }
+
+    function currentWallpaperUrl(query, stamp) {
+      return `/api/wallpaper/current${query}${query ? '&' : '?'}t=${stamp}`;
     }
 
     async function loadSavedWallpaper() {
       try {
-        const wsParam = (selectedWorkspace && selectedWorkspace !== 'all') ? `?workspace=${encodeURIComponent(selectedWorkspace)}` : '';
-        const res = await fetch(`/api/wallpaper/settings${wsParam}`);
+        const query = wallpaperQuery();
+        const res = await fetch(`/api/wallpaper/settings${query}`);
         if (!res.ok) return;
         savedSettings = await res.json();
-        
-        savedSettings.blur = (savedSettings.blur !== undefined && savedSettings.blur !== null) ? parseInt(savedSettings.blur, 10) : 0;
-        savedSettings.dim = (savedSettings.dim !== undefined && savedSettings.dim !== null) ? parseInt(savedSettings.dim, 10) : 20;
-        savedSettings.card_blur = (savedSettings.card_blur !== undefined && savedSettings.card_blur !== null) ? parseInt(savedSettings.card_blur, 10) : 16;
-        savedSettings.card_dim = (savedSettings.card_dim !== undefined && savedSettings.card_dim !== null) ? parseInt(savedSettings.card_dim, 10) : 65;
-
-        const t = savedSettings.timestamp || Date.now();
-        const sep = wsParam ? '&' : '?';
-        applyVisuals(
-          `/api/wallpaper/current${wsParam}${sep}t=${t}`,
-          savedSettings.blur,
-          savedSettings.dim,
-          savedSettings.card_blur,
-          savedSettings.card_dim,
-          true
-        );
+        const num = (v, d) => (v !== undefined && v !== null) ? parseInt(v, 10) : d;
+        savedSettings.blur = num(savedSettings.blur, 0);
+        savedSettings.dim = num(savedSettings.dim, 20);
+        savedSettings.card_blur = num(savedSettings.card_blur, 16);
+        savedSettings.card_dim = num(savedSettings.card_dim, 65);
+        applyVisuals(currentWallpaperUrl(query, savedSettings.timestamp || Date.now()),
+          savedSettings.blur, savedSettings.dim, savedSettings.card_blur, savedSettings.card_dim, true);
         updateStatusLabel();
       } catch (e) {
         console.warn('Failed to load wallpaper settings:', e);
@@ -1591,36 +647,9 @@
     }
 
     function updateStatusLabel() {
-      const el = document.getElementById('footer-status-label');
-      if (!el) return;
-      if (previewState) {
-        el.textContent = `Staged: ${previewState.name}`;
-        el.style.color = '#38bdf8';
-      } else {
-        el.textContent = `Active: ${savedSettings.name || 'Current Wallpaper'}`;
-        el.style.color = 'var(--text-muted)';
-      }
-    }
-
-    function updateBlur(val) {
-      document.documentElement.style.setProperty('--wp-blur', `${val}px`);
-      const el = document.getElementById('blur-val');
-      if (el) el.textContent = `${val}px`;
-    }
-    function updateDim(val) {
-      document.documentElement.style.setProperty('--wp-dim', (val / 100).toFixed(2));
-      const el = document.getElementById('dim-val');
-      if (el) el.textContent = `${val}%`;
-    }
-    function updateCardBlur(val) {
-      document.documentElement.style.setProperty('--card-blur', `${val}px`);
-      const el = document.getElementById('card-blur-val');
-      if (el) el.textContent = `${val}px`;
-    }
-    function updateCardDim(val) {
-      document.documentElement.style.setProperty('--card-dim', (val / 100).toFixed(2));
-      const el = document.getElementById('card-dim-val');
-      if (el) el.textContent = `${val}%`;
+      document.getElementById('footer-status-label').textContent = previewState
+        ? `Not saved yet: ${previewState.name}`
+        : (savedSettings.name || 'No wallpaper chosen');
     }
 
     function openWallpaperModal() {
@@ -1632,17 +661,8 @@
 
     function closeWallpaperModal(revert = false) {
       if (revert) {
-        const wsParam = (selectedWorkspace && selectedWorkspace !== 'all') ? `?workspace=${encodeURIComponent(selectedWorkspace)}` : '';
-        const sep = wsParam ? '&' : '?';
-        const t = savedSettings.timestamp || Date.now();
-        applyVisuals(
-          savedSettings.name ? `/api/wallpaper/current${wsParam}${sep}t=${t}` : null,
-          savedSettings.blur,
-          savedSettings.dim,
-          savedSettings.card_blur,
-          savedSettings.card_dim,
-          true
-        );
+        applyVisuals(savedSettings.name ? currentWallpaperUrl(wallpaperQuery(), savedSettings.timestamp || Date.now()) : null,
+          savedSettings.blur, savedSettings.dim, savedSettings.card_blur, savedSettings.card_dim, true);
       }
       previewState = null;
       document.querySelectorAll('.preset-thumb').forEach(el => el.classList.remove('active'));
@@ -1651,7 +671,6 @@
 
     async function loadPresetsList() {
       const grid = document.getElementById('presets-grid');
-      if (!grid) return;
       try {
         const res = await fetch('/api/wallpapers');
         if (!res.ok) return;
@@ -1674,106 +693,67 @@
       }
     }
 
+    function sliderValues() {
+      const read = id => parseInt(document.getElementById(`${id}-slider`).value, 10);
+      return { blur: read('blur'), dim: read('dim'), card_blur: read('card-blur'), card_dim: read('card-dim') };
+    }
+
     function startPreview(type, data, previewUrl, name) {
       previewState = { type, data, previewUrl, name };
-      const bSlider = document.getElementById('blur-slider');
-      const dSlider = document.getElementById('dim-slider');
-      const cbSlider = document.getElementById('card-blur-slider');
-      const cdSlider = document.getElementById('card-dim-slider');
-
-      const curBlur = bSlider ? parseInt(bSlider.value, 10) : savedSettings.blur;
-      const curDim = dSlider ? parseInt(dSlider.value, 10) : savedSettings.dim;
-      const curCardBlur = cbSlider ? parseInt(cbSlider.value, 10) : savedSettings.card_blur;
-      const curCardDim = cdSlider ? parseInt(cdSlider.value, 10) : savedSettings.card_dim;
-
-      applyVisuals(previewUrl, curBlur, curDim, curCardBlur, curCardDim, false);
+      const v = sliderValues();
+      applyVisuals(previewUrl, v.blur, v.dim, v.card_blur, v.card_dim, false);
       updateStatusLabel();
     }
 
     async function confirmApplyWallpaper() {
       const saveBtn = document.getElementById('btn-save-appearance');
-      if (saveBtn) {
-        saveBtn.disabled = true;
-        saveBtn.innerHTML = '<span>⏳</span><span>Saving…</span>';
-      }
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving…';
 
-      const bSlider = document.getElementById('blur-slider');
-      const dSlider = document.getElementById('dim-slider');
-      const cbSlider = document.getElementById('card-blur-slider');
-      const cdSlider = document.getElementById('card-dim-slider');
-
-      const blur = bSlider ? parseInt(bSlider.value, 10) : (savedSettings.blur !== undefined ? savedSettings.blur : 0);
-      const dim = dSlider ? parseInt(dSlider.value, 10) : (savedSettings.dim !== undefined ? savedSettings.dim : 20);
-      const card_blur = cbSlider ? parseInt(cbSlider.value, 10) : (savedSettings.card_blur !== undefined ? savedSettings.card_blur : 16);
-      const card_dim = cdSlider ? parseInt(cdSlider.value, 10) : (savedSettings.card_dim !== undefined ? savedSettings.card_dim : 65);
-
+      const { blur, dim, card_blur, card_dim } = sliderValues();
       const targetWs = (selectedWorkspace && selectedWorkspace !== 'all') ? selectedWorkspace : null;
       const wsQuery = targetWs ? `&workspace=${encodeURIComponent(targetWs)}` : '';
 
       try {
         let newTimestamp = Math.floor(Date.now() / 1000);
-        let newName = (previewState && previewState.name) ? previewState.name : (savedSettings.name || 'wallpaper.png');
+        const newName = (previewState && previewState.name) ? previewState.name : (savedSettings.name || '');
 
+        let res;
         if (previewState && previewState.type === 'file') {
-          const res = await fetch(`/api/wallpaper/upload?blur=${blur}&dim=${dim}&card_blur=${card_blur}&card_dim=${card_dim}&name=${encodeURIComponent(previewState.name)}${wsQuery}`, {
+          res = await fetch(`/api/wallpaper/upload?blur=${blur}&dim=${dim}&card_blur=${card_blur}&card_dim=${card_dim}&name=${encodeURIComponent(previewState.name)}${wsQuery}`, {
             method: 'POST',
             body: previewState.data
           });
-          if (!res.ok) throw new Error("Upload failed: " + res.statusText);
-          const json = await res.json();
-          newTimestamp = json.timestamp || newTimestamp;
         } else if (previewState && (previewState.type === 'path' || previewState.type === 'name')) {
-          const payload = {
-            blur, dim, card_blur, card_dim,
-            workspace: targetWs
-          };
+          const payload = { blur, dim, card_blur, card_dim, workspace: targetWs };
           if (previewState.type === 'path') payload.path = previewState.data;
           if (previewState.type === 'name') payload.name = previewState.data;
-
-          const res = await fetch('/api/wallpaper/set', {
+          res = await fetch('/api/wallpaper/set', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
-          if (!res.ok) throw new Error("Apply wallpaper failed: " + res.statusText);
-          const json = await res.json();
-          newTimestamp = json.timestamp || newTimestamp;
         } else {
-          // No image change staged; update slider visual settings only
-          const res = await fetch('/api/wallpaper/settings', {
+          res = await fetch('/api/wallpaper/settings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ blur, dim, card_blur, card_dim, workspace: targetWs })
           });
-          if (!res.ok) throw new Error("Save settings failed: " + res.statusText);
-          const json = await res.json();
-          newTimestamp = json.timestamp || newTimestamp;
         }
+        if (!res.ok) throw new Error(res.statusText);
+        const json = await res.json();
+        newTimestamp = json.timestamp || newTimestamp;
 
-        savedSettings = {
-          name: newName,
-          blur,
-          dim,
-          card_blur,
-          card_dim,
-          timestamp: newTimestamp,
-          workspace_id: targetWs || 'core'
-        };
-
-        const wsParam = targetWs ? `?workspace=${encodeURIComponent(targetWs)}` : '';
-        const sep = wsParam ? '&' : '?';
-        applyVisuals(`/api/wallpaper/current${wsParam}${sep}t=${newTimestamp}`, blur, dim, card_blur, card_dim, true);
-
+        savedSettings = { name: newName, blur, dim, card_blur, card_dim, timestamp: newTimestamp, workspace_id: targetWs || 'core' };
+        applyVisuals(currentWallpaperUrl(wallpaperQuery(), newTimestamp), blur, dim, card_blur, card_dim, true);
         previewState = null;
         updateStatusLabel();
         document.getElementById('wallpaper-dialog').close();
       } catch (err) {
-        alert("Failed to save appearance: " + (err.message || err));
+        alert('Failed to save appearance: ' + (err.message || err));
       } finally {
-        if (saveBtn) {
-          saveBtn.disabled = false;
-          saveBtn.innerHTML = '<span>💾</span><span>Apply & Save Appearance</span>';
-        }
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save';
       }
     }
 
@@ -1789,11 +769,8 @@
             const canvas = document.createElement('canvas');
             canvas.width = width;
             canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, width, height);
-            canvas.toBlob((blob) => {
-              resolve(blob || file);
-            }, 'image/jpeg', 0.88);
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', 0.88);
             return;
           }
           resolve(file);
@@ -1804,80 +781,38 @@
     }
 
     async function handleSystemFile(e) {
-      let file = null;
-      if (e.target && e.target.files && e.target.files.length > 0) {
-        file = e.target.files[0];
-      } else if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        file = e.dataTransfer.files[0];
-      }
+      const files = (e.target && e.target.files) || (e.dataTransfer && e.dataTransfer.files);
+      const file = files && files[0];
       if (!file) return;
-      const optimizedBlob = await optimizeImageFile(file);
-      const url = URL.createObjectURL(optimizedBlob);
-      startPreview('file', optimizedBlob, url, file.name);
+      const optimized = await optimizeImageFile(file);
+      startPreview('file', optimized, URL.createObjectURL(optimized), file.name);
     }
 
     function loadHostPath() {
       const val = document.getElementById('host-path-input').value.trim();
       if (!val) return;
-      const previewUrl = `/api/wallpaper/preview_host?path=${encodeURIComponent(val)}`;
-      startPreview('path', val, previewUrl, val.split('/').pop());
+      startPreview('path', val, `/api/wallpaper/preview_host?path=${encodeURIComponent(val)}`, val.split('/').pop());
     }
 
-    // ── Fetch System & Platform Stats ──
-    async function loadSystemStats() {
-      if (isPublicScope) return;
-      try {
-        const res = await fetch('/api/system');
-        if (!res.ok) return;
-        const data = await res.json();
-        const statPlatformRam = document.getElementById('stat-platform-ram');
-        const statPlatformSub = document.getElementById('stat-platform-sub');
-        if (statPlatformRam && data.platform_ram_str) {
-          statPlatformRam.textContent = `${data.platform_ram_str} RAM`;
-          statPlatformRam.title = data.platform_ram_cache_free ? 'Anonymous memory of the core containers (file cache excluded)' : 'As reported by the engine, including file cache';
-        }
-        if (statPlatformSub && data.platform_containers) {
-          const names = data.platform_containers.map(c => c.name.replace(/^om_/, '')).join(' + ');
-          statPlatformSub.textContent = names ? `${names.toUpperCase()} Core` : 'Core Ingress & UI';
-          statPlatformSub.title = data.platform_containers.map(c => `${c.name}: ${c.memory_str}`).join(' | ');
-        }
-      } catch (err) {
-        console.error("Failed to load system stats:", err);
-      }
-    }
-
-    // ── Zen Mode Toggle ──
     function toggleZenMode() {
-      document.body.classList.toggle('zen-mode');
-      const isZen = document.body.classList.contains('zen-mode');
-      document.getElementById('zen-icon').textContent = isZen ? '🕶️' : '👁️';
+      const on = document.body.classList.toggle('zen-mode');
+      document.getElementById('zen-btn').setAttribute('aria-pressed', on);
+      try { localStorage.setItem('om-focus', on ? '1' : ''); } catch (e) { /* private window */ }
     }
 
-    // ── Initialize (Concurrent Parallel Loading) ──
     async function init() {
-      const dropzone = document.querySelector('.dropzone-box');
-      if (dropzone) {
-        dropzone.addEventListener('dragover', (e) => {
-          e.preventDefault();
-          dropzone.classList.add('dragover');
-        });
-        dropzone.addEventListener('dragleave', () => {
-          dropzone.classList.remove('dragover');
-        });
-        dropzone.addEventListener('drop', (e) => {
-          e.preventDefault();
-          dropzone.classList.remove('dragover');
-          handleSystemFile(e);
-        });
-      }
+      const dropzone = document.getElementById('wp-dropzone');
+      dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+      dropzone.addEventListener('drop', (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); handleSystemFile(e); });
+      try { if (localStorage.getItem('om-focus')) toggleZenMode(); } catch (e) { /* private window */ }
 
-      document.getElementById('stat-ingress').textContent = `Port ${frontPort()}`;
       await loadWorkspaces();
       await Promise.all([loadServices(), loadSavedWallpaper(), loadSystemStats()]);
       setInterval(() => {
         loadWorkspaces(); // the tabs' counts follow the services
         loadServices();
-        if (!isPublicScope) loadSystemStats();
+        loadSystemStats();
       }, 3000);
     }
 
@@ -1890,14 +825,12 @@
       on('zen-btn', 'click', () => toggleZenMode());
       on('wp-close-btn', 'click', () => closeWallpaperModal(true));
       on('wp-cancel-btn', 'click', () => closeWallpaperModal(true));
+      on('wallpaper-dialog', 'cancel', () => closeWallpaperModal(true));
       on('wp-dropzone', 'click', () => document.getElementById('system-file-input').click());
       on('system-file-input', 'change', handleSystemFile);
       on('host-path-input', 'keydown', e => { if (e.key === 'Enter') loadHostPath(); });
       on('wp-load-btn', 'click', () => loadHostPath());
-      on('card-blur-slider', 'input', e => updateCardBlur(e.target.value));
-      on('card-dim-slider', 'input', e => updateCardDim(e.target.value));
-      on('blur-slider', 'input', e => updateBlur(e.target.value));
-      on('dim-slider', 'input', e => updateDim(e.target.value));
+      Object.keys(visual).forEach(slider => on(`${slider}-slider`, 'input', e => updateVisual(slider, e.target.value)));
       on('btn-save-appearance', 'click', () => confirmApplyWallpaper());
     }
     bindHandlers();

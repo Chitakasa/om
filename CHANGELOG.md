@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### A new dashboard (2026-12-03)
+- Redesigned as a calm app launcher: services as tiles grouped by workspace, what needs attention first, one status
+  line, the same colours as the control panel, light or dark as the system is, and tiles that stay readable over any
+  wallpaper. Search, workspace tabs, focus mode, wallpapers and the public view work as before.
+
 ### Each account's om follows a new install (2026-12-03)
 - After a system-wide install, every other user had to restart their dashboard or core by hand. Each account's om now
   catches up by itself, at its self-heal run or its next `om start`, `restart`, `reload`, `update` or `om status`: it
