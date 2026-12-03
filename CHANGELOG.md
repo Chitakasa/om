@@ -1,25 +1,25 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 — 2026-12-03
+
+The first published release. The core has run for real on Linux (Arch, rootless Podman), also from the published single
+binary installed system-wide; macOS, Windows, other Linux setups, two-machine sync and public domains against a real
+certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` was published again the same day with the
+fixes in the first two sections below; `om version` names the commit, and rerunning the install line replaces an
+earlier copy.
 
 ### Ports for a second om, and build commits (2026-12-03)
 - When something else holds om's ports, `om setup` and `om core start` in a terminal offer a free set (front door and
   all three port blocks) and save it. A second user's `om setup` leaves VPN trust and the firewall to the first.
 - `om version` names the commit the binary was built from, so two builds of one version can be told apart.
 
-### `om list --prune` says which networks it had to leave
+### `om list --prune` says which networks it had to leave (2026-12-03)
 - A network that containers still use is never forced away, but prune said nothing and had already forgotten those
   containers. It now names the network, the containers and the command that removes them.
 - On Linux, `om firewall apply` and `remove` ask before touching rules another user's om installed (without a
   terminal they leave them).
 - A taken port now explains the second-user case, and the docs name all five port settings it needs, not two.
 - Guide: `om rename` starts running services again at once, also with signed deploys.
-
-## 1.0.0 — 2026-12-03
-
-The first published release. The core has run for real on Linux (Arch, rootless Podman), also from the published single
-binary installed system-wide; macOS, Windows, other Linux setups, two-machine sync and public domains against a real
-certificate authority are not verified yet (docs/REMAINING.md).
 
 ### om is one file (2026-12-03)
 - The binary carries the core's compose file and the documents. Install with one line (`install.sh` piped to `sh`,
