@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,30 +16,6 @@ func TestOnlyAccountsOfTheContainersCanWrite(t *testing.T) {
 	}
 	if _, known := containerCanBe(0, 1001, sub, "nobody-here"); known {
 		t.Error("no range must read as unknown")
-	}
-}
-
-func TestForeignFolders(t *testing.T) {
-	root := filepath.FromSlash("/ws")
-	bind := func(src string, ro bool) any {
-		return map[string]any{"type": "bind", "source": filepath.FromSlash(src), "read_only": ro}
-	}
-	cfg := map[string]map[string]any{"d": {"services": map[string]any{"app": map[string]any{"volumes": []any{
-		bind("/ws/data", false), bind("/ws/ro", true), bind("/elsewhere", false), bind("/ws/open", false), bind("/ws/mine", false),
-		map[string]any{"type": "volume", "source": "named"},
-	}}}}}
-	owner := func(p string) (uint32, fs.FileMode, bool) {
-		switch filepath.Base(p) {
-		case "open":
-			return 0, 0o777, true
-		case "mine":
-			return 1001, 0o755, true
-		}
-		return 0, 0o755, true
-	}
-	got := foreignFolders(root, cfg, owner, func(uid uint32) bool { return uid == 1001 })
-	if len(got) != 1 || got[0] != "app\t"+filepath.FromSlash("/ws/data")+"\t0" {
-		t.Error(got)
 	}
 }
 

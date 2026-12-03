@@ -360,7 +360,6 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 		configs[t.Dir] = a.composeConfig(rt, cf, env)
 		cfgOnly[t.Dir] = configs[t.Dir].cfg
 	}
-	a.warnForeignData(root, cfgOnly)
 	if _, err := a.Syncer.SyncCaddyRoutes(root, rt, false, cfgOnly); err != nil {
 		return false, Die("%s", err)
 	}
@@ -396,6 +395,7 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 			ok = false
 		}
 	}
+	a.checkDataFolders(rt, root, cfgOnly, env) // after the start: the images are here
 	a.Core.ReloadCaddy(rt, wsID, false)
 	a.warnExposedPorts(rt, wsID)
 	for _, problem := range links.Sync(links.Runner(a.Run), rt) {

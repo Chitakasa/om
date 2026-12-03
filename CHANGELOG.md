@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Data folders an app cannot write (2026-12-03)
+- An app that runs as a user of its own could not write a data folder you created, and `om start` said nothing. It now
+  names the folder and offers to hand it to that user (`podman unshare chown`; only untracked data folders inside the
+  workspace, only on a yes). For a folder of another account it prints the `sudo` command and the user number.
+
 ### A new dashboard (2026-12-03)
 - Redesigned as a calm app launcher: services as tiles grouped by workspace, what needs attention first, one status
   line, the same colours as the control panel, light or dark as the system is, and tiles that stay readable over any
