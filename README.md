@@ -130,7 +130,7 @@ are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-checkpoints-at-a-glance);
 | :--- | :--- |
 | **Linux** | ✅ rootless — verified end-to-end · ❌ rootful (om stops: see below) |
 | **macOS** | 🧪 Podman machine |
-| **Windows** | 🧪 Podman Desktop |
+| **Windows** | 🧪 Windows 11 or later, Podman Desktop |
 
 ✅ verified live (full probe suite) · 🧪 designed for, not yet verified on a real machine · ❌ not supported on Linux: a rootful engine (it runs as root: om's core containers drop every capability and could not write your state folders; `om core start` refuses it and `om doctor` fails it). Use rootless Podman. **Docker is not supported:** om runs on Podman only.
 

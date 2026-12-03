@@ -72,7 +72,7 @@ Podman's VM. Windows may show an administrator prompt, and a missing WSL needs `
 Without such a package manager (winget is usually unavailable over SSH) it says what to do by hand.
 
 **Podman on macOS and Windows** runs in a Linux VM. macOS: `brew install podman docker-compose`, `podman machine init`,
-`podman machine start`. Windows: install [Podman Desktop](https://podman-desktop.io) at the PC itself (its installers
+`podman machine start`. Windows (11 or later, which Podman's current release needs; `om setup` says so on an older one): install [Podman Desktop](https://podman-desktop.io) at the PC itself (its installers
 show prompts) and let it set up Podman, its machine and Compose. Then, in a new terminal, `om setup`; until the engine
 answers it ends with `Setup is NOT finished` and the steps that are left.
 

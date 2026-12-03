@@ -95,6 +95,9 @@ func (a *App) setupEngine() (string, *unfinished) {
 		return "", &unfinished{what, steps}
 	}
 	if _, err := a.LookPath(rt); err != nil {
+		if what, steps, old := a.oldWindows(); old { // installing it here would be no use
+			return stop(what, steps...)
+		}
 		want := []string{"podman", "compose"}
 		if _, err := a.LookPath("git"); err != nil {
 			want = append(want, "git")
@@ -124,6 +127,9 @@ func (a *App) setupEngine() (string, *unfinished) {
 			return stop("The Podman VM is not running", manual...)
 		}
 		if (fresh && a.Passthrough([]string{rt, "machine", "init"}, "", nil) != 0) || a.Passthrough([]string{rt, "machine", "start"}, "", nil) != 0 {
+			if what, steps, old := a.oldWindows(); old {
+				return stop(what, steps...)
+			}
 			if a.GOOS == "windows" {
 				manual = append([]string{"if WSL is missing: run `wsl --install` in an administrator PowerShell, then restart the PC"}, manual...)
 			}

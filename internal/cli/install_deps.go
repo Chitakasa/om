@@ -1,8 +1,36 @@
 package cli
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 )
+
+// windows11 is the first build of Windows 11, which Podman's current Windows guide asks for.
+const windows11 = 22000
+
+var windowsVersion = regexp.MustCompile(`(\d+)\.\d+\.(\d+)`)
+
+// oldWindows reports a Windows older than Podman supports, with what to do instead. A version that cannot be read is
+// not called old. Setup asks only when Podman is missing or its VM does not start: one that works is left alone.
+func (a *App) oldWindows() (what string, steps []string, old bool) {
+	if a.GOOS != "windows" {
+		return "", nil, false
+	}
+	r := a.Run([]string{"cmd", "/c", "ver"})
+	m := windowsVersion.FindStringSubmatch(r.Stdout)
+	if r.Code != 0 || m == nil {
+		return "", nil, false
+	}
+	major, _ := strconv.Atoi(m[1])
+	build, _ := strconv.Atoi(m[2])
+	if major > 10 || (major == 10 && build >= windows11) {
+		return "", nil, false
+	}
+	return "This Windows (version " + m[0] + ") is older than Podman supports: it needs Windows 11", []string{
+		"upgrade this PC to Windows 11, at the PC and with an administrator account",
+		"or leave om off this PC: run it on a Linux machine and open its apps in this PC's browser"}, true
+}
 
 // composeProblem says why `<rt> compose` cannot serve om: it is missing, or it is podman-compose, which cannot print
 // the resolved configuration as JSON (the deploy gate and the routes read that).

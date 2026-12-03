@@ -7,6 +7,10 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### `om setup` names a Windows too old for Podman (2026-12-03)
+- On a Windows older than 11 without a working Podman, setup offered install steps that could not succeed. It now
+  says the version is too old, installs nothing, and names the ways on. A Podman that already works is left alone.
+
 ### `om setup` installs what is missing (2026-12-03)
 - After one question it installs Podman, docker-compose v2 and git with winget, Homebrew, apt, dnf or pacman, and on
   macOS and Windows creates and starts Podman's VM. Without a terminal, or without such a manager, it names the steps.

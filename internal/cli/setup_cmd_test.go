@@ -126,3 +126,33 @@ func TestPodmanComposeIsNotEnough(t *testing.T) {
 		t.Error(p)
 	}
 }
+
+func TestSetupNamesAWindowsTooOldForPodman(t *testing.T) {
+	for ver, old := range map[string]bool{
+		"\r\nMicrosoft Windows [Version 10.0.18363.1500]\r\n": true, "Microsoft Windows [Version 6.1.7601]": true,
+		"Microsoft Windows [Version 10.0.22631.4317]": false, "something else": false,
+	} {
+		a, out, calls := setupApp(t, "y\n")
+		a.GOOS = "windows"
+		a.LookPath = func(name string) (string, error) {
+			if name == "winget" {
+				return name, nil
+			}
+			return "", errors.New("missing")
+		}
+		a.Run = func(c []string) state.Result {
+			if strings.Join(c, " ") == "cmd /c ver" {
+				return state.Result{Stdout: ver}
+			}
+			return state.Result{Code: 1}
+		}
+		_, missing := a.setupEngine()
+		if missing == nil {
+			t.Fatal(ver)
+		}
+		offered := strings.Contains(strings.Join(*calls, "\n"), "winget install")
+		if strings.Contains(missing.what, "needs Windows 11") != old || offered == old {
+			t.Errorf("%q: %s (install offered: %v)\n%s", ver, missing.what, offered, out.String())
+		}
+	}
+}
