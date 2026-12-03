@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/Chitakasa/om/internal/state"
 )
 
 var update = flag.Bool("update", false, "rewrite the generated reference docs")
@@ -33,7 +35,11 @@ func sandboxApp(t testing.TB) *App {
 	t.Setenv("OM_CONFIG_DIR", filepath.Join(base, "config"))
 	t.Setenv("XDG_RUNTIME_DIR", filepath.Join(base, "run")) // decrypted secrets (Age) live here: never the real one
 	t.Setenv("NO_COLOR", "1")
-	return NewApp("test", strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	a := NewApp("test", strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	a.Sched.Home = filepath.Join(base, "user") // scheduled jobs live under the home folder: never the real one
+	a.Sched.Sudo, a.FW.Sudo = func([]string) bool { return false }, func([]string) bool { return false }
+	a.Sched.Run = func([]string) state.Result { return state.Result{Code: 1} } // nor the real service manager
+	return a
 }
 
 func TestReferenceDocs(t *testing.T) {
