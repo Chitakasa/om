@@ -193,6 +193,9 @@ func (r Registry) readStream() map[string]StreamEntry {
 		e := StreamEntry{HostPort: hp, ContainerPort: cp, Scope: strField(m, "scope", "private"), Log: strField(m, "log", "on")}
 		if s, ok := intField(m, "slot"); ok {
 			e.Slot = &s
+			if s >= 0 && s < state.StreamPortSlots { // a slot follows OM_STREAM_PORT_BASE, wherever it was given
+				e.HostPort = state.StreamPortBase + s
+			}
 		}
 		out[k] = e
 	}

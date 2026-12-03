@@ -115,8 +115,8 @@ type App struct {
 	Exe      string         // the running binary
 	Releases release.Source // where published binaries come from
 	Build    string         // the commit this binary was built from ("" when unknown)
-	// PortTaken reports that something on this machine answers on a port.
-	PortTaken  func(port int) bool
+	// PortTaken reports that a port is held: on a host address, or with "" anywhere on this machine.
+	PortTaken  func(host string, port int) bool
 	portsAsked bool
 }
 

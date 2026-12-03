@@ -1,11 +1,16 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net"
+	"runtime"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Chitakasa/om/internal/py"
@@ -27,14 +32,89 @@ func (s portSet) settings() []string {
 		"OM_STREAM_PORT_BASE=" + strconv.Itoa(s.stream)}
 }
 
-// portAnswers reports that something on this machine accepts connections on the port.
-func portAnswers(port int) bool {
-	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), 300*time.Millisecond)
-	if err != nil {
+// portAnswers reports that the port is held: on host, or with host "" anywhere on this machine.
+func portAnswers(host string, port int) bool {
+	p, to := strconv.Itoa(port), host
+	if to == "" {
+		to = "127.0.0.1"
+	}
+	if c, err := net.DialTimeout("tcp", net.JoinHostPort(to, p), 300*time.Millisecond); err == nil {
+		c.Close()
+		return true
+	}
+	if host != "" || runtime.GOOS != "linux" {
 		return false
 	}
-	c.Close()
-	return true
+	// Linux refuses a wildcard listener beside any other: this finds a port held on the LAN or VPN address only
+	l, err := net.Listen("tcp", ":"+p)
+	if err != nil {
+		return errors.Is(err, syscall.EADDRINUSE)
+	}
+	l.Close()
+	return false
+}
+
+// firstTaken returns the lowest held port of a block, or 0. The ports are asked at once: some systems take the whole
+// timeout to refuse a connection.
+func (a *App) firstTaken(from, n int) int {
+	held := make([]bool, n)
+	var wg sync.WaitGroup
+	for i := range held {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			held[i] = a.PortTaken("", from+i)
+		}()
+	}
+	wg.Wait()
+	for i, h := range held {
+		if h {
+			return from + i
+		}
+	}
+	return 0
+}
+
+// takenPorts are the ports this om's core is about to publish that something else holds: those its settings can move
+// (the front door and the three port blocks; the first held port of each) and those they cannot, each with the remedy.
+// A running edge of this om holds its own ports, so those are not asked.
+func (a *App) takenPorts(rt string) (movable, fixed []string) {
+	ask := func(from, n int) {
+		if p := a.firstTaken(from, n); p != 0 {
+			movable = append(movable, strconv.Itoa(p))
+		}
+	}
+	if !a.coreIsMine(rt) {
+		http, https := a.Settings().EdgePorts()
+		ask(http, 1)
+		ask(https, 1)
+		ask(state.PrivatePortBase, state.PortSlots)
+		ask(state.PublicPortBase, state.PortSlots)
+		for _, ip := range a.Settings().Resolve(a.D, a.Det).VPNIPs {
+			for _, p := range []int{8080, 8443} {
+				if a.PortTaken(ip, p) {
+					fixed = append(fixed, fmt.Sprintf("Port %d on the trusted VPN address %s is in use and cannot be moved: untrust that VPN (`om vpn untrust <interface>`).", p, ip))
+				}
+			}
+		}
+	}
+	if !a.Eng.ContainerRunning(rt, state.StreamEdge) {
+		ask(state.StreamPortBase, state.StreamPortSlots)
+		reserved := a.Reg.StreamPorts()
+		keys := make([]string, 0, len(reserved))
+		for k := range reserved {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			p := reserved[k].HostPort
+			inBlock := p >= state.StreamPortBase && p < state.StreamPortBase+state.StreamPortSlots
+			if reserved[k].Slot == nil && !inBlock && a.PortTaken("", p) {
+				fixed = append(fixed, fmt.Sprintf("Raw TCP port %d of %s (om.tcp.port) is in use: change that label, or stop what holds it.", p, k))
+			}
+		}
+	}
+	return movable, fixed
 }
 
 func (a *App) coreIsMine(rt string) bool { return a.Eng.ContainerRunning(rt, state.CoreContainers[0]) }
@@ -44,18 +124,16 @@ func (a *App) anotherOm(rt string) bool {
 	if a.FW.OtherOwner() != "" {
 		return true
 	}
-	return a.PortTaken(settings.DefaultPrivateBase) && (state.PrivatePortBase != settings.DefaultPrivateBase || !a.coreIsMine(rt))
+	return a.PortTaken("", settings.DefaultPrivateBase) && (state.PrivatePortBase != settings.DefaultPrivateBase || !a.coreIsMine(rt))
 }
 
 func (a *App) freePortSet() (portSet, bool) {
 next:
 	for n := 1; n <= 9; n++ {
 		s := nthPortSet(n)
-		if a.PortTaken(s.http) || a.PortTaken(s.https) {
-			continue
-		}
-		for p := s.private; p < s.private+state.PortSlots; p++ { // every om binds its whole private block here
-			if a.PortTaken(p) {
+		for _, b := range [][2]int{{s.http, 1}, {s.https, 1}, {s.private, state.PortSlots}, // every om binds whole blocks
+			{s.public, state.PortSlots}, {s.stream, state.StreamPortSlots}} {
+			if a.firstTaken(b[0], b[1]) != 0 {
 				continue next
 			}
 		}
@@ -67,27 +145,31 @@ next:
 // offerFreePorts, before this om's core starts in a terminal: when something else holds its ports (another user's om,
 // a web server), it offers a free set and saves it. Without a terminal nothing changes: the failed start explains.
 func (a *App) offerFreePorts(rt string) {
-	if !a.Interactive || a.portsAsked || a.coreIsMine(rt) {
+	if !a.Interactive || a.portsAsked {
 		return
 	}
-	http, https := a.Settings().EdgePorts()
-	var taken []string
-	for _, p := range []int{http, https, state.PrivatePortBase} {
-		if a.PortTaken(p) {
-			taken = append(taken, strconv.Itoa(p))
-		}
+	taken, fixed := a.takenPorts(rt)
+	if len(taken) == 0 && len(fixed) == 0 {
+		return
+	}
+	a.portsAsked = true
+	for _, f := range fixed {
+		a.p("  \033[33m⚠ %s\033[0m", f)
 	}
 	if len(taken) == 0 {
 		return
 	}
-	a.portsAsked = true
 	a.p("  \033[33m⚠ Port(s) %s are in use (another user's om, or another server).\033[0m", strings.Join(taken, ", "))
 	s, ok := a.freePortSet()
 	if !ok {
 		a.p("    No free set of ports found; see docs/TROUBLESHOOTING.md.")
 		return
 	}
-	fmt.Fprintf(a.Out, "  Use free ones instead? http %d, https %d, service ports from %d [Y/n] ", s.http, s.https, s.private)
+	http, https := a.Settings().EdgePorts()
+	if a.coreIsMine(rt) || (a.firstTaken(http, 1) == 0 && a.firstTaken(https, 1) == 0) {
+		s.http, s.https = http, https // the front door is not the problem: it stays
+	}
+	fmt.Fprintf(a.Out, "  Use free ones instead? http %d, https %d, port blocks from %d, %d and %d [Y/n] ", s.http, s.https, s.private, s.public, s.stream)
 	line, err := a.In.ReadString('\n')
 	if answer := strings.ToLower(py.Strip(line)); (err != nil && line == "") || (answer != "" && answer != "y" && answer != "yes") {
 		a.p("    Ports left as they are.")

@@ -5,8 +5,14 @@
 The first published release. The core has run for real on Linux (Arch, rootless Podman), also from the published single
 binary installed system-wide; macOS, Windows, other Linux setups, two-machine sync and public domains against a real
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` was published again the same day with the
-fixes in the first two sections below; `om version` names the commit, and rerunning the install line replaces an
+fixes in the first three sections below; `om version` names the commit, and rerunning the install line replaces an
 earlier copy.
+
+### Every port om publishes is checked (2026-12-03)
+- The free-port offer looked only at the front door and the private block, so a start still failed on a taken raw TCP
+  port (`[::1]:22000`). It now checks all three blocks, the reserved `om.tcp.port` ports and a trusted VPN's
+  8080/8443, also where something listens on the LAN or VPN address only; ports it cannot move are named.
+- A raw TCP service's default port follows `OM_STREAM_PORT_BASE`; one registered earlier kept the old block.
 
 ### Ports for a second om, and build commits (2026-12-03)
 - When something else holds om's ports, `om setup` and `om core start` in a terminal offer a free set (front door and

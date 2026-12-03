@@ -158,3 +158,16 @@ func TestEgressNetworksUnknownVsEmpty(t *testing.T) {
 		t.Fatal("nil forgets")
 	}
 }
+
+func TestAStreamSlotFollowsItsBlock(t *testing.T) {
+	r := newReg(t)
+	if _, err := r.AssignStreamSlots("w", map[string]StreamMeta{"db": {ContainerPort: 5432}}); err != nil {
+		t.Fatal(err)
+	}
+	priv, pub, stream := state.PrivatePortBase, state.PublicPortBase, state.StreamPortBase
+	defer state.SetPortBases(priv, pub, stream)
+	state.SetPortBases(priv, pub, 25000)
+	if got := r.StreamSlots()["w/db"]; got != 25000 {
+		t.Fatal(got)
+	}
+}

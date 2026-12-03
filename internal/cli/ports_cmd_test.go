@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Chitakasa/om/internal/registry"
 	"github.com/Chitakasa/om/internal/state"
 )
 
@@ -21,7 +22,7 @@ func portsApp(t *testing.T, answer string, taken ...int) (*App, *bytes.Buffer) {
 	for _, p := range taken {
 		held[p] = true
 	}
-	a.PortTaken = func(p int) bool { return held[p] }
+	a.PortTaken = func(_ string, p int) bool { return held[p] }
 	if err := a.Core.EnsureCorePrerequisites(); err != nil {
 		t.Fatal(err)
 	}
@@ -55,5 +56,30 @@ func TestPortsStayOtherwise(t *testing.T) {
 		if http, _ := a.Settings().EdgePorts(); http != 80 {
 			t.Errorf("%s: moved to %d\n%s", name, http, out.String())
 		}
+	}
+}
+
+func TestEveryPublishedPortIsAsked(t *testing.T) {
+	for name, held := range map[string]int{"raw TCP block": 22000, "inside the raw TCP block": 22150, "public block": 21007} {
+		t.Run(name, func(t *testing.T) { // the bases are process state: each case restores them
+			a, out := portsApp(t, "\n", held)
+			a.offerFreePorts("podman")
+			_, _, stream, _ := a.Settings().PortBases()
+			if http, _ := a.Settings().EdgePorts(); http != 80 || stream != 25000 {
+				t.Errorf("http %d, stream block %d\n%s", http, stream, out.String())
+			}
+		})
+	}
+}
+
+func TestAReservedStreamPortThatIsTakenIsNamed(t *testing.T) {
+	a, out := portsApp(t, "", 25565)
+	port := 25565
+	if _, err := a.Reg.AssignStreamSlots("game", map[string]registry.StreamMeta{"mc": {HostPort: &port, ContainerPort: 25565}}); err != nil {
+		t.Fatal(err)
+	}
+	a.offerFreePorts("podman")
+	if !strings.Contains(out.String(), "25565 of game/mc") || strings.Contains(out.String(), "Use free ones") {
+		t.Error(out.String())
 	}
 }
