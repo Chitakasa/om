@@ -7,6 +7,12 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### The dashboard says what is true (2026-12-03)
+- The workspace tabs' counts were read once and stayed ("0 Online" beside a running service); they refresh now.
+- The ingress tile always said ports 80 and 443; it shows the port the page came through.
+- The workloads tile said "Active & Healthy" when no memory figure existed, also with crashed services; it counts them.
+- A container compose named itself (`project-service-1`) is shown by its service name.
+
 ### `om setup` no longer prints an empty warning (2026-12-03)
 - After applying the firewall successfully, `om setup` printed a lone warning sign: the command's successful exit was
   read as an error. A step that fails without a message of its own is now named.

@@ -1000,7 +1000,7 @@
         <div class="metric-icon-box" style="color: #38bdf8;">🌐</div>
         <div class="metric-info">
           <span class="metric-label">Universal Ingress</span>
-          <span class="metric-value">Ports 80 & 443</span>
+          <span class="metric-value" id="stat-ingress">--</span>
           <span class="metric-sub">RFC 6761 DNS Active</span>
         </div>
       </div>
@@ -1193,6 +1193,11 @@
       }
     }
 
+    // The front door's port is whatever this page came through (OM_HTTP_PORT, OM_HTTPS_PORT): nothing is assumed.
+    function frontPort() {
+      return location.port || (location.protocol === 'https:' ? '443' : '80');
+    }
+
     // ── Load Workspaces & Configure Subdomain Scoping ──
     async function loadWorkspaces() {
       try {
@@ -1248,7 +1253,7 @@
             document.getElementById('portal-subtitle').textContent = `Workspace Capsule · ${matchedWs.id}`;
             document.getElementById('scoped-workspace-banner').style.display = 'flex';
             document.getElementById('scoped-name').textContent = matchedWs.name;
-            document.getElementById('scoped-path').textContent = `${matchedWs.path || matchedWs.id} · Ingress: Port ${matchedWs.http_port || 80}`;
+            document.getElementById('scoped-path').textContent = `${matchedWs.path || matchedWs.id} · Ingress: Port ${frontPort()}`;
             document.getElementById('workspace-tabs').style.display = 'none';
             document.getElementById('overview-strip').style.display = 'none';
             return;
@@ -1337,7 +1342,11 @@
         ? (totalMemBytes >= 1024**3
             ? `${(totalMemBytes / (1024**3)).toFixed(2)} GB RAM`
             : `${(totalMemBytes / (1024**2)).toFixed(1)} MB RAM`)
-        : 'Active & Healthy';
+        : '';
+      const crashedCount = services.filter(s => s.state === 'exited' && s.exit_code !== 0).length;
+      const stoppedCount = totalCount - runningCount;
+      const workloadNote = [crashedCount ? `${crashedCount} crashed` : '', totalMemStr ? `Total: ${totalMemStr}` : ''].filter(Boolean).join(' · ')
+        || (stoppedCount ? `${stoppedCount} not running` : 'All running');
 
       // Update Header Badges & Metrics
       if (isPublicScope) {
@@ -1348,7 +1357,7 @@
         if (serviceCountEl) serviceCountEl.textContent = `${runningCount} Online • ${totalCount} Total`;
         if (statRunning) statRunning.textContent = `${runningCount} / ${totalCount}`;
         const statRunningSub = document.getElementById('stat-running-sub');
-        if (statRunningSub) statRunningSub.textContent = `Total: ${totalMemStr}`;
+        if (statRunningSub) statRunningSub.textContent = workloadNote;
       }
 
       grid.innerHTML = '';
@@ -1862,9 +1871,11 @@
         });
       }
 
+      document.getElementById('stat-ingress').textContent = `Port ${frontPort()}`;
       await loadWorkspaces();
       await Promise.all([loadServices(), loadSavedWallpaper(), loadSystemStats()]);
       setInterval(() => {
+        loadWorkspaces(); // the tabs' counts follow the services
         loadServices();
         if (!isPublicScope) loadSystemStats();
       }, 3000);

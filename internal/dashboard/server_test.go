@@ -187,3 +187,16 @@ func TestDeclaredRoutesAreServed(t *testing.T) {
 		t.Errorf("an undeclared API path answers %d", resp.StatusCode)
 	}
 }
+
+func TestComposeNamedContainersAreShownByTheirService(t *testing.T) {
+	compose := map[string]string{"com.docker.compose.project": "my-photos", "com.docker.compose.service": "my-photos"}
+	for raw, want := range map[string]string{"my-photos-my-photos-1": "my-photos", "my-photos_my-photos_2": "my-photos 2",
+		"my-photos_web": "web", "my-photos-my-photos-x": "web"} {
+		if got := shownName(raw, "web", compose); got != want {
+			t.Errorf("%s: %q, want %q", raw, got, want)
+		}
+	}
+	if got := shownName("a-b-1", "a-b-1", nil); got != "a-b-1" {
+		t.Error(got)
+	}
+}

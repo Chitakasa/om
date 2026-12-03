@@ -931,6 +931,25 @@ func portList(c map[string]any) []map[string]any {
 	return out
 }
 
+// shownName is what an unlabelled container is called: for one compose named itself (project-service-1), its service
+// (and its number from the second replica on); otherwise the container's name without the workspace.
+func shownName(raw, clean string, labels map[string]string) string {
+	project, svc := labels["com.docker.compose.project"], labels["com.docker.compose.service"]
+	if project == "" || svc == "" {
+		return clean
+	}
+	for _, sep := range []string{"-", "_"} {
+		n, ok := strings.CutPrefix(raw, project+sep+svc+sep)
+		if _, err := strconv.Atoi(n); ok && err == nil {
+			if n == "1" {
+				return svc
+			}
+			return svc + " " + n
+		}
+	}
+	return clean
+}
+
 func (s *Server) serviceEntry(c map[string]any, slots map[string]int) *Service {
 	raw := containerName(c)
 	labels := labelMap(c)
@@ -971,7 +990,7 @@ func (s *Server) serviceEntry(c map[string]any, slots map[string]int) *Service {
 	if sl, ok := slots[ws+"/"+clean]; ok {
 		slotp = &sl
 	}
-	def := Title(strings.NewReplacer("-", " ", "_", " ").Replace(clean))
+	def := Title(strings.NewReplacer("-", " ", "_", " ").Replace(shownName(raw, clean, labels)))
 	mb, ms, mp := s.serviceMemory(c, raw)
 	v := &Service{
 		ID: asStr(c["Id"]), Key: clean, Name: lbl(labels, "dashboard.name", def), Icon: lbl(labels, "dashboard.icon", "📦"),
