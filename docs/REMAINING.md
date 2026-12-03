@@ -1,6 +1,6 @@
 # om — Remaining before a public release
 
-State on 2026-11-21: om 1.0.0, the repository is public but no release is tagged. On the author's machine (Arch Linux, rootless Podman 5 with pasta,
+State on 2026-12-03: om 1.0.0 is published (sections 0 and 8). The rest of this introduction is from 2026-11-21. On the author's machine (Arch Linux, rootless Podman 5 with pasta,
 nftables, systemd, Tailscale) the Python version's `om doctor` ran 38 checks with no failure and one warning (a service in permanent
 egress audit mode), all 377 tests passed and `ruff check` was clean (the Go version is in section 0). Everything below is either unverified elsewhere, an open decision, or a known limit that users
 must be told about. Items are ordered by how much they block a release.
@@ -18,8 +18,8 @@ om is now one Go binary. The Python version is no longer in the tree (removed 20
 5. **Coverage:** the library is at 88%, the command layer at 64% and the whole program at 79% of statements (floors in `ci.yml`: 80%, 55%, 70%). The figure merges the unit tests with the end-to-end scenarios, which run the binary with coverage counters (`OM_E2E_COVERDIR`).
 6. **Not ported one by one:** the Python unit tests of `securitycmds` (login and secret flows with a mocked engine), `settingscmd`, `exposure` wording and `test_cli.py`'s small cases are covered by the e2e scenario and the golden replays, not by their own Go tests. Their risky inputs (hostile names, labels, snippets, settings) are in `internal/attacks`.
 7. **The Python tests are gone with the Python program.** What they checked lives on in Go: the docs, the CI workflows and the installers against the repository in `internal/repocheck` (which also fails if a `.py` file or a Python call returns), the rest in the library tests and the end-to-end scenarios. The Python suite can still be run from the old commit (`git worktree add ../om-python 9b19235`).
-8. **Installers:** `install.sh` and `install.ps1` run on a Linux, a macOS and a Windows runner (CI job `installers`, a throwaway HOME): they build the binary with Go; with Go hidden they download it from a local stand-in for the release, check its SHA-256 and install it; with a wrong checksum they refuse and install nothing. The first Windows run found that `install.ps1` did not parse (a UTF-8 em dash read as ANSI by PowerShell 5.1: the file is ASCII now, and a repocheck test keeps it so). Not covered: the real download URL and the real `SHA256SUMS` of a release (none exists yet), the optional steps that need sudo or a terminal (sysctl, firewall, signing key), and any engine on macOS and Windows.
-9. **Releases:** no release exists yet, so `install.sh` on a machine without Go has nothing to download until the first tag (`CONTRIBUTING.md`, "Releasing").
+8. **Installers:** `install.sh` and `install.ps1` run on a Linux, a macOS and a Windows runner (CI job `installers`, a throwaway HOME): they build the binary with Go; with Go hidden they download it from a local stand-in for the release, check its SHA-256 and install it; with a wrong checksum they refuse and install nothing. The first Windows run found that `install.ps1` did not parse (a UTF-8 em dash read as ANSI by PowerShell 5.1: the file is ASCII now, and a repocheck test keeps it so). The real download URL and the real `SHA256SUMS` were checked by hand on Linux amd64 (2026-12-03). Not covered: the optional steps that need sudo or a terminal (sysctl, firewall, signing key), and any engine on macOS and Windows.
+9. **Releases:** `v1.0.0` is published (2026-12-03) and has been published again under the same number with later fixes (`CONTRIBUTING.md`, "Releasing"). Installs from before 2026-12-03's last publication do not see a republished release with `om upgrade`: rerun the install line once.
 
 ---
 
@@ -72,9 +72,9 @@ Use a clean machine or user. Engine: Podman (macOS: a running `podman machine`; 
 Podman Desktop with compose). Record the OS, engine version and `om version`. Run the steps in
 order on each platform; a VM does everything except step 8 (it needs a second device on a real LAN).
 
-1. **Install.** macOS: `git clone https://github.com/Chitakasa/om.git ~/.om && ~/.om/install.sh`. Windows
-   (PowerShell): clone to `$HOME\.om`, then `powershell -ExecutionPolicy Bypass -File $HOME\.om\install.ps1`
-   and open a new terminal. Pass: no traceback, `om version` prints.
+1. **Install.** macOS: `curl -fsSL https://github.com/Chitakasa/om/releases/latest/download/install.sh | sh`. Windows
+   (PowerShell): `irm https://github.com/Chitakasa/om/releases/latest/download/install.ps1 | iex`, then open a new
+   terminal. Pass: no error, `om version` prints.
 2. **Core.** `om core start`, `om core status`. Pass: `om_caddy`, `om_router`, `om_egress`, `om_sockguard`
    and `om_dashboard` run (this exercises the router's unix socket shared by two containers in the VM).
 3. **Sample workspace.** `mkdir om-live-test; cd om-live-test; om init; om add web; om start; om routes`.

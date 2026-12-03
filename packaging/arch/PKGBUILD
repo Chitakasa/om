@@ -1,6 +1,6 @@
 # Arch package of om from the main branch: makepkg -si, then `om setup`
 pkgname=om-git
-pkgver=1.0.0rc1
+pkgver=1.0.0
 pkgrel=1
 pkgdesc='Zero-daemon workspace orchestrator on rootless Podman and Caddy'
 arch=('x86_64' 'aarch64')

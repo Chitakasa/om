@@ -87,26 +87,48 @@ func (s Source) Latest(pre bool) (string, error) {
 	return strings.TrimPrefix(one.Tag, "v"), nil
 }
 
+func (s Source) base(version string) string {
+	if s.Base != "" {
+		return s.Base
+	}
+	return repo + "/releases/download/v" + version
+}
+
+// Sum is the SHA-256 the release version lists for its file name.
+func (s Source) Sum(version, name string) (string, error) {
+	sums, err := s.read(s.base(version) + "/SHA256SUMS")
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(sums), "\n") {
+		if f := strings.Fields(line); len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
+			return strings.ToLower(f[0]), nil
+		}
+	}
+	return "", fmt.Errorf("the release's SHA256SUMS does not list %s", name)
+}
+
+// FileSum is the SHA-256 of a file.
+func FileSum(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 // Fetch downloads the file name of the release version to dest, only if its SHA-256 matches the release's list.
 func (s Source) Fetch(version, name, dest string) error {
-	base := s.Base
-	if base == "" {
-		base = repo + "/releases/download/v" + version
-	}
-	sums, err := s.read(base + "/SHA256SUMS")
+	want, err := s.Sum(version, name)
 	if err != nil {
 		return err
 	}
-	want := ""
-	for _, line := range strings.Split(string(sums), "\n") {
-		if f := strings.Fields(line); len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
-			want = strings.ToLower(f[0])
-		}
-	}
-	if want == "" {
-		return fmt.Errorf("the release's SHA256SUMS does not list %s", name)
-	}
-	body, err := s.Get(base + "/" + name)
+	body, err := s.Get(s.base(version) + "/" + name)
 	if err != nil {
 		return err
 	}

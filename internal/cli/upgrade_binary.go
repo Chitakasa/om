@@ -19,21 +19,39 @@ func (a *App) upgradeBinary(ns Namespace) error {
 	}
 	probe.Close()
 	os.Remove(probe.Name())
-	want := strings.TrimPrefix(ns.Str("release"), "v")
+	suffix := ""
+	if a.GOOS == "windows" {
+		suffix = ".exe"
+	}
+	name := "om-" + a.GOOS + "-" + runtime.GOARCH + suffix
+	want, again := strings.TrimPrefix(ns.Str("release"), "v"), false
 	if want == "" {
 		if want, err = a.Releases.Latest(strings.Contains(a.Version, "-")); err != nil {
 			return Die("Cannot ask for the newest release: %s", err)
 		}
 		if !release.Newer(want, a.Version) {
-			a.p("\033[32m✓ om is up to date (%s).\033[0m", a.Version)
-			return nil
+			if want == a.Version { // a release can be published again under its number: its checksum tells
+				published, err := a.Releases.Sum(want, name)
+				if err != nil {
+					return Die("Cannot ask for the newest release: %s", err)
+				}
+				own, err := release.FileSum(a.Exe)
+				if err != nil {
+					return Die("Cannot read %s: %s", a.Exe, err)
+				}
+				again = own != published
+			}
+			if !again {
+				a.p("\033[32m✓ om is up to date (%s).\033[0m", a.Version)
+				return nil
+			}
 		}
 	}
-	suffix := ""
-	if a.GOOS == "windows" {
-		suffix = ".exe"
+	if again {
+		a.p("  This binary is not the published %s: replacing it with that one", want)
+	} else {
+		a.p("  %s → %s", a.Version, want)
 	}
-	a.p("  %s → %s", a.Version, want)
 	if a.GOOS != "linux" { // the dashboard container's build, before anything is replaced
 		sidecar := "om-linux-" + runtime.GOARCH
 		if err := a.Releases.Fetch(want, sidecar, filepath.Join(dir, sidecar)); err != nil {
@@ -44,7 +62,7 @@ func (a *App) upgradeBinary(ns Namespace) error {
 	if a.GOOS == "windows" {
 		dest += ".new"
 	}
-	if err := a.Releases.Fetch(want, "om-"+a.GOOS+"-"+runtime.GOARCH+suffix, dest); err != nil {
+	if err := a.Releases.Fetch(want, name, dest); err != nil {
 		return Die("Not upgraded: %s", err)
 	}
 	if a.GOOS == "windows" { // a running program cannot be overwritten, but it can be renamed

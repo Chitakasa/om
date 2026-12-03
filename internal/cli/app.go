@@ -363,7 +363,7 @@ func (a *App) linuxBinary() (string, error) {
 	if p := filepath.Join(filepath.Dir(a.Exe), name); isRegular(p) {
 		return p, nil
 	}
-	cached := filepath.Join(a.D.State, "cache", name+"-"+a.Version)
+	cached := filepath.Join(a.D.State, "cache", name+"-"+a.Version+"-"+a.Build) // the commit: a version can be published again
 	if isRegular(cached) {
 		return cached, nil
 	}

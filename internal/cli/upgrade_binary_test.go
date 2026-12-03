@@ -47,7 +47,7 @@ func TestUpgradeSwapsTheBinaryForACheckedRelease(t *testing.T) {
 
 func TestUpgradeKeepsTheBinaryOtherwise(t *testing.T) {
 	for _, c := range []struct{ latest, content, err string }{
-		{"1.1.0", "tampered", "checksum"}, {"1.0.0", "new", ""}, {"0.9.0", "new", ""},
+		{"1.1.0", "tampered", "checksum"}, {"0.9.0", "new", ""},
 	} {
 		a, _, ran := binaryApp(t, c.latest, c.content)
 		err := a.cmdUpgrade(Namespace{})
@@ -56,6 +56,19 @@ func TestUpgradeKeepsTheBinaryOtherwise(t *testing.T) {
 		}
 		if b, _ := os.ReadFile(a.Exe); string(b) != "old" || len(*ran) != 0 {
 			t.Errorf("%s/%s: binary %q, ran %v", c.latest, c.content, b, *ran)
+		}
+	}
+}
+
+func TestUpgradeTakesTheSameVersionPublishedAgain(t *testing.T) {
+	for installed, replaced := range map[string]bool{"new": false, "old": true} { // "new" is what the release lists
+		a, out, ran := binaryApp(t, "1.0.0", "new")
+		os.WriteFile(a.Exe, []byte(installed), 0o755)
+		if err := a.cmdUpgrade(Namespace{}); err != nil {
+			t.Fatal(err, out.String())
+		}
+		if b, _ := os.ReadFile(a.Exe); string(b) != "new" || (len(*ran) != 0) != replaced {
+			t.Errorf("%s: binary %q, ran %v\n%s", installed, b, *ran, out.String())
 		}
 	}
 }

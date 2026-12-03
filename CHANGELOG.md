@@ -4,9 +4,13 @@
 
 The first published release. The core has run for real on Linux (Arch, rootless Podman), also from the published single
 binary installed system-wide; macOS, Windows, other Linux setups, two-machine sync and public domains against a real
-certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` was published again the same day with the
-fixes in the first three sections below; `om version` names the commit, and rerunning the install line replaces an
-earlier copy.
+certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
+fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
+
+### `om upgrade` takes a republished release (2026-12-03)
+- With the same version published again, `om upgrade` said "up to date". It now compares its own SHA-256 with the
+  release's and replaces a binary that differs (also one built locally from that version). The Arch package starts at
+  1.0.0, and the documents name the published installers.
 
 ### Every port om publishes is checked (2026-12-03)
 - The free-port offer looked only at the front door and the private block, so a start still failed on a taken raw TCP

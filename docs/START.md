@@ -24,7 +24,7 @@ On Linux and macOS the installer asks where to put om: only for you (`~/.local/b
 A pre-release is not "latest": take its installer from its own address (`…/releases/download/vX.Y.Z-rc.N/install.sh`).
 From a checkout, `./install.sh` (Windows: `install.ps1`) builds with Go instead of downloading.
 
-om is one file. The installer downloads it, checks its SHA-256, puts it in `~/.local/bin` and runs `om setup`, which
+om is one file. The installer downloads it, checks its SHA-256, puts it where you chose (Windows: `~/.local/bin`) and runs `om setup`, which
 checks the engine and compose and asks before each step that changes your machine (rootless ports, signed git
 commits, which VPN to trust, starting the core, starting at boot, the host firewall). You can run `om setup` again
 any time. Open a new terminal, then check the install:

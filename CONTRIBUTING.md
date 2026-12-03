@@ -91,6 +91,12 @@ setting or a label.
    entry to its notes.
 6. Check CI on the tag, then run the published installer as a fresh user, and `om version` and `om doctor`.
 
+**Publishing the same version again** (the author keeps it at `1.0.0` for now): with `main` green, add the change to that
+version's `CHANGELOG.md` entry, move the signed tag (`git tag -f -s vX.Y.Z -m "om X.Y.Z"`), delete the release
+(`gh release delete vX.Y.Z`) and force-push the tag (`git push --force origin refs/tags/vX.Y.Z`). The old binaries and
+tag are gone from GitHub, a copy cached by `go install` no longer matches, and the install line fails until the
+workflow has published again. `om upgrade` sees the new binary by its checksum.
+
 `internal/repocheck` fails if the changelog has no entry for the current `Version`.
 
 ## Pull requests
