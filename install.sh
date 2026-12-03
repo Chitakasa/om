@@ -109,7 +109,9 @@ main() {
 
     unset OM_HOME                    # an older install set it: the binary now carries its own files
     # piped from curl, the questions come from the terminal; a script run with no input stays without questions
-    if [ ! -f "$0" ] && (: </dev/tty) 2>/dev/null; then "$OM_BIN" setup </dev/tty; else "$OM_BIN" setup; fi
+    # an unfinished setup (no engine yet) has said what is missing; om itself is installed
+    if [ ! -f "$0" ] && (: </dev/tty) 2>/dev/null; then "$OM_BIN" setup </dev/tty; else "$OM_BIN" setup; fi ||
+        say "om is installed; setup is not finished (see above)."
 }
 
 main "$@"

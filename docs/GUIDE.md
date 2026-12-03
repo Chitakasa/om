@@ -66,6 +66,11 @@ start it at boot and apply the host firewall. Without a terminal it changes noth
 **Moving an older `~/.om` install:** `git -C ~/.om pull && ~/.om/install.sh`. It replaces the wrapper with the binary;
 settings, state and workspaces stay. When it asks, let it restart the core; `~/.om` is then only a source checkout.
 
+**Podman on macOS and Windows** runs in a Linux VM. macOS: `brew install podman docker-compose`, `podman machine init`,
+`podman machine start`. Windows: install [Podman Desktop](https://podman-desktop.io) at the PC itself (its installers
+show prompts) and let it set up Podman, its machine and Compose. Then, in a new terminal, `om setup`; until the engine
+answers it ends with `Setup is NOT finished` and the steps that are left.
+
 **After an update** every account follows by itself, also when someone else installed it system-wide: at its next
 self-heal run (`om boot enable`) or `om start`, its scheduled jobs and dashboard move to the new om, and its core
 restarts when the core's files changed.

@@ -31,6 +31,9 @@ core/caddy/conf.d/*
 # The Go program's build output (install.sh builds or downloads om here; the Linux build is the dashboard container's)
 /build/
 
+# The release workflow's output: untracked files would stamp every binary built after the first as modified
+/dist/
+
 # Go coverage and CI render output
 cover*.out
 cover-e2e/

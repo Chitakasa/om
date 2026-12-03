@@ -17,6 +17,12 @@ const unprivilegedPorts = "net.ipv4.ip_unprivileged_port_start=80"
 func (a *App) ok(format string, v ...any)   { a.p("  \033[32m✓\033[0m "+format, v...) }
 func (a *App) warn(format string, v ...any) { a.p("  \033[33m⚠\033[0m "+format, v...) }
 
+// unfinished is what keeps setup from being done, and the steps that fix it.
+type unfinished struct {
+	what  string
+	steps []string
+}
+
 // runOm runs one om command in this process, as if typed. A command that only says its exit code is judged by it.
 func (a *App) runOm(args ...string) error {
 	ns, err := a.Parser.Parse(args)
@@ -38,7 +44,7 @@ func (a *App) runOm(args ...string) error {
 // without a terminal the answer is no. Running it again is safe.
 func (a *App) cmdSetup() error {
 	a.p("\n\033[1mom setup\033[0m  (om %s)\n", a.Version)
-	rt := a.setupEngine()
+	rt, missing := a.setupEngine()
 	if a.GOOS == "linux" {
 		a.setupPorts()
 	}
@@ -67,54 +73,59 @@ func (a *App) cmdSetup() error {
 	if rt != "" {
 		a.setupCore(rt, second)
 	}
-	a.p("\n\033[32m✓ Setup done.\033[0m  Next:")
-	a.p("    cd <your project folder> && om init && om add web && om start")
+	if missing != nil { // said in words, not only in colour: a terminal over SSH may show none
+		a.p("\n\033[31m✗ Setup is NOT finished: %s.\033[0m\n  om is installed, but cannot run anything until this is fixed:", missing.what)
+		for i, step := range append(missing.steps, "om setup") {
+			a.p("    %d. %s", i+1, step)
+		}
+		a.p("")
+		return Exit(1)
+	}
+	a.p("\n\033[32m✓ Setup done.\033[0m  Next, in your project folder:")
+	a.p("    om init\n    om add web\n    om start")
 	a.p("    om doctor     # verifies everything, with a fix for any problem\n")
 	return nil
 }
 
 // setupEngine returns the engine once it answers, else "" after saying what is missing.
-func (a *App) setupEngine() string {
+func (a *App) setupEngine() (string, *unfinished) {
 	rt := a.Runtime()
+	stop := func(what string, steps ...string) (string, *unfinished) {
+		a.warn("%s", what)
+		return "", &unfinished{what, steps}
+	}
 	if _, err := a.LookPath(rt); err != nil {
 		switch a.GOOS {
 		case "windows":
 			if _, err := a.LookPath("winget"); err == nil && a.Confirm("  Podman is missing. Install it now with winget?") {
 				a.Passthrough([]string{"winget", "install", "-e", "--id", "RedHat.Podman"}, "", nil)
-				a.warn("Open a new terminal and run `om setup` again.")
-				return ""
+				return stop("Podman was just installed; this terminal does not see it yet", "open a new terminal")
 			}
-			a.warn("Podman is missing: install it from https://podman.io, then run `om setup` again.")
+			return stop("Podman is missing", "install Podman Desktop (https://podman-desktop.io) at this PC and let it set up Podman, its machine and Compose", "open a new terminal")
 		case "darwin":
-			a.warn("Podman is missing: `brew install podman` (or https://podman.io), then run `om setup` again.")
-		default:
-			a.warn("Podman is missing: install podman and a compose provider with your package manager, then run `om setup` again.")
+			return stop("Podman is missing", "brew install podman docker-compose", "podman machine init", "podman machine start")
 		}
-		return ""
+		return stop("Podman is missing", "install podman and a compose provider with your package manager")
 	}
 	if a.Run([]string{rt, "info"}).Code != 0 {
 		if a.GOOS != "darwin" && a.GOOS != "windows" {
-			a.warn("%s is installed but not responding: `%s info` shows why.", rt, rt)
-			return ""
+			return stop(rt+" is installed but not responding", rt+" info    (shows why)")
 		}
 		if strings.TrimSpace(a.Run([]string{rt, "machine", "list", "--format", "{{.Name}}"}).Stdout) == "" {
 			if !a.Confirm("  Podman needs its Linux VM. Create it now (downloads an image)?") {
-				a.warn("Later: `podman machine init`, `podman machine start`, `om setup`.")
-				return ""
+				return stop("Podman has no Linux VM yet", "podman machine init", "podman machine start")
 			}
 			a.Passthrough([]string{rt, "machine", "init"}, "", nil)
 		}
 		if !a.Confirm("  Start the Podman VM now?") || a.Passthrough([]string{rt, "machine", "start"}, "", nil) != 0 {
-			a.warn("The Podman VM is not running: `podman machine start`, then `om setup`.")
-			return ""
+			return stop("The Podman VM is not running", "podman machine start")
 		}
 	}
 	a.ok("Engine: %s", rt)
 	if a.Run([]string{rt, "compose", "version"}).Code != 0 {
-		a.warn("`%s compose` is missing: install a compose provider (docker-compose v2 or podman-compose).", rt)
-		return ""
+		return stop("`"+rt+" compose` is missing", "install a compose provider: docker-compose v2 or podman-compose (Podman Desktop offers Compose)")
 	}
-	return rt
+	return rt, nil
 }
 
 // setupPorts lets rootless containers answer on 80/443.

@@ -7,6 +7,12 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### An unfinished setup says so (2026-12-03)
+- Without a working Podman, `om setup` ended with "Setup done". It now ends with `Setup is NOT finished`, what is
+  missing and the numbered steps, in words (colour may not show over SSH); the installers still install om.
+- The next steps are one command per line: `&&` is not valid in Windows PowerShell 5.1.
+- Release binaries other than Linux x86-64 called themselves `+changes`: the release's output folder is ignored now.
+
 ### Data folders an app cannot write (2026-12-03)
 - An app that runs as a user of its own could not write a data folder you created, and `om start` said nothing. It now
   names the folder and offers to hand it to that user (`podman unshare chown`; only untracked data folders inside the

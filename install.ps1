@@ -68,3 +68,5 @@ if (($env:Path -split ";") -notcontains $binDir) { $env:Path += ";$binDir" }
 Write-Host "  OK  Installed: $omBin ($(& $omBin version))"
 Remove-Item Env:OM_HOME -ErrorAction SilentlyContinue   # an older install set it: the binary carries its own files
 & $omBin setup
+# an unfinished setup (no engine yet) has said what is missing; om itself is installed
+if ($LASTEXITCODE -ne 0) { Write-Host "  om is installed; setup is NOT finished (see above)."; $global:LASTEXITCODE = 0 }

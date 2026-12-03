@@ -39,13 +39,13 @@ func setupApp(t *testing.T, answers string) (*App, *bytes.Buffer, *[]string) {
 
 func TestSetupWithoutATerminalChangesNothingOfTheSystem(t *testing.T) {
 	a, out, calls := setupApp(t, "")
-	if err := a.cmdSetup(); err != nil {
-		t.Fatal(err)
+	if err := a.cmdSetup(); err == nil {
+		t.Fatal("setup without an engine read as finished")
 	}
 	if got := strings.Join(*calls, "\n"); strings.Contains(got, "TTY") || strings.Contains(got, "sudo") {
 		t.Errorf("ran:\n%s", got)
 	}
-	for _, want := range []string{"Podman is missing", "sudo sh -c", "git is missing", "Setup done"} {
+	for _, want := range []string{"Podman is missing", "sudo sh -c", "git is missing", "Setup is NOT finished: Podman is missing", "2. om setup"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in\n%s", want, out.String())
 		}
@@ -57,9 +57,7 @@ func TestSetupWithoutATerminalChangesNothingOfTheSystem(t *testing.T) {
 
 func TestSetupAllowsThePortsOnAYes(t *testing.T) {
 	a, _, calls := setupApp(t, "y\n")
-	if err := a.cmdSetup(); err != nil {
-		t.Fatal(err)
-	}
+	a.cmdSetup() // no engine here: it ends unfinished
 	if got := strings.Join(*calls, "\n"); !strings.Contains(got, "TTY sudo sh -c echo net.ipv4.ip_unprivileged_port_start=80") {
 		t.Errorf("ran:\n%s", got)
 	}
