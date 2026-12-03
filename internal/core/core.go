@@ -316,7 +316,11 @@ func (c *Core) Up(runtime string, recreate, quiet bool) (bool, error) {
 	}
 	c.removeRetiredParts(runtime)
 	c.Eng.ReviveZombies(runtime) // compose would treat a container with a dead process as already running
-	return c.finishUp(runtime, c.composeUp(runtime, recreate)), nil
+	up := c.finishUp(runtime, c.composeUp(runtime, recreate))
+	if up {
+		c.rememberProgram()
+	}
+	return up, nil
 }
 
 // finishUp checks that the core stays up and attaches the router to every workspace, always both: compose may have

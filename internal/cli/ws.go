@@ -360,6 +360,7 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 		configs[t.Dir] = a.composeConfig(rt, cf, env)
 		cfgOnly[t.Dir] = configs[t.Dir].cfg
 	}
+	a.warnForeignData(root, cfgOnly)
 	if _, err := a.Syncer.SyncCaddyRoutes(root, rt, false, cfgOnly); err != nil {
 		return false, Die("%s", err)
 	}

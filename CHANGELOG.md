@@ -7,6 +7,16 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Each account's om follows a new install (2026-12-03)
+- After a system-wide install, every other user had to restart their dashboard or core by hand. Each account's om now
+  catches up by itself, at its self-heal run or its next `om start`, `restart`, `reload`, `update` or `om status`: it
+  points its scheduled jobs at the new program, refreshes the dashboard, and restarts the core when the core's files
+  changed (a few seconds without ingress). Installed binaries only; a checkout is left to you.
+- A first start on a machine whose ports are taken uses free ones and says which, without asking.
+- `om start` names a data folder a service cannot write because another account owns it, with the commands to fix it.
+- Fix: a container restarted by the self-heal or sync job lost its monitor when the job ended, and then looked up
+  forever. The units now say `KillMode=process`; existing ones are updated.
+
 ### The dashboard says what is true (2026-12-03)
 - The workspace tabs' counts were read once and stayed ("0 Online" beside a running service); they refresh now.
 - The ingress tile always said ports 80 and 443; it shows the port the page came through.

@@ -165,9 +165,16 @@ func (a *App) coreRestartContainers(rt string, names []string) error {
 }
 
 func (a *App) coreHeal(rt string) error {
-	done, err := a.Core.Heal(rt)
-	if err != nil {
-		return Die("%s", err)
+	followed, later := a.followInstall(true)
+	done := ""
+	if !later { // the run that rewrote its own unit starts no containers: the next one does
+		var err error
+		if done, err = a.Core.Heal(rt); err != nil {
+			return Die("%s", err)
+		}
+	}
+	if followed != "" {
+		done = strings.TrimSuffix(followed+"; "+done, "; ")
 	}
 	// What heal had to fix (not the one-run wait before an address change): at most once an hour per message
 	var fixed []string

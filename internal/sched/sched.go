@@ -100,7 +100,7 @@ func (s *Sched) Schedule(name string, args []string, everyMinutes int, descripti
 	switch {
 	case s.linux() && s.hasSystemctl():
 		d := s.systemdUserDir()
-		svc := "[Unit]\nDescription=" + description + "\n\n[Service]\nType=oneshot\nEnvironment=" + unitArg("OM_HOME="+s.OMHome) +
+		svc := "[Unit]\nDescription=" + description + "\n\n[Service]\nType=oneshot\n" + killMode + "\nEnvironment=" + unitArg("OM_HOME="+s.OMHome) +
 			"\nExecStart=" + unitExec(cmd) + "\n"
 		if err := write(filepath.Join(d, "om-"+name+".service"), svc); err != nil {
 			return false, err
@@ -214,7 +214,7 @@ func (s *Sched) WatchEnable() (bool, error) {
 	if !(s.linux() && s.hasSystemctl()) {
 		return false, nil
 	}
-	text := "[Unit]\nDescription=om container watcher (instant recovery)\n\n[Service]\nType=simple\nEnvironment=" + unitArg("OM_HOME="+s.OMHome) +
+	text := "[Unit]\nDescription=om container watcher (instant recovery)\n\n[Service]\nType=simple\n" + killMode + "\nEnvironment=" + unitArg("OM_HOME="+s.OMHome) +
 		"\nExecStart=" + unitExec(s.cmd([]string{"core", "watch"})) + "\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n"
 	if err := write(filepath.Join(s.systemdUserDir(), "om-watch.service"), text); err != nil {
 		return false, err
@@ -310,6 +310,10 @@ var (
 	reTaskToRun    = regexp.MustCompile(`(?m)^Task To Run:\s*(.*?)\s*$`)
 )
 
+// killMode is in every unit that starts containers: when a unit ends, systemd would otherwise kill the monitor
+// (conmon) of a container started inside it, and the container then looks up forever.
+const killMode = "KillMode=process"
+
 // Refresh points the jobs that already exist at the om that is installed now and returns the names it changed. A job
 // left by an older om names a program that is gone (the Python version's jobs ran `python3 .../bin/om`), and a timer
 // that calls a missing file fails every time it fires, silently. Only the command is rewritten: the timers, their
@@ -337,10 +341,13 @@ func (s *Sched) Refresh() []string {
 				continue
 			}
 			want := "ExecStart=" + unitExec(s.cmd(u.args))
-			if reExecStart.FindString(string(b)) == want {
+			text := reExecStart.ReplaceAllLiteralString(string(b), want)
+			if !strings.Contains(text, "\n"+killMode+"\n") {
+				text = strings.Replace(text, "[Service]\n", "[Service]\n"+killMode+"\n", 1)
+			}
+			if text == string(b) {
 				continue
 			}
-			text := reExecStart.ReplaceAllLiteralString(string(b), want)
 			if write(path, text) != nil {
 				continue
 			}

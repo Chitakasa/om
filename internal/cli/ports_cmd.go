@@ -142,10 +142,12 @@ next:
 	return portSet{}, false
 }
 
-// offerFreePorts, before this om's core starts in a terminal: when something else holds its ports (another user's om,
-// a web server), it offers a free set and saves it. Without a terminal nothing changes: the failed start explains.
+// offerFreePorts, before this om's core starts: when something else holds its ports (another user's om, a web
+// server), an installed om that never started a core takes a free set and says so; later it offers one in a terminal,
+// and without a terminal changes nothing: the failed start explains.
 func (a *App) offerFreePorts(rt string) {
-	if !a.Interactive || a.portsAsked {
+	first := a.D.Embedded && !a.Core.StartedBefore()
+	if (!a.Interactive && !first) || a.portsAsked {
 		return
 	}
 	taken, fixed := a.takenPorts(rt)
@@ -169,11 +171,16 @@ func (a *App) offerFreePorts(rt string) {
 	if a.coreIsMine(rt) || (a.firstTaken(http, 1) == 0 && a.firstTaken(https, 1) == 0) {
 		s.http, s.https = http, https // the front door is not the problem: it stays
 	}
-	fmt.Fprintf(a.Out, "  Use free ones instead? http %d, https %d, port blocks from %d, %d and %d [Y/n] ", s.http, s.https, s.private, s.public, s.stream)
-	line, err := a.In.ReadString('\n')
-	if answer := strings.ToLower(py.Strip(line)); (err != nil && line == "") || (answer != "" && answer != "y" && answer != "yes") {
-		a.p("    Ports left as they are.")
-		return
+	chosen := fmt.Sprintf("http %d, https %d, port blocks from %d, %d and %d", s.http, s.https, s.private, s.public, s.stream)
+	if first {
+		a.p("  First start here, so om takes free ones: %s (`om config` changes them).", chosen)
+	} else {
+		fmt.Fprintf(a.Out, "  Use free ones instead? %s [Y/n] ", chosen)
+		line, err := a.In.ReadString('\n')
+		if answer := strings.ToLower(py.Strip(line)); (err != nil && line == "") || (answer != "" && answer != "y" && answer != "yes") {
+			a.p("    Ports left as they are.")
+			return
+		}
 	}
 	out := a.Out
 	for _, kv := range s.settings() {

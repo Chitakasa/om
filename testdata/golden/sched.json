@@ -7,7 +7,7 @@
   "result": true,
   "stdout": "",
   "files": {
-   ".config/systemd/user/om-autosync.service": "[Unit]\nDescription=om scheduled GitOps sync\n\n[Service]\nType=oneshot\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"sync\" \"--scheduled\"\n",
+   ".config/systemd/user/om-autosync.service": "[Unit]\nDescription=om scheduled GitOps sync\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"sync\" \"--scheduled\"\n",
    ".config/systemd/user/om-autosync.timer": "[Unit]\nDescription=om scheduled GitOps sync (timer)\n\n[Timer]\nOnBootSec=2min\nOnActiveSec=2min\nOnUnitActiveSec=1min\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n"
   },
   "calls": [
@@ -53,7 +53,7 @@
   "result": false,
   "stdout": "",
   "files": {
-   ".config/systemd/user/om-heal.service": "[Unit]\nDescription=om core self-heal\n\n[Service]\nType=oneshot\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"heal\"\n",
+   ".config/systemd/user/om-heal.service": "[Unit]\nDescription=om core self-heal\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"heal\"\n",
    ".config/systemd/user/om-heal.timer": "[Unit]\nDescription=om core self-heal (timer)\n\n[Timer]\nOnBootSec=30s\nOnActiveSec=30s\nOnUnitActiveSec=2min\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n"
   },
   "calls": [
@@ -85,7 +85,7 @@
   "result": false,
   "stdout": "",
   "files": {
-   ".config/systemd/user/om-heal.service": "[Unit]\nDescription=x\n\n[Service]\nType=oneshot\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"heal\"\n",
+   ".config/systemd/user/om-heal.service": "[Unit]\nDescription=x\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"heal\"\n",
    ".config/systemd/user/om-heal.timer": "[Unit]\nDescription=x (timer)\n\n[Timer]\nOnBootSec=30s\nOnActiveSec=30s\nOnUnitActiveSec=2min\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n"
   },
   "calls": [
@@ -204,7 +204,7 @@
   "result": true,
   "stdout": "",
   "files": {
-   ".config/systemd/user/om-autosync.service": "[Unit]\nDescription=om scheduled GitOps sync\n\n[Service]\nType=oneshot\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"sync\" \"--scheduled\"\n",
+   ".config/systemd/user/om-autosync.service": "[Unit]\nDescription=om scheduled GitOps sync\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"sync\" \"--scheduled\"\n",
    ".config/systemd/user/om-autosync.timer": "[Unit]\nDescription=om scheduled GitOps sync (timer)\n\n[Timer]\nOnBootSec=2min\nOnActiveSec=2min\nOnUnitActiveSec=1min\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n"
   },
   "calls": [
@@ -237,7 +237,7 @@
   "result": true,
   "stdout": "",
   "files": {
-   ".config/systemd/user/om-watch.service": "[Unit]\nDescription=om container watcher (instant recovery)\n\n[Service]\nType=simple\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"watch\"\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n"
+   ".config/systemd/user/om-watch.service": "[Unit]\nDescription=om container watcher (instant recovery)\n\n[Service]\nType=simple\nKillMode=process\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"watch\"\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n"
   },
   "calls": [
    [
@@ -491,9 +491,9 @@
   "result": true,
   "stdout": "",
   "files": {
-   ".config/systemd/user/om-heal.service": "[Unit]\nDescription=om core self-heal\n\n[Service]\nType=oneshot\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"heal\"\n",
+   ".config/systemd/user/om-heal.service": "[Unit]\nDescription=om core self-heal\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"heal\"\n",
    ".config/systemd/user/om-heal.timer": "[Unit]\nDescription=om core self-heal (timer)\n\n[Timer]\nOnBootSec=30s\nOnActiveSec=30s\nOnUnitActiveSec=2min\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
-   ".config/systemd/user/om-watch.service": "[Unit]\nDescription=om container watcher (instant recovery)\n\n[Service]\nType=simple\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"watch\"\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n"
+   ".config/systemd/user/om-watch.service": "[Unit]\nDescription=om container watcher (instant recovery)\n\n[Service]\nType=simple\nKillMode=process\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"watch\"\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n"
   },
   "calls": [
    [
@@ -554,9 +554,9 @@
   "result": true,
   "stdout": "",
   "files": {
-   ".config/systemd/user/om-heal.service": "[Unit]\nDescription=om core self-heal\n\n[Service]\nType=oneshot\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"heal\"\n",
+   ".config/systemd/user/om-heal.service": "[Unit]\nDescription=om core self-heal\n\n[Service]\nType=oneshot\nKillMode=process\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"heal\"\n",
    ".config/systemd/user/om-heal.timer": "[Unit]\nDescription=om core self-heal (timer)\n\n[Timer]\nOnBootSec=30s\nOnActiveSec=30s\nOnUnitActiveSec=2min\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
-   ".config/systemd/user/om-watch.service": "[Unit]\nDescription=om container watcher (instant recovery)\n\n[Service]\nType=simple\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"watch\"\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n"
+   ".config/systemd/user/om-watch.service": "[Unit]\nDescription=om container watcher (instant recovery)\n\n[Service]\nType=simple\nKillMode=process\nEnvironment=\"OM_HOME=/opt/om-home\"\nExecStart=\"/usr/local/bin/om\" \"with space\" \"q\\\"uote\" \"50%%\" \"core\" \"watch\"\nRestart=always\nRestartSec=3\n\n[Install]\nWantedBy=default.target\n"
   },
   "calls": [
    [

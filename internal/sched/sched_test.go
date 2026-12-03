@@ -199,7 +199,7 @@ func TestRefreshPointsOldJobsAtThisOm(t *testing.T) {
 		if !reflect.DeepEqual(got, []string{"watch", "heal"}) {
 			t.Fatalf("changed %v", got)
 		}
-		if h := read(filepath.Join(d, "om-heal.service")); !strings.Contains(h, "ExecStart=\"/new/om\" \"core\" \"heal\"\n") || !strings.Contains(h, "Environment=\"OM_HOME=/opt/om\"") || strings.Contains(h, "python") {
+		if h := read(filepath.Join(d, "om-heal.service")); !strings.Contains(h, "ExecStart=\"/new/om\" \"core\" \"heal\"\n") || !strings.Contains(h, "Environment=\"OM_HOME=/opt/om\"") || strings.Contains(h, "python") || !strings.Contains(h, "[Service]\nKillMode=process\n") {
 			t.Errorf("heal service:\n%s", h)
 		}
 		if w := read(filepath.Join(d, "om-watch.service")); !strings.Contains(w, "ExecStart=\"/new/om\" \"core\" \"watch\"\n") || !strings.Contains(w, "Restart=always") {
@@ -345,7 +345,7 @@ func TestRefreshRestartsAWatcherOnTheOldBinary(t *testing.T) {
 			s := &Sched{OS: "linux", Home: t.TempDir(), OMHome: "/opt/om", OMCmd: []string{"/new/om"}, Out: &bytes.Buffer{}, ProcRoot: proc,
 				LookPath: func(n string) (string, error) { return "/usr/bin/" + n, nil }, Run: run(&restarted)}
 			// the unit already names this om
-			write(filepath.Join(s.systemdUserDir(), "om-watch.service"), "[Service]\nExecStart=\"/new/om\" \"core\" \"watch\"\n")
+			write(filepath.Join(s.systemdUserDir(), "om-watch.service"), "[Service]\nKillMode=process\nExecStart=\"/new/om\" \"core\" \"watch\"\n")
 			got := s.Refresh()
 			if restarted != tc.want || (len(got) > 0) != tc.want {
 				t.Errorf("restarted=%v changed=%v, want restart=%v", restarted, got, tc.want)
@@ -356,7 +356,7 @@ func TestRefreshRestartsAWatcherOnTheOldBinary(t *testing.T) {
 	var restarted bool
 	s := &Sched{OS: "linux", Home: t.TempDir(), OMCmd: []string{"/new/om"}, Out: &bytes.Buffer{}, ProcRoot: t.TempDir(),
 		LookPath: func(n string) (string, error) { return "/usr/bin/" + n, nil }, Run: run(&restarted)}
-	write(filepath.Join(s.systemdUserDir(), "om-watch.service"), "[Service]\nExecStart=\"/new/om\" \"core\" \"watch\"\n")
+	write(filepath.Join(s.systemdUserDir(), "om-watch.service"), "[Service]\nKillMode=process\nExecStart=\"/new/om\" \"core\" \"watch\"\n")
 	if s.Refresh(); restarted {
 		t.Error("restarted a watcher whose process could not be inspected")
 	}

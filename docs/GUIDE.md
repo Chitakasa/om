@@ -66,6 +66,10 @@ start it at boot and apply the host firewall. Without a terminal it changes noth
 **Moving an older `~/.om` install:** `git -C ~/.om pull && ~/.om/install.sh`. It replaces the wrapper with the binary;
 settings, state and workspaces stay. When it asks, let it restart the core; `~/.om` is then only a source checkout.
 
+**After an update** every account follows by itself, also when someone else installed it system-wide: at its next
+self-heal run (`om boot enable`) or `om start`, its scheduled jobs and dashboard move to the new om, and its core
+restarts when the core's files changed.
+
 **System packages** ship the one binary (Arch: `makepkg -si` in `packaging/arch`); each user then runs `om setup`.
 Update with the package manager, then `om core restart`; `om upgrade` refuses. One core per machine can hold ports
 80/443: for a second user, `om setup` offers a free set of ports ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)).

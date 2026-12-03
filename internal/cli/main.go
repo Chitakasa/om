@@ -285,6 +285,11 @@ func (a *App) Main(args []string) (code int) {
 	// the port blocks are settings: every command that names a service port reads them from here
 	priv, pub, stream, _ := a.Settings().PortBases()
 	state.SetPortBases(priv, pub, stream)
+	if followsInstall(ns) {
+		if note, _ := a.followInstall(false); note != "" {
+			fmt.Fprintln(a.Err, "  ↻ "+note)
+		}
+	}
 	return a.fail(a.Dispatch(ns))
 }
 

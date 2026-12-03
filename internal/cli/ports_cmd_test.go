@@ -3,6 +3,8 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -81,5 +83,15 @@ func TestAReservedStreamPortThatIsTakenIsNamed(t *testing.T) {
 	a.offerFreePorts("podman")
 	if !strings.Contains(out.String(), "25565 of game/mc") || strings.Contains(out.String(), "Use free ones") {
 		t.Error(out.String())
+	}
+}
+
+func TestAFirstStartOfAnInstalledOmTakesFreePortsUnasked(t *testing.T) {
+	a, out := portsApp(t, "", 80)
+	a.Interactive, a.D.Embedded = false, true
+	os.RemoveAll(filepath.Join(a.D.State, "bin"))
+	a.offerFreePorts("podman")
+	if http, _ := a.Settings().EdgePorts(); http != 8081 || !strings.Contains(out.String(), "First start here") {
+		t.Errorf("%d\n%s", http, out.String())
 	}
 }
