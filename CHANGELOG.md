@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### The appearance window survives the file chooser (2026-12-03)
+- Cancelling the file chooser, or a chooser that could not open, closed the whole appearance window. Only Escape and
+  the buttons close it now. A picture can be dropped anywhere on the window, the same picture can be chosen again,
+  and a drop that carries no file says so.
+
 ### `om setup` names a Windows too old for Podman (2026-12-03)
 - On a Windows older than 11 without a working Podman, setup offered install steps that could not succeed. It now
   says the version is too old, installs nothing, and names the ways on. A Podman that already works is left alone.

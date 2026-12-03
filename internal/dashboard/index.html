@@ -783,7 +783,11 @@
     async function handleSystemFile(e) {
       const files = (e.target && e.target.files) || (e.dataTransfer && e.dataTransfer.files);
       const file = files && files[0];
-      if (!file) return;
+      if (!file) {
+        if (e.dataTransfer) document.getElementById('footer-status-label').textContent = 'The browser passed no file along: use the chooser, or the picture\'s path above.';
+        return;
+      }
+      if (e.target && e.target.type === 'file') e.target.value = ''; // choosing the same picture again counts
       const optimized = await optimizeImageFile(file);
       startPreview('file', optimized, URL.createObjectURL(optimized), file.name);
     }
@@ -801,10 +805,12 @@
     }
 
     async function init() {
+      // a picture may be dropped anywhere on the dialog: beside the box the browser would leave the page for it
+      const dialog = document.getElementById('wallpaper-dialog');
       const dropzone = document.getElementById('wp-dropzone');
-      dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
-      dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
-      dropzone.addEventListener('drop', (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); handleSystemFile(e); });
+      dialog.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+      dialog.addEventListener('dragleave', (e) => { if (!dialog.contains(e.relatedTarget)) dropzone.classList.remove('dragover'); });
+      dialog.addEventListener('drop', (e) => { e.preventDefault(); dropzone.classList.remove('dragover'); handleSystemFile(e); });
       try { if (localStorage.getItem('om-focus')) toggleZenMode(); } catch (e) { /* private window */ }
 
       await loadWorkspaces();
@@ -825,7 +831,8 @@
       on('zen-btn', 'click', () => toggleZenMode());
       on('wp-close-btn', 'click', () => closeWallpaperModal(true));
       on('wp-cancel-btn', 'click', () => closeWallpaperModal(true));
-      on('wallpaper-dialog', 'cancel', () => closeWallpaperModal(true));
+      // Escape only: a cancelled or failed file chooser sends the same event, which bubbles up from the file input
+      on('wallpaper-dialog', 'cancel', e => { if (e.target === e.currentTarget) { e.preventDefault(); closeWallpaperModal(true); } });
       on('wp-dropzone', 'click', () => document.getElementById('system-file-input').click());
       on('system-file-input', 'change', handleSystemFile);
       on('host-path-input', 'keydown', e => { if (e.key === 'Enter') loadHostPath(); });
