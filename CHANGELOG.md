@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Wallpapers shown as cards (2026-12-04)
+- The appearance window is wider and shows the wallpapers folder as large picture cards with names, all of them
+  (48 at a time, with a name filter), not only the first 48. A chosen file or path gets a large preview with its
+  size in pixels.
+
 ### The appearance window survives the file chooser (2026-12-03)
 - Cancelling the file chooser, or a chooser that could not open, closed the whole appearance window. Only Escape and
   the buttons close it now. A picture can be dropped anywhere on the window, the same picture can be chosen again,

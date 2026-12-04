@@ -176,10 +176,18 @@
     .slider div { display: flex; justify-content: space-between; }
     .slider input { width: 100%; accent-color: var(--accent); }
     summary { cursor: pointer; font-weight: 600; font-size: 13px; }
-    .presets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; margin-top: 10px; }
-    .preset-thumb { aspect-ratio: 16 / 10; border-radius: 9px; overflow: hidden; border: 2px solid transparent; cursor: pointer; background: var(--chip); }
-    .preset-thumb.active { border-color: var(--accent); }
-    .preset-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .presets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 10px; }
+    .preset-thumb { display: flex; flex-direction: column; padding: 0; border-radius: 12px; overflow: hidden; border: 2px solid var(--line-2); cursor: pointer; background: var(--chip); color: var(--fg-2); font: inherit; }
+    .preset-thumb:hover { border-color: var(--accent); }
+    .preset-thumb.active { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); }
+    .preset-thumb img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+    .preset-thumb span { padding: 7px 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #presets-filter { width: 100%; margin-top: 10px; }
+    #presets-more { margin-top: 12px; }
+    #wp-chosen { margin: 0; text-align: center; }
+    #wp-chosen img { max-width: 100%; max-height: 340px; border-radius: 12px; }
+    #wp-chosen figcaption { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+    #wallpaper-dialog { width: min(960px, 100% - 24px); max-height: min(92vh, 960px); }
     .modal-actions { display: flex; gap: 8px; }
 
     @media (max-width: 640px) {
@@ -245,6 +253,7 @@
         <strong>Drop a picture here, or click to choose one</strong>
         PNG, JPG or WEBP; large pictures are scaled down.
       </div>
+      <figure id="wp-chosen" hidden><img alt="Chosen picture" /><figcaption></figcaption></figure>
       <div class="path-row">
         <input type="text" class="path-input" id="host-path-input" placeholder="Or a picture's full path on this machine" />
         <button class="btn" id="wp-load-btn">Load</button>
@@ -257,7 +266,9 @@
       </div>
       <details open>
         <summary>Pictures in your wallpapers folder</summary>
+        <input type="search" class="path-input" id="presets-filter" placeholder="Filter by name" aria-label="Filter wallpapers by name" />
         <div class="presets-grid" id="presets-grid"></div>
+        <button type="button" class="btn" id="presets-more" hidden>Show more</button>
       </details>
     </div>
     <div class="modal-footer">
@@ -654,6 +665,7 @@
 
     function openWallpaperModal() {
       document.getElementById('wallpaper-dialog').showModal();
+      showChosen(null);
       loadPresetsList();
       syncSlidersToSettings(savedSettings);
       updateStatusLabel();
@@ -669,28 +681,55 @@
       document.getElementById('wallpaper-dialog').close();
     }
 
+    let presetNames = [];
+    let presetLimit = 48;
+
     async function loadPresetsList() {
-      const grid = document.getElementById('presets-grid');
       try {
         const res = await fetch('/api/wallpapers');
         if (!res.ok) return;
-        const data = await res.json();
-        grid.innerHTML = '';
-        (data.wallpapers || []).slice(0, 48).forEach(wp => {
-          const div = document.createElement('div');
-          div.className = 'preset-thumb' + (savedSettings && savedSettings.name === wp ? ' active' : '');
-          div.title = wp;
-          div.innerHTML = `<img src="/api/wallpaper/preview_host?path=${encodeURIComponent(wp)}" loading="lazy" alt="${escHtml(wp)}" />`;
-          div.onclick = () => {
-            document.querySelectorAll('.preset-thumb').forEach(el => el.classList.remove('active'));
-            div.classList.add('active');
-            startPreview('name', wp, `/api/wallpaper/preview_host?path=${encodeURIComponent(wp)}`, wp);
-          };
-          grid.appendChild(div);
-        });
+        presetNames = (await res.json()).wallpapers || [];
+        presetLimit = 48;
+        renderPresets();
       } catch (e) {
         console.warn(e);
       }
+    }
+
+    function renderPresets() {
+      const grid = document.getElementById('presets-grid');
+      const query = document.getElementById('presets-filter').value.trim().toLowerCase();
+      const found = presetNames.filter(wp => wp.toLowerCase().includes(query));
+      const chosen = previewState ? previewState.name : (savedSettings && savedSettings.name);
+      grid.innerHTML = '';
+      found.slice(0, presetLimit).forEach(wp => {
+        const url = `/api/wallpaper/preview_host?path=${encodeURIComponent(wp)}`;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'preset-thumb' + (chosen === wp ? ' active' : '');
+        card.title = wp;
+        card.innerHTML = `<img src="${url}" loading="lazy" alt="" /><span>${escHtml(wp)}</span>`;
+        card.onclick = () => {
+          startPreview('name', wp, url, wp);
+          document.querySelectorAll('.preset-thumb').forEach(el => el.classList.toggle('active', el === card));
+        };
+        grid.appendChild(card);
+      });
+      const more = document.getElementById('presets-more');
+      more.hidden = found.length <= presetLimit;
+      more.textContent = `Show more (${found.length - presetLimit} left)`;
+    }
+
+    function showChosen(url, name) {
+      const box = document.getElementById('wp-chosen');
+      const img = box.querySelector('img');
+      const caption = box.querySelector('figcaption');
+      box.hidden = !url;
+      if (!url) return;
+      caption.textContent = name;
+      img.onload = () => { caption.textContent = `${name} · ${img.naturalWidth} × ${img.naturalHeight}`; };
+      img.onerror = () => { caption.textContent = `${name} · this picture could not be shown`; };
+      img.src = url;
     }
 
     function sliderValues() {
@@ -700,6 +739,8 @@
 
     function startPreview(type, data, previewUrl, name) {
       previewState = { type, data, previewUrl, name };
+      document.querySelectorAll('.preset-thumb').forEach(el => el.classList.remove('active'));
+      showChosen(previewUrl, name);
       const v = sliderValues();
       applyVisuals(previewUrl, v.blur, v.dim, v.card_blur, v.card_dim, false);
       updateStatusLabel();
@@ -829,6 +870,8 @@
       on('search-input', 'keydown', handleSearchKey);
       on('theme-btn', 'click', () => openWallpaperModal());
       on('zen-btn', 'click', () => toggleZenMode());
+      on('presets-filter', 'input', () => { presetLimit = 48; renderPresets(); });
+      on('presets-more', 'click', () => { presetLimit += 48; renderPresets(); });
       on('wp-close-btn', 'click', () => closeWallpaperModal(true));
       on('wp-cancel-btn', 'click', () => closeWallpaperModal(true));
       // Escape only: a cancelled or failed file chooser sends the same event, which bubbles up from the file input
