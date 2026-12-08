@@ -10,6 +10,8 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 ### `om remove --volumes` (2026-12-08)
 - `om remove` keeps a service's volumes, so adding it again brought back its old data and accounts. With `--volumes`
   they are deleted too, after a question that names them.
+- A service whose folder you had deleted kept running, and om could not name it. `om remove` now finds its containers
+  and removes them (and with `--volumes` their volumes), after the same question.
 
 ### One firewall for every account (2026-12-08)
 - `om firewall apply` replaced the rules another account had applied. On Linux each account's rules are now kept as

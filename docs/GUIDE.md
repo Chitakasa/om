@@ -362,7 +362,7 @@ om never rebuilds an image unless you ask, or `om sync` pulls new commits.
 `om status` shows "updates N available" when the heal timer found newer digests (it looks every 6
 hours; `om update --dry-run` looks right now). The self-heal timer needs `om boot enable`, the
 scheduled sync `om autosync on`.
-`om remove <svc> [--data]` stops a service and moves its folder to `.om/trash`. Its volumes stay, so adding it again finds its old data; `--volumes` deletes them for good, after a question that names them.
+`om remove <svc> [--data]` stops a service and moves its folder to `.om/trash`. Its volumes stay, so adding it again finds its old data; `--volumes` deletes them for good, after a question that names them. If you already deleted the folder, `om remove <svc>` still finds and removes what is left running.
 
 ---
 

@@ -974,7 +974,7 @@ func (a *App) cmdRemove(root string, ns Namespace) error {
 	rt := a.Runtime()
 	dir, err := workspace.ResolveTarget(root, ns.Str("service"))
 	if err != nil {
-		return Die("%s", err)
+		return a.removeLeftover(root, rt, ns, err)
 	}
 	if dir == root {
 		return Die("Refusing to remove the workspace root compose project.")
@@ -1067,4 +1067,51 @@ func (a *App) cmdShell(root string, ns Namespace) error {
 		tty = "-it"
 	}
 	return Exit(a.Passthrough(append([]string{rt, "exec", tty, names[0]}, inner...), "", nil))
+}
+
+// removeLeftover removes what a service whose folder was deleted left running: the containers compose labelled with
+// that folder, and with --volumes the volumes they mount. notFound is returned when there are none.
+func (a *App) removeLeftover(root, rt string, ns Namespace, notFound error) error {
+	svc := ns.Str("service")
+	if !workspace.IsSafeName(svc) {
+		return Die("%s", notFound)
+	}
+	var names, volumes []string
+	for _, kind := range []string{"services", "projects"} {
+		dir := filepath.Join(root, kind, svc)
+		if _, err := os.Stat(dir); err == nil {
+			return Die("%s", notFound) // the folder is there: its compose file is the problem
+		}
+		r := a.Run([]string{rt, "ps", "-a", "--filter", "label=com.docker.compose.project.working_dir=" + dir, "--format", "{{.Names}}"})
+		if r.Code == 0 {
+			names = append(names, strings.Fields(r.Stdout)...)
+		}
+	}
+	if len(names) == 0 {
+		return Die("%s", notFound)
+	}
+	question := fmt.Sprintf("The folder of %s is gone. Remove its container(s) %s?", svc, strings.Join(names, ", "))
+	if ns.Bool("volumes") {
+		r := a.Run(append([]string{rt, "inspect", "--format", `{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}`}, names...))
+		if r.Code != 0 {
+			return Die("Cannot list the volumes, nothing removed:\n%s", py.Strip(r.Stderr))
+		}
+		if volumes = strings.Fields(r.Stdout); len(volumes) > 0 {
+			question = fmt.Sprintf("The folder of %s is gone. Remove %s and DELETE the volumes %s for good?", svc, strings.Join(names, ", "), strings.Join(volumes, ", "))
+		}
+	}
+	if !ns.Bool("yes") && !a.Confirm(question) {
+		return Die("Aborted.")
+	}
+	if r := a.Run(append([]string{rt, "rm", "--force"}, names...)); r.Code != 0 {
+		return Die("%s", py.Strip(r.Stderr))
+	}
+	if len(volumes) > 0 {
+		if r := a.Run(append([]string{rt, "volume", "rm"}, volumes...)); r.Code != 0 {
+			return Die("The containers are removed; some volumes could not be deleted:\n%s", py.Strip(r.Stderr))
+		}
+	}
+	a.Syncer.SyncCaddyRoutes(root, rt, true, nil)
+	a.p("\033[32m✓ Removed what was left of %s.\033[0m", svc)
+	return nil
 }

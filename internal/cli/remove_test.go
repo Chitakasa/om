@@ -51,3 +51,33 @@ func TestRemoveWithVolumes(t *testing.T) {
 		}
 	}
 }
+
+// A deleted folder's containers are found by compose's label and removed on a yes; none is the usual error.
+func TestRemoveAfterTheFolderIsGone(t *testing.T) {
+	for name, left := range map[string]string{"left running": "ws_media", "nothing left": ""} {
+		a := sandboxApp(t)
+		root := t.TempDir()
+		os.MkdirAll(filepath.Join(root, ".om"), 0o755)
+		os.WriteFile(filepath.Join(root, ".om", "config.json"), []byte(`{"workspace_id":"ws"}`), 0o644)
+		var ran []string
+		a.Run = func(cmd []string) state.Result {
+			line := strings.Join(cmd, " ")
+			ran = append(ran, line)
+			switch {
+			case strings.Contains(line, "working_dir="+filepath.Join(root, "services", "media")):
+				return state.Result{Stdout: left}
+			case strings.Contains(line, " inspect "):
+				return state.Result{Stdout: "ws_media-data "}
+			}
+			return state.Result{}
+		}
+		a.Eng.Run = a.Run
+		a.Out, a.Interactive, a.In = &bytes.Buffer{}, true, bufio.NewReader(strings.NewReader("y\n"))
+		err := a.cmdRemove(root, Namespace{"service": "media", "volumes": true})
+		all := strings.Join(ran, "\n")
+		removed := strings.Contains(all, "rm --force ws_media") && strings.Contains(all, "volume rm ws_media-data")
+		if (left != "") != removed || (left == "") != (err != nil) {
+			t.Errorf("%s: %v\n%s", name, err, all)
+		}
+	}
+}
