@@ -2,6 +2,7 @@ package cli
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/Chitakasa/om/internal/scaffold"
@@ -40,6 +41,10 @@ function __om_complete
     om __complete (commandline -opc)[2..] "$cur" 2>/dev/null
 end
 complete -c om -n 'count (__om_complete) >/dev/null' -f -a '(__om_complete)'`
+
+// plainName is a folder name safe to hand to a shell: bash inserts a completion as it is, so a folder of a shared
+// workspace named like $(...) would run on Enter.
+var plainName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]*$`)
 
 // complete lists what may stand where the last of words (everything typed after `om`) is.
 func (a *App) complete(words []string) []string {
@@ -138,7 +143,9 @@ func (a *App) completeValue(cmd string, g Arg, given map[string]string) []string
 	case g.Dest == "target" || g.Dest == "service" || g.Dest == "project":
 		if root, ok := a.workspaceRoot(); ok {
 			for _, p := range workspace.DiscoverComposeDirs(root, "") {
-				out = append(out, filepath.Base(p.Dir))
+				if name := filepath.Base(p.Dir); plainName.MatchString(name) {
+					out = append(out, name)
+				}
 			}
 		}
 	case cmd == "docs" && g.Dest == "name":

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Chitakasa/om/internal/links"
 	"github.com/Chitakasa/om/internal/py"
+	"github.com/Chitakasa/om/internal/routes"
 	"github.com/Chitakasa/om/internal/secrets"
 	"github.com/Chitakasa/om/internal/state"
 	"github.com/Chitakasa/om/internal/workspace"
@@ -111,14 +112,21 @@ func (a *App) cmdAuth(ns Namespace) error {
 	return nil
 }
 
-// loginHint says, for a private web service just added while the login is on, how an app with accounts of its own
-// gets out of its way.
+// loginHint says what a private web service just added means for the login: that it skips it (a file brought in may
+// say so on its own), or, with the login on, how an app with accounts of its own gets out of its way.
 func (a *App) loginHint(wsID, name string) {
+	b, err := os.ReadFile(filepath.Join(a.D.Routes, wsID+"-"+name+".caddy"))
+	if err != nil {
+		return
+	}
+	if routes.AuthOff(string(b)) {
+		a.p("  \033[33m⚠ om.auth=off: om asks for no login here, so only the app's own accounts protect it. To ask for it: om edit %s --unset om.auth\033[0m", name)
+		return
+	}
 	if len(secrets.ReadAuthUsers(filepath.Join(a.D.Auth, "private.conf"))) == 0 {
 		return
 	}
-	b, err := os.ReadFile(filepath.Join(a.D.Routes, wsID+"-"+name+".caddy"))
-	if err != nil || !strings.Contains(string(b), "import private_auth") || strings.Contains(string(b), "{$PUBLIC_NAMES}") {
+	if !strings.Contains(string(b), "import private_auth") || strings.Contains(string(b), "{$PUBLIC_NAMES}") {
 		return
 	}
 	a.p("  • Login:    om asks for one here. If this app has accounts of its own and loads for ever: om edit %s --label om.auth=off", name)

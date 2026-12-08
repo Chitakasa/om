@@ -19,10 +19,14 @@ func TestLoginHintOnlyForAPrivateServiceBehindTheLogin(t *testing.T) {
 		out.Reset()
 		os.WriteFile(filepath.Join(dir, "ws-app.caddy"), []byte(routes.RenderVhost("ws", "app", 80, o, 0, public)), 0o644)
 		a.loginHint("ws", "app")
-		return strings.Contains(out.String(), "om.auth=off")
+		return strings.Contains(out.String(), "--label om.auth=off")
 	}
 	if said(routes.Options{}, false) {
 		t.Fatal("hint although the login is off")
+	}
+	said(routes.Options{AuthOff: true}, false)
+	if !strings.Contains(out.String(), "--unset om.auth") {
+		t.Fatal("no warning for a service that skips the login")
 	}
 	os.WriteFile(filepath.Join(dir, "private.conf"), []byte("basic_auth {\n    me $2a$14$abcdefghijklmnopqrstuv\n}\n"), 0o644)
 	if !said(routes.Options{}, false) {

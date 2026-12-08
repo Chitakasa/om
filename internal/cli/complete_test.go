@@ -14,6 +14,10 @@ func TestCompleteFollowsTheCommandTable(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, "services", "web"), 0o755)
 	os.WriteFile(filepath.Join(root, ".om", "config.json"), []byte(`{"id": "lab"}`), 0o644)
 	os.WriteFile(filepath.Join(root, "services", "web", "compose.yml"), []byte("services: {}\n"), 0o644)
+	for _, bad := range []string{"$(id)", "a;b", "-rf"} {
+		os.MkdirAll(filepath.Join(root, "services", bad), 0o755)
+		os.WriteFile(filepath.Join(root, "services", bad, "compose.yml"), []byte("services: {}\n"), 0o644)
+	}
 	t.Chdir(root)
 	a := &App{Parser: NewParser("test", state.Dirs{})}
 	for _, c := range []struct {
@@ -32,6 +36,9 @@ func TestCompleteFollowsTheCommandTable(t *testing.T) {
 		if got := a.complete(c.words); !contains(got, c.want) {
 			t.Errorf("%q: no %q in %q", c.words, c.want, got)
 		}
+	}
+	if got := a.complete([]string{"restart", ""}); len(got) != 1 || got[0] != "web" {
+		t.Errorf("only plain folder names may be offered, got %q", got)
 	}
 	// every command om has is offered
 	for _, c := range a.Parser.Commands {

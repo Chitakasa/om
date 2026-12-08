@@ -114,7 +114,7 @@ main() {
     else share="${XDG_DATA_HOME:-$HOME/.local/share}"; fishdir="${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions"; fi
     complete_for() { # <shell> <file>
         command -v "$1" >/dev/null 2>&1 || return 0
-        if [ -e "$2" ] && ! grep -qE "om tab completion|_arguments '1:command:|^complete -(W|c om)" "$2" 2>/dev/null; then
+        if [ -e "$2" ] && ! grep -qE "om tab completion|^_arguments '1:command:\(add auth |^complete -W \"add auth |__fish_use_subcommand' -a 'add auth " "$2" 2>/dev/null; then
             say "Tab completion for $1 not installed: $2 is not om's."; return 0
         fi
         { "$OM_BIN" completion "$1" > "$WORK/completion" && $SUDO mkdir -p "$(dirname "$2")" &&

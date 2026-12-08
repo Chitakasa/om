@@ -11,6 +11,12 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 - A new **All data** page lists every read command that answers in JSON, from the command table, and each other page
   ends in a fold-out with all it loaded, so a new report or field needs no page code to be visible.
 
+### Safer completion, and a warning for a service without the login (2026-12-09)
+- Bash completion offered any folder name as it was, so one named like `$(...)` in a shared workspace would have run
+  on Enter. Only plain names are offered.
+- A compose file brought in with `om add --from` or `--git` could already say `om.auth=off`; om now warns about it.
+- `install.sh` replaces a completion file only when it is one om wrote.
+
 ### A real editor for compose files (2026-12-09)
 - The panel's compose editor was a plain text box. It now has line numbers, YAML colouring, line and column, Tab and
   Shift+Tab on whole selections, indentation kept on Enter, Ctrl+/ to comment and Ctrl+S to check and save.
