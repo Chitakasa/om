@@ -686,7 +686,11 @@ Each button runs the om command you would type, in that workspace's folder, and 
 Copy button) and its output as it comes; JSON output is also shown as a table. Commands that are hard to undo
 (`remove`, `restore`, `rollback`, `down`, `stop --all`, `sync --force`, `vpn trust`…) ask you to type a word first.
 Passwords and secret values (`auth set`, `secrets set`) go to the command's input, never its command line. It
-listens on this machine only, runs until Ctrl-C (or 30 minutes without a request, `--idle`), and never runs anything
+The page keeps itself current: CPU and memory every few seconds, and whatever else it shows about every ten seconds,
+redrawn only when it changed (not while you type, select text or have a menu open). The security probes (`om doctor`)
+run only when you ask. It
+listens on this machine only, runs until Ctrl-C (or 30 minutes without anyone using it, `--idle`; the page's own
+checks do not count), and never runs anything
 that needs sudo or a terminal (`om firewall apply`, `om boot enable`, `om vpn allow`, `om shell`): it shows the
 command to paste into one. Keep the address to yourself: the part after `#`
 is the session's secret. A server's panel: `om ui --ssh you@server` runs `om ui` there and brings its loopback port

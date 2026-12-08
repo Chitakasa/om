@@ -7,6 +7,13 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### The panel is live (2026-12-09)
+- CPU and memory update every few seconds, and CPU now means use at this moment: the engine's one-shot percentage,
+  shown before, is the average since the container started.
+- Everything else a page shows is checked about every ten seconds and redrawn only when it changed, as are the top
+  bar, an open **Details** panel and a report loaded on **All data**.
+- These checks do not count as activity: a panel nobody uses still ends after `--idle`.
+
 ### Service settings without typing label names (2026-12-09)
 - A service card's **⋯** menu has **Service settings…**: a switch, dropdown or text box for every label om reads, with
   the current values and what each does. **Save and apply** shows the changes first and can send them to other services

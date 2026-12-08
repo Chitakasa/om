@@ -108,18 +108,30 @@
       return r;
     });
   }
+  // Whatever a page reads is remembered with how to read it again; the live check below needs nothing else, so a new
+  // page or report is live without code of its own. fresh holds what that check just read, for the redraw.
+  var reads = {}, fresh = {};
+  function source(key, live, get) {
+    var at = turn, hit = fresh[key];
+    delete fresh[key];
+    return (hit !== undefined ? Promise.resolve(hit) : get({})).then(function (text) {
+      if (live && at === turn && !reads[key]) reads[key] = { text: text, get: get };
+      return text;
+    });
+  }
+  function bodyOf(r) { return r.text().then(function (t) { if (!r.ok) throw new Error(t || r.statusText); return t; }); }
   function getJSON(path) {
     var at = turn;
-    return api(path).then(function (r) {
-      if (!r.ok) return r.text().then(function (t) { throw new Error(t || r.statusText); });
-      return r.json();
-    }).then(function (data) {
+    return source(path, !/^\/api\/(commands|file|stats|inspect)/.test(path), function (headers) {
+      return api(path, { headers: headers }).then(bodyOf);
+    }).then(function (text) {
+      var data = JSON.parse(text);
       if (path !== "/api/commands" && !/^\/api\/file/.test(path)) remember(at, SOURCES[path] || path.replace(/^\/api\//, ""), data);
       return data;
     });
   }
-  function postRun(body, signal) {
-    return api("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: signal });
+  function postRun(body, signal, headers) {
+    return api("/api/run", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, headers), body: JSON.stringify(body), signal: signal });
   }
   function fail(where, e) {
     where.replaceChildren(el("pre", { class: "cmd", text: String((e && e.message) || e) }));
@@ -158,10 +170,22 @@
     while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
     return (n >= 100 ? n.toFixed(0) : n.toFixed(1)) + " " + u[i];
   }
+  function seconds(duration) {
+    var unit = { h: 3600, m: 60, s: 1, ms: 1e-3, "\u00b5s": 1e-6, us: 1e-6, ns: 1e-9 }, re = /([\d.]+)(h|ms|\u00b5s|us|ns|m|s)/g, total = 0, x;
+    while ((x = re.exec(duration))) total += parseFloat(x[1]) * unit[x[2]];
+    return total;
+  }
+  var samples = {};
   function statsByName(list) {
-    var m = {};
+    var m = {}, now = Date.now() / 1000;
     (Array.isArray(list) ? list : []).forEach(function (s) {
-      m[s.name] = { cpu: parseFloat(s.cpu_percent) || 0, mem: bytes(String(s.mem_usage || "").split("/")[0]) };
+      var cpu = parseFloat(s.cpu_percent) || 0, last = samples[s.name];
+      if (s.cpu_time) {
+        var used = seconds(String(s.cpu_time));
+        if (last && used >= last.used && now > last.at) cpu = 100 * (used - last.used) / (now - last.at);
+        samples[s.name] = { used: used, at: now };
+      }
+      m[s.name] = { cpu: cpu, mem: bytes(String(s.mem_usage || "").split("/")[0]) };
     });
     return m;
   }
@@ -339,17 +363,18 @@
       });
   }
   // capture runs a report for a page and resolves to what it printed (without the exit line).
+  function runBody(key, ws, args) { return { op: key, workspace: ws || "", args: args || {} }; }
+  var ON_DEMAND = ["doctor", "check", "labels", "preview list"]; // slow probes, or asked for once by a form
   function capture(key, ws, args) {
-    var at = turn;
-    return postRun({ op: key, workspace: ws || "", args: args || {} }).then(function (r) {
-      return r.text().then(function (t) {
-        if (!r.ok) throw new Error(t || r.statusText);
-        var x = exitOf(t);
-        if (args && args.json) {
-          try { remember(at, "om " + key + (ws ? " (" + ws + ")" : ""), JSON.parse(x.body)); } catch (e) { /* the page says what went wrong */ }
-        }
-        return x;
-      });
+    var at = turn, body = runBody(key, ws, args);
+    return source(JSON.stringify(body), ON_DEMAND.indexOf(key) < 0, function (headers) {
+      return postRun(body, undefined, headers).then(bodyOf);
+    }).then(function (t) {
+      var x = exitOf(t);
+      if (args && args.json) {
+        try { remember(at, "om " + key + (ws ? " (" + ws + ")" : ""), JSON.parse(x.body)); } catch (e) { /* the page says what went wrong */ }
+      }
+      return x;
     });
   }
 
@@ -406,12 +431,19 @@
         if (o.params.some(function (p) { return p.required; })) {
           actions.push(btn("Open…", function () { openOp(o.key, {}); }, "sm", "terminal"));
         } else {
+          var draw = function (x) {
+            var data;
+            try { data = JSON.parse(x.body); } catch (e) { out.replaceChildren(el("pre", { text: x.body })); return; }
+            out.replaceChildren(anyView(data));
+          };
           actions.push(btn("Load", function () {
+            var ws = pick ? pick.value : "", key = JSON.stringify(runBody(o.key, ws, { json: true }));
             out.replaceChildren(el("div", { class: "skel" }));
-            capture(o.key, pick ? pick.value : "", { json: true }).then(function (x) {
-              var data;
-              try { data = JSON.parse(x.body); } catch (e) { out.replaceChildren(el("pre", { text: x.body })); return; }
-              out.replaceChildren(anyView(data));
+            Object.keys(reads).forEach(function (k) { if (reads[k].card === out) delete reads[k]; });
+            delete reads[key];
+            capture(o.key, ws, { json: true }).then(function (x) {
+              draw(x);
+              if (reads[key]) { reads[key].card = out; reads[key].apply = function (t) { draw(exitOf(t)); }; }
             }).catch(function (e) { fail(out, e); });
           }, "sm", "download"));
         }
@@ -499,11 +531,13 @@
   // ---------- the sheet: details, the compose editor, the add wizard ----------
   var sheet = { box: document.getElementById("sheet"), title: document.getElementById("sheet-title"), body: document.getElementById("sheet-body") };
   // unsaved says whether the sheet holds an edit that closing or replacing it would lose.
-  var unsaved = null;
+  var unsaved = null, sheetLive = null, sheetTurn = 0;
   function mayDiscard() { return !(unsaved && unsaved()) || window.confirm("Discard your unsaved changes to this compose file?"); }
   function closeSheet() {
     if (!mayDiscard()) return;
     unsaved = null;
+    sheetLive = null;
+    sheetTurn++;
     sheet.box.hidden = true;
   }
   window.addEventListener("beforeunload", function (e) {
@@ -512,6 +546,8 @@
   function openSheet(title, kids) {
     if (!mayDiscard()) return false;
     unsaved = null;
+    sheetLive = null;
+    sheetTurn++;
     sheet.box.classList.remove("wide");
     sheet.title.textContent = title;
     sheet.body.replaceChildren.apply(sheet.body, kids);
@@ -556,7 +592,7 @@
     return Promise.all([getJSON("/api/workspaces"), getJSON("/api/stats").catch(function () { return []; }), loadCore().catch(function () { return null; })]).then(function (res) {
       var list = res[0] || [];
       known.workspaces = list;
-      known.stats = statsByName(res[1]);
+      if (!Object.keys(known.stats).length) known.stats = statsByName(res[1]);
       var holder = document.getElementById("wss");
       if (!holder) return;
       holder.replaceChildren();
@@ -621,9 +657,7 @@
       }
       var urls = {}, route = {};
       ((d.routes && d.routes.routes) || []).forEach(function (r) { urls[r.service] = r.urls || {}; if (r.protocol !== "tcp") route[r.service] = r; });
-      var maxMem = 1;
-      services.forEach(function (s) { var m = 0; Object.keys(s.containers || {}).forEach(function (n) { if (known.stats[n]) m += known.stats[n].mem; }); maxMem = Math.max(maxMem, m); });
-      grid.replaceChildren.apply(grid, services.map(function (s) { return serviceCard(w.id, s, urls[s.service] || {}, maxMem, route[s.service]); }));
+      grid.replaceChildren.apply(grid, services.map(function (s) { return serviceCard(w.id, s, urls[s.service] || {}, route[s.service]); }));
     }).catch(function (e) { fail(grid, e); });
   }
   // ---------- Service settings: a control for every label om reads, built from `om labels`, nothing listed here ----------
@@ -718,11 +752,30 @@
       }
     }, "shield"];
   }
-  function serviceCard(ws, s, u, maxMem, route) {
+  function usage(containers) {
+    var u = { cpu: 0, mem: 0 };
+    Object.keys(containers || {}).forEach(function (n) { if (known.stats[n]) { u.cpu += known.stats[n].cpu; u.mem += known.stats[n].mem; } });
+    return u;
+  }
+  var meters = []; // redraws of the page's CPU and memory meters
+  function serviceMeters(ws, s, up) {
+    var cpuText = el("b"), memText = el("b"), cpuBar = bar(0, false), memBar = bar(0, false);
+    function draw() {
+      var u = usage(s.containers), max = Math.max.apply(null, [1].concat((known.services[ws] || []).map(function (o) { return usage(o.containers).mem; })));
+      cpuText.textContent = up ? u.cpu.toFixed(1) + "%" : "—";
+      memText.textContent = human(u.mem);
+      cpuBar.className = "bar" + (u.cpu > 80 ? " hot" : "");
+      cpuBar.firstChild.style.width = Math.max(0, Math.min(100, u.cpu)).toFixed(1) + "%";
+      memBar.firstChild.style.width = Math.min(100, 100 * u.mem / max).toFixed(1) + "%";
+    }
+    draw();
+    meters.push(draw);
+    return el("div", { class: "meters" }, [el("div", { class: "meter" }, [el("div", { class: "lbl" }, ["CPU", cpuText]), cpuBar]),
+      el("div", { class: "meter" }, [el("div", { class: "lbl" }, ["Memory", memText]), memBar])]);
+  }
+  function serviceCard(ws, s, u, route) {
     var notes = (route && route.notes) || [];
     var st = svcState(s), svc = s.service, name = ws + " / " + svc;
-    var cpu = 0, mem = 0;
-    st.names.forEach(function (n) { if (known.stats[n]) { cpu += known.stats[n].cpu; mem += known.stats[n].mem; } });
     var href = safeURL(u.this_machine) || safeURL(Array.isArray(u.lan) ? u.lan[0] : u.lan) || null;
     var primary = st.up
       ? btn("Logs", function () { openLogs(ws, svc); }, "sm", "logs")
@@ -748,10 +801,7 @@
       el("div", { class: "svc-url" }, href ? [icon("external"), el("a", { href: href, target: "_blank", rel: "noopener noreferrer", text: href.replace(/^https?:\/\//, "").replace(/\/$/, "") })]
         : [el("span", { class: "muted", text: "no web address" })]),
       notes.length ? el("div", { class: "chips" }, notes.map(function (n) { return badge(n.text, n.level); })) : null,
-      el("div", { class: "meters" }, [
-        el("div", { class: "meter" }, [el("div", { class: "lbl" }, ["CPU", el("b", { text: st.up ? cpu.toFixed(1) + "%" : "—" })]), bar(cpu / 100, cpu > 80)]),
-        el("div", { class: "meter" }, [el("div", { class: "lbl" }, ["Memory", el("b", { text: human(mem) })]), bar(mem / maxMem, false)]),
-      ]),
+      serviceMeters(ws, s, st.up),
       el("div", { class: "svc-foot" }, [el("span", { class: "muted grow", text: st.text }), primary,
         st.up ? btn("Restart", function () { call("restart", ws, { target: svc }, "Restart " + name); }, "ghost sm", "refresh") : null]),
     ]);
@@ -835,7 +885,8 @@
   function listText(v) { return Array.isArray(v) && v.length ? v.join(" ") : "—"; }
   function openDetails(ws, svc) {
     if (!openSheet("Details · " + ws + " / " + svc, [el("div", { class: "skel" })])) return;
-    getJSON("/api/inspect/" + encodeURIComponent(ws) + "/" + encodeURIComponent(svc)).then(function (list) {
+    var path = "/api/inspect/" + encodeURIComponent(ws) + "/" + encodeURIComponent(svc), opened = sheetTurn;
+    function draw(list) {
       var kids = [el("div", { class: "row mb" }, [
         btn("Console", function () { openConsole(ws, svc); }, "sm", "terminal"),
         btn("Logs", function () { openLogs(ws, svc); }, "sm", "logs"),
@@ -870,6 +921,11 @@
         el("div", { class: "row" }, [btn("Service settings…", function () { openSettings(ws, svc); }, "sm", "sliders")]));
       });
       sheet.body.replaceChildren.apply(sheet.body, kids);
+    }
+    getJSON(path).then(function (list) {
+      if (opened !== sheetTurn) return;
+      draw(list);
+      sheetLive = { path: path, text: JSON.stringify(list), draw: draw };
     }).catch(function (e) { fail(sheet.body, e); });
   }
 
@@ -1404,6 +1460,7 @@
         ["Restart everything", function () { call("core restart", "", {}, "Restart the core"); }, "refresh"],
         ["Stop the core", function () { call("core stop", "", {}, "Stop the core"); }, "stop", "danger"]], "Core actions")]),
       box, card("Doctor", "install and security perimeter", [btn("Run doctor", function () { runDoctor(docBody); }, "primary sm", "shield")], docBody));
+    if (coreDoctor) docBody.replaceChildren(doctorView(coreDoctor));
     return loadCore().then(function (d) {
       var t = el("table");
       t.append(el("thead", null, [el("tr", null, ["Container", "State", ""].map(function (h) { return el("th", { scope: "col", text: h }); }))]));
@@ -1420,9 +1477,10 @@
       box.replaceChildren(card("Containers", "om " + (d.version || "") + " · " + (d.runtime || ""), null, el("div", { class: "card-body flush scroll" }, [t])));
     }).catch(function (e) { fail(box, e); });
   }
+  var coreDoctor = null;
   function runDoctor(where) {
     where.replaceChildren(el("div", { class: "skel" }));
-    return capture("doctor", "", { json: true }).then(function (x) { where.replaceChildren(doctorView(x.body)); }).catch(function (e) { fail(where, e); });
+    return capture("doctor", "", { json: true }).then(function (x) { coreDoctor = x.body; where.replaceChildren(doctorView(x.body)); }).catch(function (e) { fail(where, e); });
   }
   function doctorView(body) {
     var data;
@@ -1763,21 +1821,92 @@
     if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) { e.preventDefault(); openPalette(); }
   });
 
-  // ---------- live: refresh when containers start, stop or go away ----------
-  var live = document.getElementById("live"), liveText = document.getElementById("live-text"), missed = false, refreshTimer = null;
+  // ---------- live: CPU and memory every few seconds; everything else the page read, when it changed ----------
+  var live = document.getElementById("live"), liveText = document.getElementById("live-text"), refreshTimer = null;
+  // A page someone is using keeps the session; one left alone does not, however often it checks.
+  var usedAt = Date.now(), touched = [], lastStats = null, checking = false;
+  ["pointermove", "pointerdown", "keydown", "wheel"].forEach(function (name) {
+    document.addEventListener(name, function () { usedAt = Date.now(); }, { passive: true });
+  });
+  function quiet() { return Date.now() - usedAt < 60000 ? {} : { "X-Om-Poll": "1" }; }
+  ["input", "change"].forEach(function (name) { main.addEventListener(name, function (e) { touched.push(e.target); }); });
+  // holding: a redraw now would take something away from the person
+  function holding() {
+    return editing() || String(window.getSelection()) !== "" || !!document.querySelector("details.menu[open], dialog[open]") ||
+      touched.some(function (f) { return main.contains(f) && (f.type === "checkbox" || f.value !== ""); });
+  }
+  function statsTick() {
+    if (document.visibilityState !== "visible") { setTimeout(statsTick, 3000); return; }
+    api("/api/stats", { headers: quiet() }).then(bodyOf).then(function (t) {
+      lastStats = t;
+      known.stats = statsByName(JSON.parse(t));
+      meters.forEach(function (draw) { draw(); });
+      var tiles = document.getElementById("tiles");
+      if (tiles && tiles.firstChild) renderTiles();
+      else renderHealth();
+    }).catch(function () {}).then(function () { setTimeout(statsTick, 3000); });
+  }
+  // the counts in the top bar, on the pages that do not read them themselves
+  function topBar() {
+    if (current === "overview") return Promise.resolve();
+    var paths = ["/api/core"].concat(Object.keys(known.services).map(function (w) { return "/api/workspace/" + encodeURIComponent(w); }));
+    return Promise.all(paths.map(function (path) {
+      return api(path, { headers: quiet() }).then(bodyOf).then(function (t) {
+        var d = JSON.parse(t);
+        if (path === "/api/core") known.core = d;
+        else known.services[decodeURIComponent(path.slice("/api/workspace/".length))] = (d.status && d.status.workspace && d.status.workspace.services) || [];
+      }).catch(function () {});
+    })).then(renderHealth);
+  }
+  function sheetCheck() {
+    var s = sheetLive;
+    if (!s) return Promise.resolve();
+    return api(s.path, { headers: quiet() }).then(bodyOf).then(function (t) {
+      var list = JSON.parse(t), now = JSON.stringify(list);
+      if (s !== sheetLive || now === s.text || String(window.getSelection()) !== "") return;
+      s.text = now;
+      var y = sheet.body.scrollTop;
+      s.draw(list);
+      sheet.body.scrollTop = y;
+    }).catch(function () {});
+  }
+  function pageCheck() {
+    if (checking || running || document.visibilityState !== "visible") return Promise.resolve();
+    checking = true;
+    var at = turn, mine = reads, got = {}, differ = [];
+    return Object.keys(mine).reduce(function (done, key) {
+      return done.then(function () {
+        return mine[key].get(quiet()).then(function (t) { got[key] = t; if (t !== mine[key].text) differ.push(key); }).catch(function () {});
+      });
+    }, Promise.all([topBar(), sheetCheck()])).then(function () {
+      checking = false;
+      if (at !== turn || running || !differ.length) return;
+      // reports with a card of their own are redrawn there
+      if (Object.keys(mine).some(function (k) { return mine[k].apply; })) {
+        differ.forEach(function (k) { if (mine[k].apply) { mine[k].text = got[k]; mine[k].apply(got[k]); } });
+        return;
+      }
+      if (holding()) return; // the next check finds the same difference
+      fresh = got;
+      if (lastStats) fresh["/api/stats"] = lastStats;
+      show(current, true);
+    });
+  }
+  function pageTick() {
+    var from = Date.now();
+    pageCheck().catch(function () { checking = false; }).then(function () { setTimeout(pageTick, Math.max(10000, 5 * (Date.now() - from))); });
+  }
   function liveState(text, cls) { liveText.textContent = text; live.className = "live " + (cls || ""); }
   function editing() {
     var a = document.activeElement;
     return a && main.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
   }
   function changed() {
-    if (current !== "overview" && current !== "core") { loadCore().catch(function () {}); return; }
-    if (document.visibilityState !== "visible" || running || editing() || document.querySelector("details.menu[open]")) { missed = true; return; }
     clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(function () { show(current, true); }, 800);
+    refreshTimer = setTimeout(pageCheck, 800);
   }
   function watch() {
-    api("/api/events").then(function (r) {
+    api("/api/events", { headers: quiet() }).then(function (r) {
       if (r.status === 404) { liveState("live updates off", ""); return; }
       if (!r.ok) throw new Error(r.statusText);
       liveState("live", "on");
@@ -1794,7 +1923,7 @@
     });
   }
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible" && missed) { missed = false; changed(); }
+    if (document.visibilityState === "visible") changed();
   });
   live.addEventListener("click", function () { show(current, true); });
 
@@ -1808,12 +1937,23 @@
       else b.removeAttribute("aria-current");
     });
     var open = !!(keepScroll && more.querySelector("details[open]"));
+    var folds = keepScroll ? Array.prototype.map.call(main.querySelectorAll("details:not(.menu)"), function (d) { return d.open; }) : [];
+    if (!keepScroll) fresh = {};
     turn++;
     loaded = {};
+    reads = {};
+    touched = [];
+    meters = [];
     more.replaceChildren();
     var p = tabs[name](), own = name !== "data" && name !== "commands";
     if (own) foldOut(false);
-    if (p && p.then) p.then(function () { setBusy(running); if (own && open) foldOut(true); if (keepScroll) window.scrollTo(0, y); });
+    if (p && p.then) p.then(function () {
+      fresh = {};
+      setBusy(running);
+      if (own && open) foldOut(true);
+      Array.prototype.forEach.call(main.querySelectorAll("details:not(.menu)"), function (d, i) { if (folds[i]) d.open = true; });
+      if (keepScroll) window.scrollTo(0, y);
+    });
   }
   nav.addEventListener("click", function (e) {
     var b = e.target.closest("button[data-tab]");
@@ -1855,4 +1995,6 @@
   loadOps().catch(function () {});
   show("overview");
   watch();
+  statsTick();
+  setTimeout(pageTick, 10000);
 })();

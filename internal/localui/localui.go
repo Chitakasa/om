@@ -259,6 +259,13 @@ func postPath(p string) bool {
 }
 
 // hostOK accepts the listener's own address or localhost on its port: any other Host is a DNS-rebinding page.
+// used keeps the session alive, except for a check the page made by itself while nobody was using it.
+func (s *Server) used(r *http.Request) {
+	if r.Header.Get("X-Om-Poll") == "" {
+		s.touch()
+	}
+}
+
 func (s *Server) hostOK(host string) bool {
 	_, port, err := net.SplitHostPort(s.host)
 	if err != nil {
@@ -283,7 +290,7 @@ func (s *Server) api(next http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		s.touch()
+		s.used(r)
 		next(w, r)
 	}
 }
@@ -485,7 +492,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, dir string, limi
 		fw.f = f
 	}
 	code := s.Run(ctx, dir, argv, stdin, fw)
-	s.touch()
+	s.used(r)
 	fmt.Fprintf(fw, "\n[om exited with code %d]\n", code)
 }
 

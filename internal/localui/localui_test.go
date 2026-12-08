@@ -602,3 +602,20 @@ func TestQuote(t *testing.T) {
 		}
 	}
 }
+
+func TestAPageCheckingByItselfDoesNotKeepTheSession(t *testing.T) {
+	s, _, tok := newServer(t)
+	touched := func(hdr map[string]string) bool {
+		s.mu.Lock()
+		s.seen = time.Time{}
+		s.mu.Unlock()
+		hdr["X-Om-Token"] = tok
+		do(s, "GET", "/api/stats", s.host, loop, "", hdr)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return !s.seen.IsZero()
+	}
+	if !touched(map[string]string{}) || touched(map[string]string{"X-Om-Poll": "1"}) {
+		t.Error("only a request the person caused keeps the session alive")
+	}
+}
