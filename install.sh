@@ -108,6 +108,25 @@ main() {
     say "✓ Installed: $OM_BIN ($("$OM_BIN" version))"
 
     unset OM_HOME                    # an older install set it: the binary now carries its own files
+
+    # tab completion where each shell looks for it; a file of that name that is not om's is left alone
+    if [ -n "$SUDO" ]; then share=/usr/local/share; fishdir="$share/fish/vendor_completions.d"
+    else share="${XDG_DATA_HOME:-$HOME/.local/share}"; fishdir="${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions"; fi
+    complete_for() { # <shell> <file>
+        command -v "$1" >/dev/null 2>&1 || return 0
+        if [ -e "$2" ] && ! grep -qE "om tab completion|_arguments '1:command:|^complete -(W|c om)" "$2" 2>/dev/null; then
+            say "Tab completion for $1 not installed: $2 is not om's."; return 0
+        fi
+        { "$OM_BIN" completion "$1" > "$WORK/completion" && $SUDO mkdir -p "$(dirname "$2")" &&
+            $SUDO install -m 0644 "$WORK/completion" "$2"; } || { say "Tab completion for $1 was not installed."; return 0; }
+        say "✓ Tab completion for $1 (new terminals)"
+        if [ "$1" = zsh ] && [ -z "$SUDO" ]; then
+            say "  zsh needs this in ~/.zshrc before compinit: fpath=(\"$(dirname "$2")\" \$fpath)"
+        fi
+    }
+    complete_for zsh "$share/zsh/site-functions/_om"
+    complete_for bash "$share/bash-completion/completions/om"
+    complete_for fish "$fishdir/om.fish"
     # piped from curl, the questions come from the terminal; a script run with no input stays without questions
     # an unfinished setup (no engine yet) has said what is missing; om itself is installed
     if [ ! -f "$0" ] && (: </dev/tty) 2>/dev/null; then "$OM_BIN" setup </dev/tty; else "$OM_BIN" setup; fi ||

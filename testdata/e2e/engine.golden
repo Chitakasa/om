@@ -193,14 +193,38 @@ $ om docs start --path
 OUT/home/.om/docs/START.md
 rc=0
 $ om completion bash
-complete -W "add auth autosync boot check completion config core dev disable docs doctor down drift edit egress enable exposure firewall fsck init links list lock log logs network notify policy ports preview prune reload remove restart rm rollback routes run scan scripts secrets shell start status stop sync uninstall update version vpn" om
+# om tab completion: asks om what comes next
+_om() {
+    local cur=${COMP_WORDS[COMP_CWORD]} line
+    COMPREPLY=()
+    while IFS= read -r line; do
+        [[ $line == "$cur"* ]] && COMPREPLY+=("$line")
+    done < <(om __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
+    if [[ ${#COMPREPLY[@]} -eq 1 && ${COMPREPLY[0]} == *= ]]; then compopt -o nospace; fi
+}
+complete -o default -F _om om
 rc=0
 $ om completion zsh
 #compdef om
-_arguments '1:command:(add auth autosync boot check completion config core dev disable docs doctor down drift edit egress enable exposure firewall fsck init links list lock log logs network notify policy ports preview prune reload remove restart rm rollback routes run scan scripts secrets shell start status stop sync uninstall update version vpn)'
+# om tab completion: asks om what comes next
+_om() {
+  local -a all open
+  all=(${(f)"$(om __complete "${(@)words[2,CURRENT]}" 2>/dev/null)"})
+  if (( ! ${#all} )); then _files; return; fi
+  open=(${(M)all:#*=})
+  all=(${all:#*=})
+  (( ${#open} )) && compadd -S '' -- $open
+  (( ${#all} )) && compadd -- $all
+}
+if [[ $funcstack[1] == _om ]]; then _om "$@"; else compdef _om om; fi
 rc=0
 $ om completion fish
-complete -c om -f -n '__fish_use_subcommand' -a 'add auth autosync boot check completion config core dev disable docs doctor down drift edit egress enable exposure firewall fsck init links list lock log logs network notify policy ports preview prune reload remove restart rm rollback routes run scan scripts secrets shell start status stop sync uninstall update version vpn'
+# om tab completion: asks om what comes next
+function __om_complete
+    set -l cur (commandline -ct)
+    om __complete (commandline -opc)[2..] "$cur" 2>/dev/null
+end
+complete -c om -n 'count (__om_complete) >/dev/null' -f -a '(__om_complete)'
 rc=0
 $ om doctor
 

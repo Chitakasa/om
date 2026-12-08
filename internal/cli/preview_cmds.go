@@ -225,6 +225,13 @@ func (a *App) cmdUninstall(ns Namespace) error {
 			}
 		}
 	}
+	// the tab completion the installer wrote for this account (a system-wide one goes the way om was installed)
+	for _, f := range []string{".local/share/zsh/site-functions/_om", ".local/share/bash-completion/completions/om", ".config/fish/completions/om.fish"} {
+		path := filepath.Join(home, filepath.FromSlash(f))
+		if b, err := os.ReadFile(path); err == nil && strings.Contains(string(b), "om tab completion") {
+			os.Remove(path)
+		}
+	}
 	if a.D.Embedded { // the binary is all there is: remove it, unless the system owns it or it is running on Windows
 		switch {
 		case a.GOOS == "windows":

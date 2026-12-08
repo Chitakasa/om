@@ -48,6 +48,9 @@ curl -fsSL https://github.com/Chitakasa/om/releases/latest/download/install.sh |
 irm https://github.com/Chitakasa/om/releases/latest/download/install.ps1 | iex           # Windows
 ```
 
+The installer also sets up Tab completion for bash, zsh and fish (`om completion <shell>` prints the script); it
+completes commands, options and your service names by asking the installed om, so an update needs no new script.
+
 On Linux and macOS the installer asks where to put om: only for you (`~/.local/bin`), or for all users
 (`/usr/local/bin`, one sudo step); settings, state and containers stay per user either way. Scripts choose with
 `| sh -s -- --user` or `--system`. Rerun it to update a system install.

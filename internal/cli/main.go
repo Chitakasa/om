@@ -225,6 +225,12 @@ func (a *App) Main(args []string) (code int) {
 		}
 	}()
 	// The dashboard container runs `om dashboard` (as the image's user, often root): not a user-facing command.
+	if len(args) > 0 && args[0] == "__complete" { // what the completion scripts ask; never changes anything
+		for _, c := range a.complete(args[1:]) {
+			a.p("%s", c)
+		}
+		return 0
+	}
 	// installer plumbing: create the folders and files the core mounts (no engine needed)
 	if len(args) == 1 && args[0] == "_prepare" {
 		if err := a.Core.EnsureCorePrerequisites(); err != nil {
