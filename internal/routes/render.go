@@ -7,12 +7,22 @@ import (
 	"github.com/Chitakasa/om/internal/state"
 )
 
+// authOffMark is the line in a route file that says the service skips om's login.
+const authOffMark = "# om.auth=off: no om login, the service has its own"
+
+// AuthOff reports whether a rendered route skips om's login.
+func AuthOff(route string) bool { return strings.Contains(route, authOffMark) }
+
 func serviceBody(upstream, sname string, o Options, dashboard string) string {
 	body := "    import to_workspace " + upstream + "\n"
 	if len(o.DashboardPaths) > 0 {
 		var handles strings.Builder
 		for _, p := range o.DashboardPaths {
-			handles.WriteString("    handle " + p + " {\n        import " + dashboard + "\n    }\n")
+			login := ""
+			if o.AuthOff && dashboard == "to_dashboard" { // om.auth=off is about the service, not the dashboard
+				login = "        import private_auth\n"
+			}
+			handles.WriteString("    handle " + p + " {\n" + login + "        import " + dashboard + "\n    }\n")
 		}
 		body = handles.String() + "    handle {\n        import to_workspace " + upstream + "\n    }\n"
 	}
@@ -51,19 +61,24 @@ func RenderVhost(ws, sname string, port int, o Options, slot int, public bool) s
 	if o.Snippet != "" {
 		custom = "\n# custom: " + SnippetFile + " of this service is included below"
 	}
+	login := "    import private_auth\n"
+	if o.AuthOff {
+		login = ""
+		custom += "\n" + authOffMark
+	}
 	out := "# ==============================================================================\n" +
 		"# Service: " + sname + " (" + ws + ")" + custom + "\n" +
 		"# ==============================================================================\n" +
 		"http://" + ws + "." + sname + ".localhost {\n" +
 		"    import security_headers\n" +
-		"    import private_auth\n" +
+		login +
 		body + "}\n"
 	if slot < 0 {
 		return out
 	}
 	out += "\nhttp://:" + strconv.Itoa(state.PrivatePortBase+slot) + " {\n" +
 		"    import security_headers\n" +
-		"    import private_auth\n" +
+		login +
 		"    @foreign not host {$PRIVATE_NAMES}\n" +
 		"    handle @foreign {\n        abort\n    }\n" +
 		"    handle {\n" + indent(body) + "    }\n}\n"

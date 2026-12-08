@@ -206,6 +206,7 @@ type Options struct {
 	Net            *NetPolicy
 	NetProblems    []string
 	Log            string   // "off": no access log at the edge and no connection log in the firewall
+	AuthOff        bool     // om.auth=off: no om login on the private tier, the service has its own
 	Snippet        string   // the service's om.caddy, already validated
 	Domains        []string // om.domain, validated; served only with OM_DOMAINS=on
 	DomainExternal bool     // om.domain.tls=external: plain HTTP on the public tier, a tunnel or CDN in front
@@ -236,6 +237,7 @@ func RouteOptions(content, sname string, labels map[string]string, vpnAllow []st
 		Net:            net,
 		NetProblems:    netProblems,
 		Log:            log,
+		AuthOff:        strings.ToLower(py.Strip(labels["om.auth"])) == "off",
 		Domains:        domains,
 		DomainExternal: external,
 	}, append(append(w1, w2...), w3...)

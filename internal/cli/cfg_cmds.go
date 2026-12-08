@@ -505,8 +505,12 @@ func (a *App) routesData(wsID string) []map[string]any {
 		if public {
 			scope = "public"
 		}
-		out = append(out, map[string]any{"service": svc, "scope": scope, "upstream": upstream, "custom_caddy": strings.Contains(text, "# custom:"),
-			"urls": urls, "logged": !strings.Contains(text, "log_skip"), "net": a.netView(wsID+"/"+svc, pols)})
+		entry := map[string]any{"service": svc, "scope": scope, "upstream": upstream, "custom_caddy": strings.Contains(text, "# custom:"),
+			"urls": urls, "logged": !strings.Contains(text, "log_skip"), "net": a.netView(wsID+"/"+svc, pols)}
+		if routes.AuthOff(text) {
+			entry["om_login"] = false
+		}
+		out = append(out, entry)
 	}
 	sp := a.Reg.StreamPorts()
 	for _, key := range sortedKeys(sp) {
@@ -662,6 +666,9 @@ func (a *App) cmdRoutes(root string, ns Namespace) error {
 			for _, u := range anyStrings(urls[k]) {
 				a.p("    %s   (%s)", u, labels[k])
 			}
+		}
+		if r["om_login"] == false {
+			a.p("    \033[33m🔓 om.auth=off: om asks for no login here; the service's own login is what protects it\033[0m")
 		}
 		if r["logged"] == false {
 			a.p("    \033[36m🔇 om.log=off: no access log at the edge, no connection log in the firewall\033[0m")

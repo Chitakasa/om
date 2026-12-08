@@ -32,6 +32,7 @@ Labels are how a service tells om what it needs. They go in the service's `compo
 | :--- | :--- | :--- |
 | `om.net.allow` | `vpn` | only these addresses reach its own ports (vpn = your VPN allow-list) |
 | `om.net.deny` | `203.0.113.0/24` | never these addresses |
+| `om.auth` | `off` | no om login here: only for an app with accounts of its own |
 | `om.link` | `<ws>/<svc>` | a private network with exactly one other service |
 | `om.link.allow` | `<ws>/<svc>` | who may link to this service (both sides must agree) |
 | `om.network` | `shared` | join the workspace-wide network instead of this folder's own |

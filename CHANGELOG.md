@@ -7,6 +7,10 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### A service can skip om's login: `om.auth=off` (2026-12-08)
+- With a login on the private tier (`om auth add`), an app that sends its own `Authorization` header loaded and then
+  waited for ever. Labelled `om.auth=off`, that one service asks for no om login and stays private; `om routes` says so.
+
 ### `om remove --volumes` (2026-12-08)
 - `om remove` keeps a service's volumes, so adding it again brought back its old data and accounts. With `--volumes`
   they are deleted too, after a question that names them.

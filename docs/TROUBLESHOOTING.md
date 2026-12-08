@@ -25,6 +25,7 @@ a request takes. `om status` also ends with a `Next` block when the obvious thin
 | Every request hangs; `om_caddy` restarts in a loop; `om core start` says the engine runs as root | A rootful engine: the core's containers drop every capability and cannot write your state folders | Use rootless Podman, as a normal user (not with sudo). `om doctor` checks it (*Engine*). |
 | **404 / refused on the URL** | No route yet | `om start <svc>` or `om reload`. |
 | **401** | Private-tier login is on | Log in; `om auth list`. |
+| App loads forever, empty fields, "server mismatch" after you log in | om's login and the app both use the `Authorization` header | An app with its own accounts: `om edit <service> --label om.auth=off`. |
 | **403 from the LAN** | The service is private | `om edit <svc> --scope public`. |
 | Old code still served | Image not rebuilt | `om restart <svc> --build`. |
 | Deploy refused | Policy gate, or an unsigned commit | The message names the rule or the signing step. |
