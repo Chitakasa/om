@@ -588,7 +588,7 @@
   // ---------- Overview ----------
   function overview() {
     main.replaceChildren(pageHead("Overview", "Every workspace and service on this machine. Each button runs the om command you would type, and shows it."),
-      el("div", { class: "tiles", id: "tiles" }), el("div", { id: "wss" }, [skeleton(3)]));
+      el("div", { class: "tiles", id: "tiles" }), el("div", { id: "dash-links" }), el("div", { id: "wss" }, [skeleton(3)]));
     return Promise.all([getJSON("/api/workspaces"), getJSON("/api/stats").catch(function () { return []; }), loadCore().catch(function () { return null; })]).then(function (res) {
       var list = res[0] || [];
       known.workspaces = list;
@@ -656,7 +656,16 @@
         return;
       }
       var urls = {}, route = {};
-      ((d.routes && d.routes.routes) || []).forEach(function (r) { urls[r.service] = r.urls || {}; if (r.protocol !== "tcp") route[r.service] = r; });
+      ((d.routes && d.routes.routes) || []).forEach(function (r) {
+        var u = urls[r.service] = urls[r.service] || {};
+        Object.keys(r.urls || {}).forEach(function (k) { u[k] = [].concat(u[k] || [], r.urls[k] || []); });
+        if (r.protocol !== "tcp") route[r.service] = r;
+      });
+      var dash = document.getElementById("dash-links");
+      if (dash && !dash.firstChild && d.routes) {
+        var all = links(d.routes.dashboard, "Dashboard addresses", ", public services only");
+        if (all) dash.append(all);
+      }
       grid.replaceChildren.apply(grid, services.map(function (s) { return serviceCard(w.id, s, urls[s.service] || {}, route[s.service]); }));
     }).catch(function (e) { fail(grid, e); });
   }
@@ -752,6 +761,20 @@
       }
     }, "shield"];
   }
+  // links lists every address om gives, by who can use it; a kind this page has no words for shows under its own name.
+  function links(urls, title, limit) {
+    var words = { this_machine: "this machine", vpn: "your VPN devices", lan: "LAN" + limit, vpn_guests: "VPN guests" + limit };
+    var kinds = Object.keys(words).concat(Object.keys(urls || {}).filter(function (k) { return !words[k]; })), rows = [];
+    kinds.forEach(function (k) {
+      [].concat((urls || {})[k] || []).forEach(function (u) {
+        var href = safeURL(u);
+        rows.push(el("li", null, [href ? el("a", { href: href, target: "_blank", rel: "noopener noreferrer", text: u }) : code(u),
+          el("button", { type: "button", class: "btn ghost sm", text: "Copy", on: { click: function () { copy(u, this); } } }),
+          el("span", { class: "muted", text: words[k] || k })]));
+      });
+    });
+    return rows.length ? el("details", { class: "links" }, [el("summary", { text: title + " (" + rows.length + ")" }), el("ul", null, rows)]) : null;
+  }
   function usage(containers) {
     var u = { cpu: 0, mem: 0 };
     Object.keys(containers || {}).forEach(function (n) { if (known.stats[n]) { u.cpu += known.stats[n].cpu; u.mem += known.stats[n].mem; } });
@@ -776,7 +799,7 @@
   function serviceCard(ws, s, u, route) {
     var notes = (route && route.notes) || [];
     var st = svcState(s), svc = s.service, name = ws + " / " + svc;
-    var href = safeURL(u.this_machine) || safeURL(Array.isArray(u.lan) ? u.lan[0] : u.lan) || null;
+    var href = [].concat(u.this_machine || [], u.lan || []).map(safeURL).filter(Boolean)[0] || null;
     var primary = st.up
       ? btn("Logs", function () { openLogs(ws, svc); }, "sm", "logs")
       : btn("Start", function () { call("start", ws, { target: svc }, "Start " + name); }, "primary sm", "play");
@@ -800,6 +823,7 @@
           ["Remove…", function () { call("remove", ws, { service: svc }, "Remove " + name); }, "trash", "danger"]]), "Actions for " + svc)]),
       el("div", { class: "svc-url" }, href ? [icon("external"), el("a", { href: href, target: "_blank", rel: "noopener noreferrer", text: href.replace(/^https?:\/\//, "").replace(/\/$/, "") })]
         : [el("span", { class: "muted", text: "no web address" })]),
+      links(u, "All links", ""),
       notes.length ? el("div", { class: "chips" }, notes.map(function (n) { return badge(n.text, n.level); })) : null,
       serviceMeters(ws, s, st.up),
       el("div", { class: "svc-foot" }, [el("span", { class: "muted grow", text: st.text }), primary,

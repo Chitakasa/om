@@ -544,9 +544,24 @@ func lanHosts(env map[string]string) []string {
 	return hosts
 }
 
-// shownVPNHosts is the one address of this machine on a VPN that URLs are printed with.
+// shownVPNHosts are the addresses of this machine on its VPNs that URLs are printed with: with one VPN its name (the
+// last and shortest, when it has one); with several, each VPN's address, after the name.
 func (a *App) shownVPNHosts() []string {
 	vpn := a.vpnHosts()
+	var addrs, names []string
+	for _, h := range vpn {
+		if _, err := netip.ParseAddr(strings.Trim(h, "[]")); err == nil {
+			addrs = append(addrs, h)
+		} else {
+			names = append(names, h)
+		}
+	}
+	if len(addrs) > 1 {
+		if len(names) > 0 {
+			addrs = append(names[len(names)-1:], addrs...)
+		}
+		return addrs
+	}
 	if len(vpn) > 1 {
 		vpn = vpn[len(vpn)-1:]
 	}

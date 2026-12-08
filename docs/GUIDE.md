@@ -656,6 +656,7 @@ replaces what is there, and if the volume was lost, it fills the fresh empty dat
   edit a service or a whole workspace. It refreshes itself when a container starts or stops. A service's ⋯ menu has:
   - **Logs** (live, filter, errors and warnings only, pause, download; the workspace's menu merges every service);
   - **Console**: a shell in the service, a line at a time (`cd` and variables persist; vim and top need a terminal);
+  - **Links**: **Dashboard addresses** at the top and **All links** on each service (this machine, each VPN, LAN);
   - **Service settings**: a switch, dropdown or text box for every label om reads, with the service's current values,
     built from `om labels <service>`; **Save and apply** shows what changes first and can send the same changes to
     other services of the workspace (`om edit` underneath);

@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Every address, also with two VPNs (2026-12-09)
+- With more than one VPN trusted, `om routes` listed only one of them. It now lists each VPN's address (and the name).
+- The panel lists every address: **Dashboard addresses** on Overview, **All links** on each service card, with who can
+  use each and a Copy button.
+
 ### The panel is live (2026-12-09)
 - CPU and memory update every few seconds, and CPU now means use at this moment: the engine's one-shot percentage,
   shown before, is the average since the container started.
