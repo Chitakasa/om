@@ -136,3 +136,23 @@ func TestPanelKeepsTerminalOnlyArgumentsOut(t *testing.T) {
 		}
 	}
 }
+
+// The panel's All data page is built from these: a command that answers in JSON must be there.
+func TestPanelAllDataHasEveryJSONReport(t *testing.T) {
+	p := NewParser("test", state.Dirs{})
+	shown := map[string]bool{}
+	for _, op := range PanelOps(p.Commands, p.Groups) {
+		for _, x := range op.Params {
+			if x.Name == "json" && op.Class == pRead {
+				shown[op.Words[0]] = true
+			}
+		}
+	}
+	for _, c := range p.Commands {
+		for _, g := range c.Args {
+			if g.Dest == "json" && !shown[c.Name] {
+				t.Errorf("om %s --json is not on the panel's All data page: keep json in its panelRules entry and class it read", c.Name)
+			}
+		}
+	}
+}

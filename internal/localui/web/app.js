@@ -109,9 +109,13 @@
     });
   }
   function getJSON(path) {
+    var at = turn;
     return api(path).then(function (r) {
       if (!r.ok) return r.text().then(function (t) { throw new Error(t || r.statusText); });
       return r.json();
+    }).then(function (data) {
+      if (path !== "/api/commands" && !/^\/api\/file/.test(path)) remember(at, SOURCES[path] || path.replace(/^\/api\//, ""), data);
+      return data;
     });
   }
   function postRun(body, signal) {
@@ -336,11 +340,83 @@
   }
   // capture runs a report for a page and resolves to what it printed (without the exit line).
   function capture(key, ws, args) {
+    var at = turn;
     return postRun({ op: key, workspace: ws || "", args: args || {} }).then(function (r) {
       return r.text().then(function (t) {
         if (!r.ok) throw new Error(t || r.statusText);
-        return exitOf(t);
+        var x = exitOf(t);
+        if (args && args.json) {
+          try { remember(at, "om " + key + (ws ? " (" + ws + ")" : ""), JSON.parse(x.body)); } catch (e) { /* the page says what went wrong */ }
+        }
+        return x;
       });
+    });
+  }
+
+  // ---------- everything om reports: any data, with no knowledge of its fields ----------
+  // Whatever a page loads is also kept as it came, so a field or a report a page does not draw can still be read there.
+  var turn = 0, loaded = {};
+  var SOURCES = { "/api/workspaces": "om list", "/api/core": "om status", "/api/settings": "om config show" };
+  var more = el("div", { class: "all-fields" });
+  main.after(more);
+  function remember(at, source, data) { if (at === turn) loaded[source] = data; }
+  function anyView(v) {
+    if (v === null || v === undefined || v === "") return el("span", { class: "muted", text: "—" });
+    if (typeof v !== "object") return el("span", { text: yesNo(v) });
+    var keys = Object.keys(v);
+    if (!keys.length) return el("span", { class: "muted", text: "none" });
+    if (Array.isArray(v)) {
+      if (v.every(function (x) { return x === null || typeof x !== "object"; })) return el("span", { text: v.map(yesNo).join(", ") });
+      if (v.every(function (x) { return x && typeof x === "object" && !Array.isArray(x); })) {
+        var cols = [];
+        v.forEach(function (row) { Object.keys(row).forEach(function (c) { if (cols.indexOf(c) < 0) cols.push(c); }); });
+        return el("div", { class: "scroll" }, [el("table", null, [
+          el("thead", null, [el("tr", null, cols.map(function (c) { return el("th", { scope: "col", text: c }); }))]),
+          el("tbody", null, v.map(function (row) { return el("tr", null, cols.map(function (c) { return el("td", null, [anyView(row[c])]); })); }))])]);
+      }
+    }
+    return kv(keys.map(function (k) { return [k, anyView(v[k])]; }));
+  }
+  function foldOut(open) {
+    var body = el("div");
+    var box = el("details", null, [el("summary", { text: "Everything om reports on this page" }), body]);
+    box.addEventListener("toggle", function () {
+      if (!box.open) return;
+      var names = Object.keys(loaded).sort();
+      body.replaceChildren.apply(body, names.length ? names.map(function (n) { return card(n, "", null, el("div", { class: "card-body" }, [anyView(loaded[n])])); })
+        : [el("p", { class: "muted", text: "Nothing loaded yet." })]);
+    });
+    box.open = open;
+    more.replaceChildren(box);
+  }
+  // allData lists every read command that can answer in JSON, from om's own command list.
+  function allData() {
+    var box = el("div");
+    main.replaceChildren(pageHead("All data", "Every report om can give as data, from its own command list: a new one appears here by itself."), box);
+    return Promise.all([loadOps(), getJSON("/api/workspaces").catch(function () { return []; })]).then(function (r) {
+      box.replaceChildren.apply(box, ops.filter(function (o) {
+        return o.class === "read" && o.params.some(function (p) { return p.name === "json"; });
+      }).map(function (o) {
+        var out = el("div", { class: "card-body" }), pick = null, actions = [];
+        if (o.workspace) {
+          pick = el("select", { "aria-label": "Workspace for om " + o.key }, (o.workspace === "need" ? [] : [el("option", { value: "", text: "whole machine" })])
+            .concat(r[1].map(function (w) { return el("option", { value: w.id, text: w.id }); })));
+          actions.push(pick);
+        }
+        if (o.params.some(function (p) { return p.required; })) {
+          actions.push(btn("Open…", function () { openOp(o.key, {}); }, "sm", "terminal"));
+        } else {
+          actions.push(btn("Load", function () {
+            out.replaceChildren(el("div", { class: "skel" }));
+            capture(o.key, pick ? pick.value : "", { json: true }).then(function (x) {
+              var data;
+              try { data = JSON.parse(x.body); } catch (e) { out.replaceChildren(el("pre", { text: x.body })); return; }
+              out.replaceChildren(anyView(data));
+            }).catch(function (e) { fail(out, e); });
+          }, "sm", "download"));
+        }
+        return card("om " + o.key, o.help, actions, out);
+      }));
     });
   }
 
@@ -423,6 +499,7 @@
   // ---------- the sheet: details, the compose editor, the add wizard ----------
   var sheet = { box: document.getElementById("sheet"), title: document.getElementById("sheet-title"), body: document.getElementById("sheet-body") };
   function openSheet(title, kids) {
+    sheet.box.classList.remove("wide");
     sheet.title.textContent = title;
     sheet.body.replaceChildren.apply(sheet.body, kids);
     sheet.box.hidden = false;
@@ -708,14 +785,97 @@
       return el("div", { class: l[0] === "+" ? "add" : l[0] === "-" ? "del" : "ctx", text: l[0] + " " + l[1] });
     }));
   }
+  // codeEditor is a YAML editor with no library: a see-through textarea over a coloured copy of its text, so typing,
+  // selection, undo and the clipboard stay the browser's own.
+  var YAML_TOKENS = /("(?:[^"\\]|\\.)*"?|'(?:[^']|'')*'?)|((?:^|\s)#.*$)|(\$\{[^}]*\}?)|(^\s*(?:- +)?[A-Za-z0-9_.\/<-]+(?=:(?:\s|$)))|([&*][A-Za-z0-9_-]+)|((?:true|false|null|yes|no|\d+(?:\.\d+)?[bkmgsh]?)(?=\s*(?:#|$)))/g;
+  var YAML_CLASS = ["str", "com", "var", "key", "ref", "num"];
+  function paintYAML(line) {
+    var out = [], at = 0, m;
+    YAML_TOKENS.lastIndex = 0;
+    while ((m = YAML_TOKENS.exec(line))) {
+      var kind = 0;
+      while (m[kind + 1] === undefined) kind++;
+      // a number or word is a value only when it stands alone after ":" or "-"
+      if (kind === 5 && !/(?::|-)\s+$/.test(line.slice(0, m.index))) continue;
+      if (m.index > at) out.push(line.slice(at, m.index));
+      out.push(el("span", { class: "t-" + YAML_CLASS[kind], text: m[0] }));
+      at = m.index + m[0].length;
+    }
+    if (at < line.length) out.push(line.slice(at));
+    return out;
+  }
+  function codeEditor(label, save) {
+    var area = el("textarea", { spellcheck: "false", autocapitalize: "off", autocomplete: "off", wrap: "off", "aria-label": label });
+    var paint = el("pre", { "aria-hidden": "true" }), numbers = el("pre", { class: "ed-numbers", "aria-hidden": "true" });
+    var where = el("div", { class: "ed-status muted" });
+    var node = el("div", null, [el("div", { class: "ed" }, [numbers, el("div", { class: "ed-box" }, [paint, area])]), where]);
+    function cursor() {
+      var before = area.value.slice(0, area.selectionStart).split("\n");
+      where.textContent = "Line " + before.length + ", column " + (before[before.length - 1].length + 1) +
+        " · Tab indents, Shift+Tab outdents, Ctrl+/ comments, Ctrl+S checks and saves";
+    }
+    function draw() {
+      var lines = area.value.split("\n"), kids = [];
+      lines.forEach(function (l) { kids.push.apply(kids, paintYAML(l)); kids.push("\n"); });
+      paint.replaceChildren.apply(paint, kids);
+      numbers.textContent = lines.map(function (_, i) { return i + 1; }).join("\n");
+      cursor();
+    }
+    // insert replaces the selection the way typing does, so Ctrl+Z still works
+    function insert(text) {
+      area.focus();
+      if (!document.execCommand(text ? "insertText" : "delete", false, text)) area.setRangeText(text, area.selectionStart, area.selectionEnd, "end");
+      draw();
+    }
+    // lines rewrites every line the selection touches
+    function lines(change) {
+      var v = area.value, s = area.selectionStart, e = area.selectionEnd;
+      var from = v.lastIndexOf("\n", s - 1) + 1, to = v.indexOf("\n", e > s && v[e - 1] === "\n" ? e - 1 : e);
+      if (to < 0) to = v.length;
+      var old = v.slice(from, to).split("\n"), now = change(old), text = now.join("\n");
+      if (text === old.join("\n")) return;
+      area.setSelectionRange(from, to);
+      insert(text);
+      if (s === e) { var c = Math.max(from, s + now[0].length - old[0].length); area.setSelectionRange(c, c); }
+      else area.setSelectionRange(from, from + text.length);
+      cursor();
+    }
+    area.addEventListener("keydown", function (e) {
+      var mod = e.ctrlKey || e.metaKey, s = area.selectionStart;
+      if (e.key === "Tab" && !mod) {
+        e.preventDefault();
+        if (e.shiftKey) lines(function (ls) { return ls.map(function (l) { return l.replace(/^ {1,2}/, ""); }); });
+        else if (s === area.selectionEnd) insert("  ");
+        else lines(function (ls) { return ls.map(function (l) { return "  " + l; }); });
+      } else if (e.key === "Enter" && !mod && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        var line = area.value.slice(area.value.lastIndexOf("\n", s - 1) + 1, s);
+        insert("\n" + line.match(/^ */)[0] + (/:\s*$/.test(line) ? "  " : /^\s*- /.test(line) ? "- " : ""));
+      } else if (e.key === "/" && mod) {
+        e.preventDefault();
+        lines(function (ls) {
+          var on = ls.every(function (l) { return !l.trim() || /^\s*#/.test(l); });
+          return ls.map(function (l) { return !l.trim() ? l : on ? l.replace(/^(\s*)# ?/, "$1") : l.replace(/^(\s*)/, "$1# "); });
+        });
+      } else if (e.key === "s" && mod) {
+        e.preventDefault();
+        save();
+      }
+    });
+    area.addEventListener("input", draw);
+    ["keyup", "click"].forEach(function (n) { area.addEventListener(n, cursor); });
+    return { node: node, area: area, set: function (text) { area.value = text; draw(); } };
+  }
+
   function openEditor(ws, svc) {
     openSheet("Compose files · " + ws, [el("div", { class: "skel" })]);
+    sheet.box.classList.add("wide");
     getJSON("/api/files/" + encodeURIComponent(ws)).then(function (files) {
       if (!files.length) { sheet.body.replaceChildren(el("p", { class: "empty", text: "This workspace has no compose file yet." })); return; }
       var sel = el("select", { class: "wide", "aria-label": "Compose file" }, files.map(function (f) { return el("option", { value: f, text: f }); }));
       var pick = files.filter(function (f) { return svc && f.split("/").slice(-2, -1)[0] === svc; })[0];
       if (pick) sel.value = pick;
-      var area = el("textarea", { class: "code", spellcheck: "false", "aria-label": "Compose file text" });
+      var editor = codeEditor("Compose file text", function () { send(true); }), area = editor.area;
       var changes = el("div", { hidden: true });
       var result = el("div", { class: "result" });
       var doc = { original: "", hash: "", path: "" };
@@ -725,15 +885,9 @@
         changes.hidden = true;
         getJSON("/api/file/" + encodeURIComponent(ws) + "?path=" + encodeURIComponent(sel.value)).then(function (d) {
           doc.original = d.content; doc.hash = d.hash; doc.path = d.path;
-          area.value = d.content;
+          editor.set(d.content);
         }).catch(function (e) { fail(result, e); });
       }
-      area.addEventListener("keydown", function (e) {
-        if (e.key !== "Tab") return;
-        e.preventDefault();
-        var s = area.selectionStart;
-        area.setRangeText("  ", s, area.selectionEnd, "end");
-      });
       function send(save) {
         result.replaceChildren(el("p", { class: "muted", text: save ? "Checking, then saving…" : "Checking…" }));
         return api("/api/file", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -753,7 +907,7 @@
       sheet.body.replaceChildren(
         el("div", { class: "steps" }, [
           el("div", { class: "field" }, [el("label", { text: "File" }), sel, el("p", { class: "help", text: "The compose files om finds in this workspace. Nothing is saved until om check passes on the new text." })]),
-          area,
+          editor.node,
           el("div", { class: "op-actions" }, [
             el("button", { type: "button", class: "btn ghost", on: { click: function () { changes.replaceChildren(diffView(doc.original, area.value)); changes.hidden = !changes.hidden; } } }, [icon("layers"), "Show changes"]),
             el("button", { type: "button", class: "btn", on: { click: function () { send(false); } } }, [icon("shield"), "Check"]),
@@ -969,7 +1123,7 @@
     return Promise.all([a, b, c]);
   }
   function loadScore(box) {
-    if (lastDoctor) { box.replaceChildren(scoreCard(lastDoctor)); return; }
+    if (lastDoctor) { remember(turn, "om doctor", lastDoctor); box.replaceChildren(scoreCard(lastDoctor)); return; }
     box.replaceChildren(card("Security score", "running the probes: this takes a little while", null, el("div", { class: "card-body" }, [el("div", { class: "skel" })])));
     capture("doctor", "", { json: true }).then(function (x) {
       lastDoctor = JSON.parse(x.body);
@@ -1516,7 +1670,7 @@
   live.addEventListener("click", function () { show(current, true); });
 
   // ---------- tabs ----------
-  var tabs = { overview: overview, core: core, backups: backups, domains: domains, catalog: catalog, security: security, history: historyPage, resources: resources, settings: settings, commands: commands };
+  var tabs = { overview: overview, core: core, backups: backups, domains: domains, catalog: catalog, security: security, history: historyPage, resources: resources, settings: settings, data: allData, commands: commands };
   function show(name, keepScroll) {
     var y = window.scrollY;
     current = name;
@@ -1524,8 +1678,13 @@
       if (b.getAttribute("data-tab") === name) b.setAttribute("aria-current", "true");
       else b.removeAttribute("aria-current");
     });
-    var p = tabs[name]();
-    if (p && p.then) p.then(function () { setBusy(running); if (keepScroll) window.scrollTo(0, y); });
+    var open = !!(keepScroll && more.querySelector("details[open]"));
+    turn++;
+    loaded = {};
+    more.replaceChildren();
+    var p = tabs[name](), own = name !== "data" && name !== "commands";
+    if (own) foldOut(false);
+    if (p && p.then) p.then(function () { setBusy(running); if (own && open) foldOut(true); if (keepScroll) window.scrollTo(0, y); });
   }
   nav.addEventListener("click", function (e) {
     var b = e.target.closest("button[data-tab]");

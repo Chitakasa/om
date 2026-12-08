@@ -657,7 +657,7 @@ replaces what is there, and if the volume was lost, it fills the fresh empty dat
   - **Console**: a shell in the service, a line at a time (`cd` and variables persist; vim and top need a terminal);
   - **Details**: image, state, health, restarts, hardening, mounts, networks, labels, and the environment's names
     (never its values);
-  - **Edit compose file**: with a diff of your changes; it is saved only when `om check` passes on the new text, then
+  - **Edit compose file**: an editor with line numbers, YAML colouring and indentation keys, with a diff of your changes; it is saved only when `om check` passes on the new text, then
     **Apply now** runs `om start`.
 - **Add a service:** from an image, a pasted compose file or a `docker run` line; **Check** shows what `om check`
   says first.
@@ -672,6 +672,8 @@ replaces what is there, and if the volume was lost, it fills the fresh empty dat
 - **Backups:** back up now, verify, restore, and the daily or weekly schedule.
 - **Domains:** turn public domains on or off (type `on` to confirm), set the certificate authority and contact.
 - **Settings:** every `om.env` value, checked by om before it is saved; secrets stay hidden.
+- **All data:** every report om can give as JSON, taken from the command table, so a new one appears by itself. Every
+  other page also ends in **Everything om reports on this page**: what it loaded, field by field, drawn or not.
 - **All commands:** every om command, with a form built from the CLI's own command table: what you can type, you can
   run here. **Ctrl K** (⌘K) searches commands, pages and services from anywhere.
 

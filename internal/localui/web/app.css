@@ -54,7 +54,8 @@ nav button[aria-current=true]{background:var(--accent-2);color:var(--accent)}
 .search:hover{border-color:var(--line-2)}
 .search .grow{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 kbd{font-size:11px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--muted);background:var(--surface)}
-main{padding:24px 28px 120px;max-width:1240px;width:100%;outline:none}
+main{padding:24px 28px 12px;max-width:1240px;width:100%;outline:none}
+.all-fields{padding:0 28px 120px;max-width:1240px;width:100%}
 .page-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;margin-bottom:20px}
 .page-head h1{font-size:22px;letter-spacing:-.3px;margin:0}
 .page-head p{margin:4px 0 0;color:var(--muted);max-width:720px}
@@ -271,6 +272,17 @@ dialog input{width:100%;margin-bottom:16px}
 .tabs button{font:inherit;font-weight:500;font-size:13px;background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;color:var(--muted);cursor:pointer;margin-bottom:-1px}
 .tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
 textarea.code{min-height:46vh;font-size:13px;line-height:1.5;tab-size:2;white-space:pre;overflow:auto}
+.ed{display:flex;min-height:46vh;max-height:60vh;overflow:auto;border:1px solid var(--line-2);border-radius:var(--r-sm);background:var(--surface)}
+.ed pre,.ed textarea{margin:0;padding:10px 12px;font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.55;tab-size:2;white-space:pre;letter-spacing:0}
+.ed .ed-numbers{position:sticky;left:0;z-index:2;flex:none;min-width:46px;height:max-content;min-height:100%;padding:10px 8px;text-align:right;color:var(--muted);background:var(--surface-2);border-right:1px solid var(--line);user-select:none}
+.ed-box{position:relative;flex:1 0 auto;height:max-content;min-height:100%}
+.ed-box pre{pointer-events:none;color:var(--fg);min-width:max-content}
+.ed-box textarea{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;resize:none;overflow:hidden;color:transparent;background:transparent;caret-color:var(--fg)}
+.ed-box textarea::selection{background:color-mix(in srgb,var(--accent) 30%,transparent)}
+.ed-box textarea:focus-visible{outline:0}
+.ed:focus-within{border-color:var(--accent)}
+.ed-status{font-size:12px;padding-top:6px}
+.t-key{color:var(--accent)}.t-str{color:var(--ok)}.t-num{color:var(--warn)}.t-com{color:var(--muted);font-style:italic}.t-var,.t-ref{color:var(--bad)}
 .diff{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px;border:1px solid var(--line);border-radius:var(--r-sm);overflow:auto;max-height:46vh}
 .diff div{padding:0 10px;white-space:pre}
 .diff .add{background:var(--ok-2);color:var(--ok)}
@@ -278,7 +290,7 @@ textarea.code{min-height:46vh;font-size:13px;line-height:1.5;tab-size:2;white-sp
 .diff .ctx{color:var(--muted)}
 .result{margin-top:12px}
 .result pre.cmd{max-height:30vh;overflow:auto}
-.steps{display:grid;gap:14px}
+.steps{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .term{background:var(--term-bg);color:var(--term-fg)}
 .egress{padding:12px 0;border-bottom:1px solid var(--line);display:grid;gap:8px}
 .egress:last-child{border-bottom:0}
@@ -293,3 +305,4 @@ details>summary{cursor:pointer;padding:10px 0}
 .machine .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .machine small{color:var(--muted)}
 @media (max-width:760px){.machines{display:none}}
+.kv table{overflow-wrap:normal}
