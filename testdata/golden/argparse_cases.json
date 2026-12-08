@@ -376,7 +376,7 @@
 ],
 "result": {
 "exit": 2,
-"stderr": "usage: om remove [-h] [--data] [-y] service\nom remove: error: the following arguments are required: service\n",
+"stderr": "usage: om remove [-h] [--data] [--volumes] [-y] service\nom remove: error: the following arguments are required: service\n",
 "stdout": ""
 }
 },

@@ -990,12 +990,25 @@ func (a *App) cmdRemove(root string, ns Namespace) error {
 			what += " and " + r
 		}
 	}
-	if !ns.Bool("yes") && !a.Confirm(fmt.Sprintf("Remove %s? (moved to .om/trash, recoverable)", what)) {
-		return Die("Aborted.")
-	}
 	env := a.wsEnv(root, wsID, rt)
 	cf, _ := workspace.FindComposeFile(dir)
-	a.RunIn(workspace.Compose(rt, cf, "down"), dir, env)
+	question, down := fmt.Sprintf("Remove %s? (moved to .om/trash, recoverable)", what), []string{"down"}
+	if ns.Bool("volumes") {
+		r := a.RunIn(workspace.Compose(rt, cf, "config", "--volumes"), dir, env)
+		if r.Code != 0 {
+			return Die("Cannot list the volumes, nothing removed:\n%s", py.Strip(r.Stderr))
+		}
+		if names := strings.Fields(r.Stdout); len(names) > 0 {
+			question = fmt.Sprintf("Remove %s (moved to .om/trash) and DELETE its volumes %s for good?", what, strings.Join(names, ", "))
+			down = []string{"down", "--volumes"}
+		}
+	}
+	if !ns.Bool("yes") && !a.Confirm(question) {
+		return Die("Aborted.")
+	}
+	if r := a.RunIn(workspace.Compose(rt, cf, down...), dir, env); r.Code != 0 && len(down) > 1 {
+		return Die("The volumes could not be deleted, the service is kept:\n%s", py.Strip(r.Stderr))
+	}
 	workspace.HideLocalFiles(root)
 	trash := filepath.Join(root, ".om", "trash", a.Now().Format("20060102-150405"))
 	os.MkdirAll(trash, 0o755)

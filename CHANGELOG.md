@@ -7,6 +7,10 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### `om remove --volumes` (2026-12-08)
+- `om remove` keeps a service's volumes, so adding it again brought back its old data and accounts. With `--volumes`
+  they are deleted too, after a question that names them.
+
 ### One firewall for every account (2026-12-08)
 - `om firewall apply` replaced the rules another account had applied. On Linux each account's rules are now kept as
   data in `/etc/om-firewall.d`, and every apply builds the one table from all of them; `om firewall remove` takes out

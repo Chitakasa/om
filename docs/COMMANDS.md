@@ -178,13 +178,14 @@ om check [path] [--run RUN]
 Remove a service (moved to .om/trash) (alias: `om rm`)
 
 ```text
-om remove <service> [--data] [--yes]
+om remove <service> [--data] [--volumes] [--yes]
 ```
 
 | Argument | Meaning |
 | :--- | :--- |
 | `service` | The service to remove |
 | `--data` | Also move data/<service> to the trash |
+| `--volumes` | Also delete its volumes (permanent) |
 | `-y, --yes` | Do not ask for confirmation |
 
 ### `om disable`

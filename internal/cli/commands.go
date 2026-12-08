@@ -153,6 +153,7 @@ var commands = []*Command{
 		Args: []Arg{
 			{Dest: "service", Help: "The service to remove"},
 			{Flags: []string{"--data"}, Dest: "data", Action: "store_true", Help: "Also move data/<service> to the trash"},
+			{Flags: []string{"--volumes"}, Dest: "volumes", Action: "store_true", Help: "Also delete its volumes (permanent)"},
 			{Flags: []string{"-y", "--yes"}, Dest: "yes", Action: "store_true", Help: "Do not ask for confirmation"},
 		},
 	},

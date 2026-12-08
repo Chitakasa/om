@@ -1,4 +1,4 @@
-usage: om remove [-h] [--data] [-y] service
+usage: om remove [-h] [--data] [--volumes] [-y] service
 
 positional arguments:
   service     The service to remove
@@ -6,4 +6,5 @@ positional arguments:
 options:
   -h, --help  show this help message and exit
   --data      Also move data/<service> to the trash
+  --volumes   Also delete its volumes (permanent)
   -y, --yes   Do not ask for confirmation
