@@ -1018,7 +1018,7 @@
         return el("td", { title: v || "no" }, [dot(open ? (c[0] === "internet" ? "bad" : c[0] === "this machine" ? "ok" : "warn") : ""), " ", el("span", { class: "muted", text: open ? (v === "yes" ? "yes" : "yes") : "no" })]);
       })).concat([
         el("td", { text: s.egress || "none" }),
-        el("td", null, [s.own_login ? badge("login", "ok") : el("span", { class: "muted", text: "—" })]),
+        el("td", null, [s.om_login === false ? badge("om login off", "warn") : s.own_login ? badge("login", "ok") : el("span", { class: "muted", text: "—" })]),
         el("td", { class: "num" }, [btn("Make " + other, function () { call("edit", s.workspace, { service: s.service, scope: other }, "Make " + name + " " + other); }, "ghost sm", "edit")]),
       ]));
     });

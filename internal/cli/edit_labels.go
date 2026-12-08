@@ -15,7 +15,7 @@ import (
 )
 
 // managedLabels are the labels the interactive edit asks about; the ones it clears when you answer "none".
-var managedLabels = []string{"dashboard.scope", "dashboard.icon", "dashboard.description", "om.net.allow", "om.egress", "om.mem", "om.cpus", "om.update", "om.log"}
+var managedLabels = []string{"dashboard.scope", "dashboard.icon", "dashboard.description", "om.net.allow", "om.auth", "om.egress", "om.mem", "om.cpus", "om.update", "om.log"}
 
 // setLabels changes one service's labels in the project's files (set replaces, unset removes), whatever layout the
 // file uses: flow style, anchors and merge keys are rewritten so the service carries its own labels.
@@ -93,14 +93,14 @@ func labelCarrier(cfg map[string]any, order []string) string {
 func editAnswers(labels map[string]string) (scaffold.AddArgs, addAnswers) {
 	args := scaffold.AddArgs{Public: labels["dashboard.scope"] == "public", Icon: labels["dashboard.icon"], Desc: labels["dashboard.description"]}
 	w := addAnswers{kind: "web", allow: labels["om.net.allow"], egress: labels["om.egress"], mem: labels["om.mem"], cpus: labels["om.cpus"],
-		update: labels["om.update"], logOff: labels["om.log"] == "off", waive: labels["om.policy.allow"]}
+		update: labels["om.update"], logOff: labels["om.log"] == "off", authOff: labels["om.auth"] == "off", waive: labels["om.policy.allow"]}
 	return args, w
 }
 
 // editChanges compares the answers with the labels the service had: what to set and what to clear.
 func editChanges(old map[string]string, args scaffold.AddArgs, w addAnswers) (set []composefix.KV, unset []string) {
 	want := map[string]string{"dashboard.scope": pick(args.Public, "public", "private"), "dashboard.icon": args.Icon, "dashboard.description": args.Desc,
-		"om.net.allow": w.allow, "om.egress": w.egress, "om.mem": w.mem, "om.cpus": w.cpus, "om.update": w.update, "om.log": pick(w.logOff, "off", "")}
+		"om.net.allow": w.allow, "om.egress": w.egress, "om.mem": w.mem, "om.cpus": w.cpus, "om.update": w.update, "om.log": pick(w.logOff, "off", ""), "om.auth": pick(w.authOff, "off", "")}
 	for _, k := range managedLabels {
 		switch cur, had := old[k]; {
 		case want[k] != "" && want[k] != cur:

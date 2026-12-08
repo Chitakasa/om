@@ -9,6 +9,7 @@ import (
 	"github.com/Chitakasa/om/internal/egress"
 	"github.com/Chitakasa/om/internal/routes"
 	"github.com/Chitakasa/om/internal/scaffold"
+	"github.com/Chitakasa/om/internal/secrets"
 	"github.com/Chitakasa/om/internal/wizard"
 	"github.com/Chitakasa/om/internal/workspace"
 )
@@ -27,6 +28,7 @@ type addAnswers struct {
 	update    string // "", "hold" or "auto"
 	waive     string // om.policy.allow, set when the choices need an explicit waiver
 	logOff    bool
+	authOff   bool // om.auth=off
 	tcpPort   int
 }
 
@@ -42,6 +44,9 @@ func (w addAnswers) labels() []scaffold.KV {
 		add("om.tcp", strconv.Itoa(w.tcpPort))
 	}
 	add("om.net.allow", w.allow)
+	if w.authOff {
+		add("om.auth", "off")
+	}
 	add("om.egress", w.egress)
 	add("om.mem", w.mem)
 	add("om.cpus", w.cpus)
@@ -218,6 +223,9 @@ func (a *App) summaryChoices(args scaffold.AddArgs, w addAnswers) {
 	if w.allow != "" {
 		a.summaryRow("  only from", w.allow, "om.net.allow="+w.allow)
 	}
+	if w.authOff {
+		a.summaryRow("om's login", "skipped: the app's own accounts protect it", "om.auth=off")
+	}
 	out := "nothing (it cannot reach the internet)"
 	switch w.egress {
 	case "":
@@ -358,6 +366,17 @@ func (a *App) addCategory(p *wizard.Prompter, args *scaffold.AddArgs, w *addAnsw
 			return err
 		}
 		w.allow = allow
+		// asked only where it matters: with a login on, or a service that already skips it
+		if w.kind == "web" && (w.authOff || len(secrets.ReadAuthUsers(filepath.Join(a.D.Auth, "private.conf"))) > 0) {
+			j, err := p.Choose("om's login", []wizard.Option{
+				{Label: "Ask for it", Hint: "the default"},
+				{Label: "Skip it here", Hint: "om.auth=off: only for an app with accounts of its own"},
+			}, map[bool]int{true: 1}[w.authOff])
+			if err != nil {
+				return err
+			}
+			w.authOff = j == 1
+		}
 	case 1:
 		j, err := p.Choose("Outbound traffic", []wizard.Option{
 			{Label: "Nothing", Hint: "the default: no route out"},

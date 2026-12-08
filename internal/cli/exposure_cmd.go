@@ -188,8 +188,12 @@ func (a *App) exposureData() map[string]any {
 			if p, ok := e["protocol"]; ok {
 				proto = py.Str(p)
 			}
-			services = append(services, map[string]any{"workspace": ws, "service": svc, "scope": e["scope"], "protocol": proto,
-				"reachable_by": strList(a.audience(e, t)), "egress": a.egressSummary(ws, svc), "logged": e["logged"], "own_login": hasLogin})
+			row := map[string]any{"workspace": ws, "service": svc, "scope": e["scope"], "protocol": proto,
+				"reachable_by": strList(a.audience(e, t)), "egress": a.egressSummary(ws, svc), "logged": e["logged"], "own_login": hasLogin}
+			if e["om_login"] == false {
+				row["om_login"] = false
+			}
+			services = append(services, row)
 		}
 	}
 	data := map[string]any{"audiences": t, "services": services}
@@ -296,6 +300,9 @@ func (a *App) printExposure(data map[string]any) {
 		var extra []string
 		if s["own_login"] == true {
 			extra = append(extra, "own login")
+		}
+		if s["om_login"] == false {
+			extra = append(extra, "skips om's login")
 		}
 		if s["logged"] == false {
 			extra = append(extra, "not logged")
