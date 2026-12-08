@@ -530,7 +530,7 @@ camera/clipboard access) off there.
   VPN's access rules.
 - **Several people on one machine:** `om auth add <user>` puts a login on the private tier (one per
   person; `om auth list|remove|off`). `om doctor` fails when other accounts can log in here and there
-  is none; accounts that are yours go in `OM_TRUSTED_USERS` in `om.env`. A second OS user can run their own om on ports of its own (both front-door ports and all three port blocks; see [TROUBLESHOOTING.md](TROUBLESHOOTING.md)); the host firewall and VPN trust stay with the first user.
+  is none; accounts that are yours go in `OM_TRUSTED_USERS` in `om.env`. A second OS user can run their own om on ports of its own (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md)). Their `om setup` asks nothing about VPN trust or the host firewall: they run `om vpn trust` and `om firewall apply` themselves, and on Linux their rules join the others'.
 - **An app with its own login:** om's login and an app that sends its own `Authorization` header (a media
   server, many apps with phone or TV clients) cannot both work: the page loads and then waits for ever. Label that
   service `om.auth=off` (`om edit <service> --label om.auth=off`): it stays on the private tier and every other

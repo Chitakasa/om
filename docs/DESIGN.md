@@ -251,7 +251,7 @@ allow-list. Nobody else.
 | Internet | Nothing: no port faces it | the host firewall, nothing published but the edge | a hole in the engine or the kernel |
 | Someone on the LAN | The public tier of services you made public | private routes do not exist there; per-service `om.net.*` | a public service's own bugs |
 | A device on the VPN | The private tier, if it is on the allow-list (or, with no allow-list, any device on a trusted VPN) | `om vpn allow`, `om.net.allow`, a login (`om auth`), a per-service `basic_auth` | whoever can add devices to your VPN |
-| Another account on this machine | Everything on loopback | a login on the private tier; `om doctor` fails without one | an account in `OM_TRUSTED_USERS`, or root |
+| Another account on this machine | Everything on loopback | a login on the private tier (not on a service labelled `om.auth=off`, which relies on its own); `om doctor` fails without one | an account in `OM_TRUSTED_USERS`, or root |
 | The author of a compose file or `om.caddy` you pulled | Whatever labels and files can express | the policy gate (laws cannot be waived), the snippet allow-list, strict label validators, no `om_*` names, reserved paths | a waiver you wrote (`om.policy.allow`), which `om policy check` keeps listing |
 | A container you run | Its own network and its listed outbound hosts | internal networks, source-IP egress ACLs, no capabilities, read-only core | open egress modes (`internet`, `learn`, `audit`) allow any public host; use them only where nothing sensitive is mounted |
 | Whoever controls the git remote | Push commits | signed deploys (`OM_SIGNED=auto` enforces when you sign), the first-deploy signer check, image digests | a key you trusted |
