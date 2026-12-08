@@ -237,7 +237,7 @@ func (f *Firewall) RenderNft(extraTCP, extraUDP []string) string {
 	var vpnRule string
 	if len(ips) > 0 {
 		vpnRule = "# Public tier and every service's private port on VPN addresses only\n" +
-			"        ip daddr { " + join(ips, ", ") + " } tcp dport { " + join(VPNPublicTCP, ", ") + ", " + priv + " } accept\n"
+			"        ip daddr { " + join(ips, ", ") + " } tcp dport { " + join(VPNPublicTCP(), ", ") + ", " + priv + " } accept\n"
 	} else {
 		vpnRule = "# No VPN address: the public tier is on the LAN only\n"
 	}
@@ -325,7 +325,7 @@ func (f *Firewall) RenderPf(extraTCP, extraUDP []string) string {
 		"pass in proto tcp to any port { " + tcp + " } keep state\n" +
 		"pass in proto udp to any port { " + udp + " } keep state\n"
 	for _, ip := range f.VPNIPs() {
-		out += "pass in proto tcp to " + ip + " port { " + join(VPNPublicTCP, " ") + " " + pfPort(priv) + " } keep state\n"
+		out += "pass in proto tcp to " + ip + " port { " + join(VPNPublicTCP(), " ") + " " + pfPort(priv) + " } keep state\n"
 	}
 	return out + "pass in proto tcp to any port " + pfPort(pub) + " keep state\n" + stRules
 }
@@ -339,7 +339,7 @@ func (f *Firewall) RenderWindows(extraTCP, extraUDP []string) string {
 	vpnRule := ""
 	if len(ips) > 0 {
 		vpnRule = `New-NetFirewallRule -Group "om" -DisplayName "om public tier and service ports (VPN)" -Direction Inbound -Protocol TCP ` +
-			"-LocalAddress " + join(ips, ",") + " -LocalPort " + join(VPNPublicTCP, ",") + "," + priv + " -Action Allow | Out-Null\n"
+			"-LocalAddress " + join(ips, ",") + " -LocalPort " + join(VPNPublicTCP(), ",") + "," + priv + " -Action Allow | Out-Null\n"
 	}
 	vpnRule += `New-NetFirewallRule -Group "om" -DisplayName "om public service ports" -Direction Inbound -Protocol TCP ` +
 		"-LocalPort " + pub + " -Action Allow | Out-Null\n"

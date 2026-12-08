@@ -252,7 +252,8 @@ func (c *Core) composeUp(runtime string, recreate bool) bool {
 			c.p("  Another user's om may hold it (one core per set of ports). A second user needs all of these, then `om core restart`:\n" +
 				"    om config set OM_HTTP_PORT=8081          om config set OM_HTTPS_PORT=8444\n" +
 				"    om config set OM_PRIVATE_PORT_BASE=23000  om config set OM_PUBLIC_PORT_BASE=24000\n" +
-				"    om config set OM_STREAM_PORT_BASE=25000")
+				"    om config set OM_STREAM_PORT_BASE=25000\n" +
+				"    om config set OM_GUEST_HTTP_PORT=8181    om config set OM_GUEST_HTTPS_PORT=8544")
 		}
 	}
 	return false

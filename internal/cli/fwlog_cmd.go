@@ -17,7 +17,7 @@ var klogRE = regexp.MustCompile(`kernel: (om-(?:refused|in))(?: ([^:]*))?: .*?\b
 func (a *App) portNames() map[int]string {
 	h, s := a.Settings().EdgePorts()
 	names := map[int]string{h: "front door (http)", s: "front door (https)"}
-	names[8080], names[8443] = "public tier (VPN)", "public tier https (VPN)"
+	names[state.GuestHTTPPort], names[state.GuestHTTPSPort] = "public tier (VPN)", "public tier https (VPN)"
 	slots := a.Reg.ServiceSlots()
 	for _, key := range sortedKeys(slots) {
 		names[state.PrivatePortBase+slots[key]] = key + " (private)"

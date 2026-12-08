@@ -120,7 +120,7 @@ func httpBinds(r Resolved, h Hooks) []string {
 			private = nil
 		}
 		binds = append(binds, head(private, 3)...)
-		binds = append(binds, ip+":8080:8080", ip+":8443:8443")
+		binds = append(binds, ip+":"+strconv.Itoa(state.GuestHTTPPort)+":8080", ip+":"+strconv.Itoa(state.GuestHTTPSPort)+":8443")
 		binds = append(binds, tail(private, 3)...)
 		binds = append(binds, ip+":"+pub+":"+pub)
 	}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/Chitakasa/om/internal/netdetect"
 	"github.com/Chitakasa/om/internal/py"
 	"github.com/Chitakasa/om/internal/settings"
+	"github.com/Chitakasa/om/internal/state"
 )
 
 // vpnDevice returns (network, how to show it) for an address, a range, or a VPN device name this machine resolves.
@@ -44,7 +46,7 @@ func (a *App) vpnPublicURL() string {
 	if hosts := a.vpnHosts(); len(hosts) > 0 {
 		h = hosts[len(hosts)-1]
 	}
-	return "http://" + h + ":8080/"
+	return "http://" + h + ":" + strconv.Itoa(state.GuestHTTPPort) + "/"
 }
 
 func (a *App) vpnOthers() string {

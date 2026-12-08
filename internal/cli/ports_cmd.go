@@ -19,17 +19,18 @@ import (
 )
 
 // portSet is every host port setting one om needs for itself.
-type portSet struct{ http, https, private, public, stream int }
+type portSet struct{ http, https, private, public, stream, guest, guestTLS int }
 
 func nthPortSet(n int) portSet {
 	base := 23000 + 3000*(n-1)
-	return portSet{8080 + n, 8443 + n, base, base + 1000, base + 2000}
+	return portSet{8080 + n, 8443 + n, base, base + 1000, base + 2000, 8180 + n, 8543 + n}
 }
 
 func (s portSet) settings() []string {
 	return []string{"OM_HTTP_PORT=" + strconv.Itoa(s.http), "OM_HTTPS_PORT=" + strconv.Itoa(s.https),
 		"OM_PRIVATE_PORT_BASE=" + strconv.Itoa(s.private), "OM_PUBLIC_PORT_BASE=" + strconv.Itoa(s.public),
-		"OM_STREAM_PORT_BASE=" + strconv.Itoa(s.stream)}
+		"OM_STREAM_PORT_BASE=" + strconv.Itoa(s.stream),
+		"OM_GUEST_HTTP_PORT=" + strconv.Itoa(s.guest), "OM_GUEST_HTTPS_PORT=" + strconv.Itoa(s.guestTLS)}
 }
 
 // portAnswers reports that the port is held: on host, or with host "" anywhere on this machine.
@@ -91,9 +92,9 @@ func (a *App) takenPorts(rt string) (movable, fixed []string) {
 		ask(state.PrivatePortBase, state.PortSlots)
 		ask(state.PublicPortBase, state.PortSlots)
 		for _, ip := range a.Settings().Resolve(a.D, a.Det).VPNIPs {
-			for _, p := range []int{8080, 8443} {
+			for _, p := range []int{state.GuestHTTPPort, state.GuestHTTPSPort} {
 				if a.PortTaken(ip, p) {
-					fixed = append(fixed, fmt.Sprintf("Port %d on the trusted VPN address %s is in use and cannot be moved: untrust that VPN (`om vpn untrust <interface>`).", p, ip))
+					movable = append(movable, strconv.Itoa(p))
 				}
 			}
 		}
@@ -132,7 +133,7 @@ next:
 	for n := 1; n <= 9; n++ {
 		s := nthPortSet(n)
 		for _, b := range [][2]int{{s.http, 1}, {s.https, 1}, {s.private, state.PortSlots}, // every om binds whole blocks
-			{s.public, state.PortSlots}, {s.stream, state.StreamPortSlots}} {
+			{s.public, state.PortSlots}, {s.stream, state.StreamPortSlots}, {s.guest, 1}, {s.guestTLS, 1}} {
 			if a.firstTaken(b[0], b[1]) != 0 {
 				continue next
 			}
@@ -194,5 +195,6 @@ func (a *App) offerFreePorts(rt string) {
 	}
 	priv, pub, stream, _ := a.Settings().PortBases()
 	state.SetPortBases(priv, pub, stream)
+	state.SetGuestPorts(a.Settings().GuestPorts())
 	a.p("  \033[32m✓ This om now uses its own ports: %s/\033[0m", a.BaseURL(""))
 }

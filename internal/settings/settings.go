@@ -83,6 +83,24 @@ func (s Settings) EdgePorts() (int, int) {
 	return pick("OM_HTTP_PORT", 80), pick("OM_HTTPS_PORT", 443)
 }
 
+// GuestPorts returns the (http, https) host ports of the public tier on VPN addresses. A value that is not a port,
+// is a front-door port or equals the other one leaves both at 8080 and 8443.
+func (s Settings) GuestPorts() (int, int) {
+	pick := func(key string, def int) int {
+		v := s.Get(key, "")
+		if n, err := strconv.Atoi(v); err == nil && state.IsNumber(v) && n >= 1024 && n <= 65535 {
+			return n
+		}
+		return def
+	}
+	g, gs := pick("OM_GUEST_HTTP_PORT", 8080), pick("OM_GUEST_HTTPS_PORT", 8443)
+	h, hs := s.EdgePorts()
+	if g == gs || g == h || g == hs || gs == h || gs == hs {
+		return 8080, 8443
+	}
+	return g, gs
+}
+
 // The default first ports of the private, public and stream blocks (state.PortSlots ports each).
 const (
 	DefaultPrivateBase = 20000
@@ -124,7 +142,8 @@ func (s Settings) PortBases() (private, public, stream int, problem string) {
 		}
 	}
 	h, hs := s.EdgePorts()
-	for _, r := range []int{h, hs, 8080, 8443, state.VPNHTTPPort, state.VPNHTTPSPort} {
+	g, gs := s.GuestPorts()
+	for _, r := range []int{h, hs, g, gs, state.VPNHTTPPort, state.VPNHTTPSPort} {
 		for i, b := range vals {
 			if r >= b && r < b+state.PortSlots {
 				return fail(fmt.Sprintf("%s=%d: the block contains the front-door port %d", keys[i], b, r))

@@ -64,6 +64,24 @@ Extra inbound UDP ports the host firewall lets through.
 - **Change it with:** `om config set OM_FIREWALL_EXTRA_UDP=<value>`
 - **Then run:** `om firewall apply`
 
+## `OM_GUEST_HTTPS_PORT`
+
+The same for HTTPS. See `OM_GUEST_HTTP_PORT`.
+
+- **Default:** (empty)
+- **Accepts:** 1024-65535, default 8443
+- **Change it with:** `om config set OM_GUEST_HTTPS_PORT=<value>`
+- **Then run:** `om core restart, then om firewall apply`
+
+## `OM_GUEST_HTTP_PORT`
+
+The host port on a trusted VPN address that serves only the public tier (HTTP), for VPN guests. Move it when another user's om or server holds it.
+
+- **Default:** (empty)
+- **Accepts:** 1024-65535, default 8080
+- **Change it with:** `om config set OM_GUEST_HTTP_PORT=<value>`
+- **Then run:** `om core restart, then om firewall apply`
+
 ## `OM_HTTPS_PORT`
 
 The host port of the front door (HTTPS). `auto`: 443 if free, else the first free one of 8444, 9443 and 9444, remembered like `OM_HTTP_PORT`.

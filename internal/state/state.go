@@ -35,6 +35,16 @@ func SetPortBases(private, public, stream int) {
 	PrivatePortBase, PublicPortBase, StreamPortBase = private, public, stream
 }
 
+// The host ports of the public tier on VPN addresses, from OM_GUEST_HTTP_PORT and OM_GUEST_HTTPS_PORT
+// (settings.GuestPorts); the program sets them once at start (SetGuestPorts) and these are their defaults.
+var (
+	GuestHTTPPort  = 8080
+	GuestHTTPSPort = 8443
+)
+
+// SetGuestPorts sets the VPN guests' host ports. Call it once, before any port is used.
+func SetGuestPorts(http, https int) { GuestHTTPPort, GuestHTTPSPort = http, https }
+
 const (
 	PortSlots       = 200
 	StreamPortSlots = 200

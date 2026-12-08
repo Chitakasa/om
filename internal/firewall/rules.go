@@ -35,7 +35,9 @@ const (
 )
 
 // VPNPublicTCP is the public tier on VPN addresses (settings.RenderPorts).
-var VPNPublicTCP = []string{"8080", "8443"}
+func VPNPublicTCP() []string {
+	return []string{strconv.Itoa(state.GuestHTTPPort), strconv.Itoa(state.GuestHTTPSPort)}
+}
 
 // BaseUDP: VPN transports need no rule, their peers answer outgoing packets (conntrack).
 var BaseUDP []string
@@ -388,8 +390,8 @@ func (f *Firewall) NftVPNFallback() []string {
 	var out []string
 	ports := f.edgePortStrings()
 	for _, ip := range ips {
-		for i := 0; i < len(ports) && i < len(VPNPublicTCP); i++ {
-			out = append(out, "ip daddr "+ip+" "+src+"tcp dport "+ports[i]+" dnat ip to "+ip+":"+VPNPublicTCP[i])
+		for i := 0; i < len(ports) && i < len(VPNPublicTCP()); i++ {
+			out = append(out, "ip daddr "+ip+" "+src+"tcp dport "+ports[i]+" dnat ip to "+ip+":"+VPNPublicTCP()[i])
 		}
 	}
 	return out
@@ -404,8 +406,8 @@ func (f *Firewall) PfVPNFallback() []string {
 	var out []string
 	ports := f.edgePortStrings()
 	for _, ip := range ips {
-		for i := 0; i < len(ports) && i < len(VPNPublicTCP); i++ {
-			out = append(out, "rdr proto tcp from ! <"+PfTable("vpn", "allow")+"> to "+ip+" port "+ports[i]+" -> "+ip+" port "+VPNPublicTCP[i])
+		for i := 0; i < len(ports) && i < len(VPNPublicTCP()); i++ {
+			out = append(out, "rdr proto tcp from ! <"+PfTable("vpn", "allow")+"> to "+ip+" port "+ports[i]+" -> "+ip+" port "+VPNPublicTCP()[i])
 		}
 	}
 	return out
@@ -475,7 +477,7 @@ func (f *Firewall) Restrictions() []Restriction {
 func (f *Firewall) OMPorts() []string {
 	priv, pub := ServicePortRanges()
 	stPriv, stPub := f.StreamFirewallPorts()
-	base := append(append(f.IngressTCP(), VPNPublicTCP...), priv, pub)
+	base := append(append(f.IngressTCP(), VPNPublicTCP()...), priv, pub)
 	for _, p := range append(append([]string{}, stPriv...), stPub...) {
 		found := false
 		for _, x := range base {

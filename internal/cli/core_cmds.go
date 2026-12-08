@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/Chitakasa/om/internal/state"
@@ -253,7 +254,7 @@ func (a *App) coreStatus(rt string) {
 	if lan := env["LAN_IP"]; lan != "" && !strings.HasSuffix(lan, ".invalid") {
 		line = "  Public tier:  " + a.BaseURL(lan) + "/"
 		if len(vpn) > 0 {
-			line += "  ·  VPN http://" + vpn[len(vpn)-1] + ":8080/"
+			line += "  ·  VPN http://" + vpn[len(vpn)-1] + ":" + strconv.Itoa(state.GuestHTTPPort) + "/"
 		}
 		a.p("%s", line)
 	}

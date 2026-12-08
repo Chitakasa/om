@@ -71,6 +71,7 @@ func ValidateHostPort(port *big.Int, edgeHTTP, edgeHTTPS int) []string {
 		set[r] = true
 	}
 	set[edgeHTTP], set[edgeHTTPS] = true, true
+	set[state.GuestHTTPPort], set[state.GuestHTTPSPort] = true, true
 	var names []string
 	for r := range set {
 		names = append(names, strconv.Itoa(r))

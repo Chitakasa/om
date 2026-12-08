@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Chitakasa/om/internal/firewall"
 	"github.com/Chitakasa/om/internal/notify"
 	"github.com/Chitakasa/om/internal/py"
 	"github.com/Chitakasa/om/internal/routes"
@@ -133,6 +132,15 @@ func portBase(v string) error {
 	return nil
 }
 
+// guestPort checks a VPN guest port: a rootless engine publishes it, so 1024 or above.
+func guestPort(v string) error {
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || !state.IsNumber(strings.TrimSpace(v)) || n < 1024 || n > 65535 {
+		return fmt.Errorf("must be a port number from 1024 to 65535")
+	}
+	return nil
+}
+
 var configSchema = map[string]schemaEntry{
 	"OM_LAN_IP": {lanIP, "om core restart"},
 	"OM_NOTIFY": {notifyCheck, ""},
@@ -161,6 +169,8 @@ var configSchema = map[string]schemaEntry{
 	"OM_PRIVATE_PORT_BASE":  {portBase, "om core restart, then om firewall apply"},
 	"OM_PUBLIC_PORT_BASE":   {portBase, "om core restart, then om firewall apply"},
 	"OM_STREAM_PORT_BASE":   {portBase, "om core restart, then om firewall apply"},
+	"OM_GUEST_HTTP_PORT":    {guestPort, "om core restart, then om firewall apply"},
+	"OM_GUEST_HTTPS_PORT":   {guestPort, "om core restart, then om firewall apply"},
 	"OM_FIREWALL_EXTRA_TCP": {portList, "om firewall apply"},
 	"OM_FIREWALL_EXTRA_UDP": {portList, "om firewall apply"},
 	"OM_POLICY":             {oneOf("enforce", "warn"), ""},
@@ -559,7 +569,7 @@ func (a *App) dashboardURLs() map[string]any {
 	var v, l, g []any
 	for _, h := range a.shownVPNHosts() {
 		v = append(v, a.BaseURL(h)+"/")
-		g = append(g, fmt.Sprintf("http://%s:%s/", h, firewall.VPNPublicTCP[0]))
+		g = append(g, fmt.Sprintf("http://%s:%d/", h, state.GuestHTTPPort))
 	}
 	for _, h := range lanHosts(env) {
 		l = append(l, a.BaseURL(h)+"/")

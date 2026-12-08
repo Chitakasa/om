@@ -772,9 +772,9 @@ func (a *App) docVPN(string) docResult {
 			return dr(docPass, msg+"other VPN devices get the public tier, at the same address"+note, "")
 		}
 		if a.GOOS == "windows" {
-			return dr(docPass, msg+"other VPN devices get the public tier on port 8080 (Windows Firewall cannot redirect)"+note, "")
+			return dr(docPass, msg+"other VPN devices get the public tier on port "+strconv.Itoa(state.GuestHTTPPort)+" (Windows Firewall cannot redirect)"+note, "")
 		}
-		return dr(docWarn, msg+"other VPN devices get no answer at the private address, the public tier only on port 8080"+note, "om firewall apply")
+		return dr(docWarn, msg+"other VPN devices get no answer at the private address, the public tier only on port "+strconv.Itoa(state.GuestHTTPPort)+note, "om firewall apply")
 	}
 	if len(hosts) == 0 {
 		return dr(docPass, "no VPN trusted: the private tier is on this machine only"+note, "")
