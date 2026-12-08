@@ -20,6 +20,9 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 ### A real editor for compose files (2026-12-09)
 - The panel's compose editor was a plain text box. It now has line numbers, YAML colouring, line and column, Tab and
   Shift+Tab on whole selections, indentation kept on Enter, Ctrl+/ to comment and Ctrl+S to check and save.
+- **Check and save** is coloured only while there are unsaved changes, and closing the editor, opening another panel
+  or file, or leaving the page asks before they are lost. After a save the result and **Apply now** stay on screen
+  (they disappeared at once).
 
 ### Tab completion (2026-12-08)
 - `om completion` completed only the first word, and nothing installed it. It now completes subcommands, options,

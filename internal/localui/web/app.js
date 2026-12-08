@@ -498,21 +498,35 @@
 
   // ---------- the sheet: details, the compose editor, the add wizard ----------
   var sheet = { box: document.getElementById("sheet"), title: document.getElementById("sheet-title"), body: document.getElementById("sheet-body") };
+  // unsaved says whether the sheet holds an edit that closing or replacing it would lose.
+  var unsaved = null;
+  function mayDiscard() { return !(unsaved && unsaved()) || window.confirm("Discard your unsaved changes to this compose file?"); }
+  function closeSheet() {
+    if (!mayDiscard()) return;
+    unsaved = null;
+    sheet.box.hidden = true;
+  }
+  window.addEventListener("beforeunload", function (e) {
+    if (unsaved && unsaved()) { e.preventDefault(); e.returnValue = ""; }
+  });
   function openSheet(title, kids) {
+    if (!mayDiscard()) return false;
+    unsaved = null;
     sheet.box.classList.remove("wide");
     sheet.title.textContent = title;
     sheet.body.replaceChildren.apply(sheet.body, kids);
     sheet.box.hidden = false;
     sheet.body.scrollTop = 0;
+    return true;
   }
-  document.getElementById("sheet-close").addEventListener("click", function () { sheet.box.hidden = true; });
+  document.getElementById("sheet-close").addEventListener("click", closeSheet);
 
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
     if (!act.box.hidden) act.box.hidden = true;
     else if (!logs.box.hidden) closeLogs();
     else if (!cons.box.hidden) closeConsole();
-    else if (!sheet.box.hidden) sheet.box.hidden = true;
+    else if (!sheet.box.hidden) closeSheet();
   });
 
   // ---------- typed confirmation ----------
@@ -721,7 +735,7 @@
   }
   function listText(v) { return Array.isArray(v) && v.length ? v.join(" ") : "—"; }
   function openDetails(ws, svc) {
-    openSheet("Details · " + ws + " / " + svc, [el("div", { class: "skel" })]);
+    if (!openSheet("Details · " + ws + " / " + svc, [el("div", { class: "skel" })])) return;
     getJSON("/api/inspect/" + encodeURIComponent(ws) + "/" + encodeURIComponent(svc)).then(function (list) {
       var kids = [el("div", { class: "row mb" }, [
         btn("Console", function () { openConsole(ws, svc); }, "sm", "terminal"),
@@ -804,7 +818,7 @@
     if (at < line.length) out.push(line.slice(at));
     return out;
   }
-  function codeEditor(label, save) {
+  function codeEditor(label, save, changed) {
     var area = el("textarea", { spellcheck: "false", autocapitalize: "off", autocomplete: "off", wrap: "off", "aria-label": label });
     var paint = el("pre", { "aria-hidden": "true" }), numbers = el("pre", { class: "ed-numbers", "aria-hidden": "true" });
     var where = el("div", { class: "ed-status muted" });
@@ -820,6 +834,7 @@
       paint.replaceChildren.apply(paint, kids);
       numbers.textContent = lines.map(function (_, i) { return i + 1; }).join("\n");
       cursor();
+      changed();
     }
     // insert replaces the selection the way typing does, so Ctrl+Z still works
     function insert(text) {
@@ -868,30 +883,42 @@
   }
 
   function openEditor(ws, svc) {
-    openSheet("Compose files · " + ws, [el("div", { class: "skel" })]);
+    if (!openSheet("Compose files · " + ws, [el("div", { class: "skel" })])) return;
     sheet.box.classList.add("wide");
     getJSON("/api/files/" + encodeURIComponent(ws)).then(function (files) {
       if (!files.length) { sheet.body.replaceChildren(el("p", { class: "empty", text: "This workspace has no compose file yet." })); return; }
       var sel = el("select", { class: "wide", "aria-label": "Compose file" }, files.map(function (f) { return el("option", { value: f, text: f }); }));
       var pick = files.filter(function (f) { return svc && f.split("/").slice(-2, -1)[0] === svc; })[0];
       if (pick) sel.value = pick;
-      var editor = codeEditor("Compose file text", function () { send(true); }), area = editor.area;
+      var saveBtn = el("button", { type: "button", class: "btn", "data-act": "1", on: { click: function () { send(true); } } }, [icon("check"), "Check and save"]);
+      // the save button is coloured only while there is something to save
+      function dirty() { return area.value !== doc.original; }
+      function mark() {
+        saveBtn.classList.toggle("primary", dirty());
+        saveBtn.title = dirty() ? "You have unsaved changes" : "Nothing changed since the last save";
+      }
+      var editor = codeEditor("Compose file text", function () { send(true); }, function () { mark(); }), area = editor.area;
+      unsaved = function () { return dirty(); };
       var changes = el("div", { hidden: true });
       var result = el("div", { class: "result" });
       var doc = { original: "", hash: "", path: "" };
       function folderOf(p) { var parts = p.split("/"); return parts.length > 1 ? parts[parts.length - 2] : ""; }
-      function load() {
-        result.replaceChildren();
+      // load reads the file again; after a save (sent is what was saved) it keeps the result shown and anything typed since
+      function load(sent) {
+        var saved = typeof sent === "string";
+        if (!saved) result.replaceChildren();
         changes.hidden = true;
         getJSON("/api/file/" + encodeURIComponent(ws) + "?path=" + encodeURIComponent(sel.value)).then(function (d) {
-          doc.original = d.content; doc.hash = d.hash; doc.path = d.path;
-          editor.set(d.content);
+          doc.original = d.content.replace(/\r\n?/g, "\n"); doc.hash = d.hash; doc.path = d.path;
+          if (!saved || area.value === sent) editor.set(d.content);
+          else mark();
         }).catch(function (e) { fail(result, e); });
       }
       function send(save) {
+        var sent = area.value;
         result.replaceChildren(el("p", { class: "muted", text: save ? "Checking, then saving…" : "Checking…" }));
         return api("/api/file", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ workspace: ws, path: doc.path, content: area.value, hash: doc.hash, save: save }) })
+          body: JSON.stringify({ workspace: ws, path: doc.path, content: sent, hash: doc.hash, save: save }) })
           .then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t || r.statusText); }); })
           .then(function (res) {
             var target = folderOf(doc.path);
@@ -899,11 +926,14 @@
               el("div", { class: "row mb" }, [badge(res.saved ? "saved" : res.ok ? "passes om check" : "refused by om check", res.ok ? "ok" : "bad"),
                 res.saved ? btn("Apply now: om start" + (target ? " " + target : ""), function () { call("start", ws, target ? { target: target } : {}, "Start " + ws + (target ? " / " + target : "")); }, "primary sm", "play") : null]),
               el("pre", { class: "cmd", text: String(res.output || "").trim() }));
-            if (res.saved) load();
+            if (res.saved) load(sent);
           })
           .catch(function (e) { fail(result, e); });
       }
-      sel.addEventListener("change", load);
+      sel.addEventListener("change", function () {
+        if (!mayDiscard()) { sel.value = doc.path; return; }
+        load();
+      });
       sheet.body.replaceChildren(
         el("div", { class: "steps" }, [
           el("div", { class: "field" }, [el("label", { text: "File" }), sel, el("p", { class: "help", text: "The compose files om finds in this workspace. Nothing is saved until om check passes on the new text." })]),
@@ -911,8 +941,8 @@
           el("div", { class: "op-actions" }, [
             el("button", { type: "button", class: "btn ghost", on: { click: function () { changes.replaceChildren(diffView(doc.original, area.value)); changes.hidden = !changes.hidden; } } }, [icon("layers"), "Show changes"]),
             el("button", { type: "button", class: "btn", on: { click: function () { send(false); } } }, [icon("shield"), "Check"]),
-            el("button", { type: "button", class: "btn primary", "data-act": "1", on: { click: function () { send(true); } } }, [icon("check"), "Check and save"]),
-            el("button", { type: "button", class: "btn ghost", on: { click: load } }, ["Revert"]),
+            saveBtn,
+            el("button", { type: "button", class: "btn ghost", on: { click: function () { load(); } } }, ["Revert"]),
           ]),
           changes, result,
         ]));

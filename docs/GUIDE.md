@@ -657,7 +657,8 @@ replaces what is there, and if the volume was lost, it fills the fresh empty dat
   - **Console**: a shell in the service, a line at a time (`cd` and variables persist; vim and top need a terminal);
   - **Details**: image, state, health, restarts, hardening, mounts, networks, labels, and the environment's names
     (never its values);
-  - **Edit compose file**: an editor with line numbers, YAML colouring and indentation keys, with a diff of your changes; it is saved only when `om check` passes on the new text, then
+  - **Edit compose file**: an editor with line numbers, YAML colouring and indentation keys, with a diff of your changes (**Check and save** lights up while there are
+    any, and leaving asks first); it is saved only when `om check` passes on the new text, then
     **Apply now** runs `om start`.
 - **Add a service:** from an image, a pasted compose file or a `docker run` line; **Check** shows what `om check`
   says first.
