@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -93,5 +94,21 @@ func TestAFirstStartOfAnInstalledOmTakesFreePortsUnasked(t *testing.T) {
 	a.offerFreePorts("podman")
 	if http, _ := a.Settings().EdgePorts(); http != 8081 || !strings.Contains(out.String(), "First start here") {
 		t.Errorf("%d\n%s", http, out.String())
+	}
+}
+
+// A stopped om of another account keeps its ports: this one moves unasked and records its own.
+func TestClaimedPortsAreAvoidedWithoutAsking(t *testing.T) {
+	a, out := portsApp(t, "")
+	a.Interactive, a.ClaimsDir = false, t.TempDir()
+	other := filepath.Join(a.ClaimsDir, "999999")
+	os.WriteFile(other, []byte("80 443 20000 21000 22000 8080 8443\n"), 0o644)
+	a.offerFreePorts("podman")
+	if http, _ := a.Settings().EdgePorts(); http != 8081 {
+		t.Fatalf("%d\n%s", http, out.String())
+	}
+	mine, _ := os.ReadFile(filepath.Join(a.ClaimsDir, strconv.Itoa(os.Getuid())))
+	if string(mine) != "8081 8444 23000 24000 25000 8181 8544\n" {
+		t.Errorf("claim: %q", mine)
 	}
 }

@@ -7,6 +7,10 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Each account's ports are kept apart (2026-12-08)
+- On Linux, om records its ports in `/var/lib/om/ports.d` (`om setup` creates it, with sudo). Another account's om
+  avoids them even while that core is stopped, and moves to a free set without asking when it was still on the default ports.
+
 ### The VPN guest ports can move (2026-12-08)
 - A second user's om could not use a VPN the first one's already did: ports 8080 and 8443 on the VPN address were
   fixed. They are now `OM_GUEST_HTTP_PORT` and `OM_GUEST_HTTPS_PORT`, and om offers free ones with its other ports.

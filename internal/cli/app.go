@@ -118,6 +118,8 @@ type App struct {
 	// PortTaken reports that a port is held: on a host address, or with "" anywhere on this machine.
 	PortTaken  func(host string, port int) bool
 	portsAsked bool
+	// ClaimsDir is where accounts record their ports ("": not used).
+	ClaimsDir string
 }
 
 // Printf writes a line (the newline is added).
@@ -280,6 +282,9 @@ func (a *App) wire() {
 	a.FW.Run = a.Run
 	a.FW.Out = a.Out
 	a.FW.Confirm = a.Confirm
+	if runtime.GOOS == "linux" && a.D.Embedded { // an installed om; a development checkout and the tests stay out
+		a.ClaimsDir = defaultClaimsDir
+	}
 	a.FW.EdgePorts = func() (int, int) { return a.Settings().EdgePorts() }
 	a.FW.VPNIPs = func() []string { return a.Settings().Resolve(a.D, a.Det).VPNIPs }
 	a.FW.VPNAllow = func() []string { return a.Settings().VPNAllow() }

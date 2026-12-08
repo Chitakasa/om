@@ -132,8 +132,10 @@ func (a *App) freePortSet() (portSet, bool) {
 next:
 	for n := 1; n <= 9; n++ {
 		s := nthPortSet(n)
-		for _, b := range [][2]int{{s.http, 1}, {s.https, 1}, {s.private, state.PortSlots}, // every om binds whole blocks
-			{s.public, state.PortSlots}, {s.stream, state.StreamPortSlots}, {s.guest, 1}, {s.guestTLS, 1}} {
+		if a.claimed(s) {
+			continue
+		}
+		for _, b := range s.ranges() { // every om binds whole blocks
 			if a.firstTaken(b[0], b[1]) != 0 {
 				continue next
 			}
@@ -147,6 +149,20 @@ next:
 // server), an installed om that never started a core takes a free set and says so; later it offers one in a terminal,
 // and without a terminal changes nothing: the failed start explains.
 func (a *App) offerFreePorts(rt string) {
+	if !a.portsAsked && a.currentPorts() == defaultPorts() && a.claimed(defaultPorts()) && !a.coreIsMine(rt) {
+		a.portsAsked = true // another account's ports: move without asking, its core may only be stopped
+		if s, ok := a.freePortSet(); ok {
+			a.usePorts(s)
+		} else {
+			a.p("    No free set of ports found; see docs/TROUBLESHOOTING.md.")
+		}
+	} else {
+		a.offerTakenPorts(rt)
+	}
+	a.recordClaim()
+}
+
+func (a *App) offerTakenPorts(rt string) {
 	first := a.D.Embedded && !a.Core.StartedBefore()
 	if (!a.Interactive && !first) || a.portsAsked {
 		return
@@ -183,6 +199,11 @@ func (a *App) offerFreePorts(rt string) {
 			return
 		}
 	}
+	a.usePorts(s)
+}
+
+// usePorts writes a port set into om.env and takes it for the rest of this command.
+func (a *App) usePorts(s portSet) {
 	out := a.Out
 	for _, kv := range s.settings() {
 		a.Out = io.Discard

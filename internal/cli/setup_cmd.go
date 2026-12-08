@@ -47,6 +47,7 @@ func (a *App) cmdSetup() error {
 	rt, missing := a.setupEngine()
 	if a.GOOS == "linux" {
 		a.setupPorts()
+		a.setupClaims()
 	}
 	if err := a.Core.EnsureCorePrerequisites(); err != nil {
 		return Die("%s", err)
@@ -162,6 +163,19 @@ func (a *App) setupPorts() {
 		return
 	}
 	a.warn("Later: sudo sh -c '%s'", script)
+}
+
+// setupClaims makes the folder where accounts record their ports.
+func (a *App) setupClaims() {
+	if a.ClaimsDir == "" || a.claimsDir() != "" {
+		return
+	}
+	cmd := []string{"sudo", "install", "-d", "-m", "1777", a.ClaimsDir}
+	if a.Confirm("  Let om keep each account's ports apart (sudo, creates "+a.ClaimsDir+")?") && a.Passthrough(cmd, "", nil) == 0 {
+		a.ok("Port numbers are shared between accounts")
+		return
+	}
+	a.warn("Needed only with more than one account: %s", strings.Join(cmd, " "))
 }
 
 func (a *App) setupPath() {
