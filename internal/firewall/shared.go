@@ -52,9 +52,21 @@ func (f *Firewall) entry(extraTCP, extraUDP []string) Entry {
 	}
 	e.FallbackIPs, e.Fallback, e.HasFallback = f.vpnFallback()
 	for _, r := range f.Restrictions() {
-		e.Restrictions = append(e.Restrictions, Restriction{r.Key, f.expand(r.Pol)})
+		e.Restrictions = append(e.Restrictions, Restriction{r.Key, plain(f.expand(r.Pol))})
 	}
 	return e
+}
+
+// plain is a rule with its lists as text, so it reads back from JSON as it was written. An empty allow list stays a
+// list (nobody), apart from none at all (everybody).
+func plain(p Policy) Policy {
+	out := Policy{}
+	for k, v := range p {
+		if v != nil {
+			out[k] = append([]string{}, list(v)...)
+		}
+	}
+	return out
 }
 
 var entryKeyRE = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,128}$`)
@@ -81,7 +93,7 @@ func (e Entry) check() error {
 			return fmt.Errorf("%q is not a rule name", r.Key)
 		}
 		for _, p := range slices.Concat(list(r.Pol["ports"]), list(r.Pol["udp"])) {
-			if !slices.Contains(ports, p) && !within(p, e.Private) && !within(p, e.Public) {
+			if !slices.Contains(ports, p) && !slices.ContainsFunc(ports, func(span string) bool { return within(p, span) }) {
 				return fmt.Errorf("rule %s limits port %s, which is not this om's", r.Key, p)
 			}
 		}

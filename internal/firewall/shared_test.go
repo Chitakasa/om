@@ -70,3 +70,20 @@ func TestRemoveKeepsTheOtherAccounts(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// An entry survives being written and read back, with ports as the registry holds them and a limit on a stream port.
+func TestARealEntryReadsBack(t *testing.T) {
+	e := other()
+	e.StreamPriv = []string{"25000-25199"}
+	e.Restrictions = []Restriction{{"lab/app", plain(Policy{"ports": []any{23003, 25007}, "allow": []any{}, "deny": []any{}})}}
+	dir := t.TempDir()
+	b, _ := json.Marshal(e)
+	os.WriteFile(filepath.Join(dir, "999999.json"), b, 0o644)
+	got, err := (&Firewall{OS: "linux", EntryDir: dir}).others()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := (&Firewall{}).renderNft(got); !strings.Contains(text, "dport { 23003, 25007 } meta nfproto ipv4 drop") {
+		t.Error(text)
+	}
+}
