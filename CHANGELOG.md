@@ -7,6 +7,13 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Service settings without typing label names (2026-12-09)
+- A service card's **⋯** menu has **Service settings…**: a switch, dropdown or text box for every label om reads, with
+  the current values and what each does. **Save and apply** shows the changes first and can send them to other services
+  of the workspace too.
+- New command: `om labels [service]` (`--json`), the list the form is built from.
+- `om edit --label` now also accepts `om.domain` and `om.domain.tls`.
+
 ### The panel shows everything om reports (2026-12-09)
 - A new **All data** page lists every read command that answers in JSON, from the command table, and each other page
   ends in a fold-out with all it loaded, so a new report or field needs no page code to be visible.

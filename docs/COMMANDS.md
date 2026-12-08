@@ -160,6 +160,19 @@ om edit <service> [--scope SCOPE] [--port PORT] [--icon ICON] [--desc DESC] [--n
 | `--label LABEL` | Set any label, KEY=VALUE; repeat for more (see `om docs labels`) |
 | `--unset UNSET` | Remove a label you set earlier; repeat for more |
 
+### `om labels`
+
+Every label om reads, and a service's current values
+
+```text
+om labels [service] [--json]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `service` | Show this service's values (default: only what each label does) |
+| `--json` | Machine-readable output |
+
 ### `om check`
 
 Check a compose file against om's rules (writes nothing)

@@ -73,6 +73,7 @@ var panelRules = map[string]panelRule{
 	"disable": {class: pChange, ws: "need"},
 	"enable":  {class: pChange, ws: "need"},
 	"edit":    {class: pChange, ws: "need"},
+	"labels":  {class: pRead, ws: "may"},
 	"dev":     {class: pTerminal, ws: "need", reason: "starts a project and follows its logs: use Start, then Logs"},
 	"logs":    {class: pRead, ws: "need", hide: []string{"follow"}},
 	"shell":   {class: pTerminal, ws: "need", reason: "open it from the service's Console instead (its ⋯ menu)"},

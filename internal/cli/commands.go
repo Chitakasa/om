@@ -455,6 +455,14 @@ var commands = []*Command{
 		},
 	},
 	{
+		Name: "labels",
+		Help: "Every label om reads, and a service's current values",
+		Args: []Arg{
+			{Dest: "service", Nargs: "?", Help: "Show this service's values (default: only what each label does)"},
+			{Flags: []string{"--json"}, Dest: "json", Action: "store_true", Help: "Machine-readable output"},
+		},
+	},
+	{
 		Name: "completion",
 		Help: "Print a shell completion script",
 		Args: []Arg{
@@ -490,7 +498,7 @@ var commands = []*Command{
 // helpGroups is how `om --help` lists the commands.
 var helpGroups = []HelpGroup{
 	{"Everyday", []string{"init", "add", "start", "stop", "restart", "status", "logs", "doctor"}},
-	{"Services", []string{"catalog", "edit", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
+	{"Services", []string{"catalog", "edit", "labels", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
 	{"Deploy and GitOps", []string{"sync", "autosync", "drift", "lock", "log", "rollback", "fsck", "secrets", "policy"}},
 	{"Network and security", []string{"exposure", "vpn", "public", "ui", "firewall", "auth", "links", "network", "egress", "ports"}},
 	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "rename", "prune", "scan", "reload", "down", "docs", "completion", "version", "setup", "upgrade", "uninstall"}},

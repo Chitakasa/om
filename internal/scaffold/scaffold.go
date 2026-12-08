@@ -58,6 +58,10 @@ var MoreLabels = []LabelGroup{
 		{"om.backup.cmd", "pg_dump -U app --clean --if-exists app", "run inside the running container at om backup: its output is the service's copy (a database dump); the service is not stopped and its volumes are not copied"},
 		{"om.backup.restore", "psql -U app app", "at om restore, fed that dump on its stdin once the service runs (and is healthy)"},
 	}},
+	{"Public domains (om public)", []Label{
+		{"om.domain", "app.example.org", "serve this name on the internet, once public domains are on (om public enable)"},
+		{"om.domain.tls", "external", "auto (default): om gets the certificate; external: a tunnel or CDN in front holds it"},
+	}},
 }
 
 // LabelMenu lists the labels a user can add to a service beyond the ones every scaffold sets. RenderCompose writes

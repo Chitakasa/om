@@ -626,6 +626,87 @@
       grid.replaceChildren.apply(grid, services.map(function (s) { return serviceCard(w.id, s, urls[s.service] || {}, maxMem, route[s.service]); }));
     }).catch(function (e) { fail(grid, e); });
   }
+  // ---------- Service settings: a control for every label om reads, built from `om labels`, nothing listed here ----------
+  function labelField(l) {
+    var old = l.value === undefined ? "" : String(l.value), id = "lbl-" + l.name.replace(/\W+/g, "-"), input, read, list = null;
+    var kind = l.input === "switch" && old && old !== l.choices[0] ? "text" : l.input;
+    if (kind === "fixed") {
+      return old ? { name: l.name, old: old, read: function () { return old; }, node: field(id, [code(l.name)], l.help, el("div", { class: "mono", text: old })) } : null;
+    }
+    if (kind === "switch") {
+      input = el("input", { id: id, type: "checkbox" });
+      input.checked = old === l.choices[0];
+      read = function () { return input.checked ? l.choices[0] : ""; };
+      return { name: l.name, old: old, read: read, node: el("div", { class: "field" }, [el("label", { class: "toggle" }, [input, code(l.name + "=" + l.choices[0])]), el("p", { class: "help", text: l.help })]) };
+    }
+    if (kind === "choice") {
+      input = el("select", { id: id, class: "wide" }, [el("option", { value: "", text: "(not set)" })].concat(
+        (old && l.choices.indexOf(old) < 0 ? [old] : []).concat(l.choices).map(function (c) { return el("option", { value: c, text: c }); })));
+    } else {
+      input = el("input", { id: id, class: "wide mono", type: "text", placeholder: "e.g. " + l.example, spellcheck: "false" });
+      if (l.choices.length) {
+        input.setAttribute("list", id + "-list");
+        list = el("datalist", { id: id + "-list" }, l.choices.map(function (c) { return el("option", { value: c }); }));
+      }
+    }
+    input.value = old;
+    return { name: l.name, old: old, read: function () { return input.value.trim(); }, node: el("div", null, [field(id, [code(l.name)], l.help, input), list]) };
+  }
+  function openSettings(ws, svc) {
+    if (!openSheet("Service settings · " + ws + " / " + svc, [el("div", { class: "skel" })])) return;
+    Promise.all([capture("labels", ws, { service: svc, json: true }), getJSON("/api/workspace/" + encodeURIComponent(ws))]).then(function (r) {
+      var data;
+      try { data = JSON.parse(r[0].body); } catch (e) { throw new Error(r[0].body); }
+      var fields = [], kids = [], group = null;
+      data.labels.forEach(function (l) {
+        var f = labelField(l);
+        if (!f) return;
+        if (l.group !== group) { group = l.group; kids.push(el("h3", { text: group })); }
+        fields.push(f);
+        kids.push(f.node);
+      });
+      // the same changes may go to other services of the workspace
+      var others = (((r[1].status || {}).workspace || {}).services || []).map(function (s) { return s.service; }).filter(function (n) { return n !== svc; });
+      var boxes = others.map(function (n) { return el("input", { type: "checkbox", value: n }); });
+      var all = el("input", { type: "checkbox" });
+      all.addEventListener("change", function () { boxes.forEach(function (b) { b.checked = all.checked; }); });
+      if (others.length) {
+        kids.push(el("h3", { text: "Also apply my changes to" }), el("div", { class: "chips" }, [el("label", { class: "toggle" }, [all, el("strong", { text: "all services" })])]
+          .concat(others.map(function (n, i) { return el("label", { class: "toggle" }, [boxes[i], n]); }))));
+      }
+      function changes() { return fields.filter(function (f) { return f.read() !== f.old; }); }
+      var save = el("button", { type: "button", class: "btn", "data-act": "1" }, [icon("check"), "Save and apply"]);
+      var count = el("span", { class: "muted" });
+      function mark() {
+        var n = changes().length;
+        save.classList.toggle("primary", n > 0);
+        count.textContent = n ? n + " unsaved " + (n === 1 ? "change" : "changes") : "No changes";
+      }
+      unsaved = function () { return changes().length > 0; };
+      save.addEventListener("click", function () {
+        var c = changes(), args = {};
+        if (!c.length) return;
+        var targets = [svc].concat(boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }));
+        var lines = c.map(function (f) { return f.read() ? f.name + "=" + f.read() : "remove " + f.name; });
+        if (!window.confirm("Apply to " + targets.join(", ") + ":\n\n" + lines.join("\n"))) return;
+        var set = c.filter(function (f) { return f.read(); }).map(function (f) { return f.name + "=" + f.read(); });
+        var unset = c.filter(function (f) { return !f.read(); }).map(function (f) { return f.name; });
+        if (set.length) args.label = set;
+        if (unset.length) args.unset = unset;
+        targets.reduce(function (done, t) {
+          return done.then(function (ok) { return ok && call("edit", ws, Object.assign({ service: t }, args), "Settings of " + ws + " / " + t); });
+        }, Promise.resolve(true)).then(function (ok) {
+          if (ok) { unsaved = null; openSettings(ws, svc); }
+        });
+      });
+      var box = el("div", { class: "steps" }, kids.concat([el("div", { class: "savebar" }, [save, count])]));
+      box.addEventListener("input", mark);
+      box.addEventListener("change", mark);
+      sheet.body.replaceChildren(box);
+      mark();
+    }).catch(function (e) { fail(sheet.body, e); });
+  }
+
   // loginItem switches om.auth for one web service: the same as `om edit <svc> --label om.auth=off` or --unset om.auth.
   function loginItem(ws, svc, route) {
     if (route.om_login === false) {
@@ -648,7 +729,7 @@
       : btn("Start", function () { call("start", ws, { target: svc }, "Start " + name); }, "primary sm", "play");
     // the login switch sits after the editing items, only for a service with a web page
     function withLogin(items) {
-      if (route) items.splice(items.map(function (i) { return i && i[0]; }).indexOf("Edit labels…") + 1, 0, loginItem(ws, svc, route));
+      if (route) items.splice(items.map(function (i) { return i && i[0]; }).indexOf("Service settings…") + 1, 0, loginItem(ws, svc, route));
       return items;
     }
     return el("article", { class: "svc" + (st.up ? "" : " off"), "aria-label": svc }, [
@@ -660,7 +741,7 @@
           ["Console", function () { openConsole(ws, svc); }, "terminal", "", true],
           ["Details", function () { openDetails(ws, svc); }, "search", "", true], null,
           ["Edit compose file…", function () { openEditor(ws, svc); }, "edit", "", true],
-          ["Edit labels…", function () { openOp("edit", { workspace: ws, args: { service: svc } }); }, "sliders", "", true],
+          ["Service settings…", function () { openSettings(ws, svc); }, "sliders", "", true],
           ["Update image", function () { call("update", ws, { target: svc }, "Update " + name); }, "download"], null,
           ["Disable", function () { call("disable", ws, { service: svc }, "Disable " + name); }, "stop"],
           ["Remove…", function () { call("remove", ws, { service: svc }, "Remove " + name); }, "trash", "danger"]]), "Actions for " + svc)]),
@@ -786,7 +867,7 @@
         el("h3", { text: "Environment" }), el("div", { class: "chips" }, d.env_names.map(function (n) { return badge(n); })),
         el("p", { class: "muted", text: "Names only: values never leave this machine's om." }),
         el("h3", { text: "Labels" }), kv(Object.keys(d.labels).sort().map(function (k) { return [k, code(d.labels[k])]; })),
-        el("div", { class: "row" }, [btn("Edit labels…", function () { sheet.box.hidden = true; openOp("edit", { workspace: ws, args: { service: svc } }); }, "sm", "edit")]));
+        el("div", { class: "row" }, [btn("Service settings…", function () { openSettings(ws, svc); }, "sm", "sliders")]));
       });
       sheet.body.replaceChildren.apply(sheet.body, kids);
     }).catch(function (e) { fail(sheet.body, e); });
@@ -1633,7 +1714,7 @@
         out.push({ label: "Restart: " + name, hint: "service", ico: "refresh", run: function () { call("restart", w.id, { target: svc }, "Restart " + name); } });
         out.push({ label: "Stop: " + name, hint: "service", ico: "stop", run: function () { call("stop", w.id, { target: svc }, "Stop " + name); } });
         out.push({ label: "Start: " + name, hint: "service", ico: "play", run: function () { call("start", w.id, { target: svc }, "Start " + name); } });
-        out.push({ label: "Edit: " + name, hint: "service", ico: "edit", run: function () { openOp("edit", { workspace: w.id, args: { service: svc } }); } });
+        out.push({ label: "Edit: " + name, hint: "service", ico: "edit", run: function () { openSettings(w.id, svc); } });
       });
     });
     ops.forEach(function (o) { out.push({ label: "om " + o.key, hint: o.help, ico: "terminal", run: function () { openOp(o.key, {}); } }); });

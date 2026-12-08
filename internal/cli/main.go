@@ -118,6 +118,8 @@ func (a *App) Dispatch(ns Namespace) error {
 		return a.cmdCompletion(ns.Str("shell"))
 	case "exposure":
 		return a.cmdExposure(ns)
+	case "labels":
+		return a.cmdLabels(root, ns)
 	case "catalog":
 		return a.cmdCatalog(ns)
 	case "uninstall":

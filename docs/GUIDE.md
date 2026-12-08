@@ -540,7 +540,8 @@ camera/clipboard access) off there.
   service keeps the login. Do this only for a service that has accounts of its own: everyone who reaches this
   machine's private tier, other users of the machine included, can open it. Set up its account first.
   While the login is on, the guided `om add` and `om edit` ask about it; `om exposure` and the panel's Security
-  page mark the services that skip it. In the panel, a service card's **⋯** menu has **Skip om's login…** and back.
+  page mark the services that skip it. In the panel, a service card's **⋯** menu has **Skip om's login…** and back. `om labels <service>` lists every
+  label om reads with the service's values.
 - **Only some devices, or not some devices:** label the service with the addresses (or ranges, IPv4
   or IPv6) that may reach it, or that never may; deny wins, and this machine is always allowed:
 
@@ -655,6 +656,9 @@ replaces what is there, and if the volume was lost, it fills the fresh empty dat
   edit a service or a whole workspace. It refreshes itself when a container starts or stops. A service's ⋯ menu has:
   - **Logs** (live, filter, errors and warnings only, pause, download; the workspace's menu merges every service);
   - **Console**: a shell in the service, a line at a time (`cd` and variables persist; vim and top need a terminal);
+  - **Service settings**: a switch, dropdown or text box for every label om reads, with the service's current values,
+    built from `om labels <service>`; **Save and apply** shows what changes first and can send the same changes to
+    other services of the workspace (`om edit` underneath);
   - **Details**: image, state, health, restarts, hardening, mounts, networks, labels, and the environment's names
     (never its values);
   - **Edit compose file**: an editor with line numbers, YAML colouring and indentation keys, with a diff of your changes (**Check and save** lights up while there are
