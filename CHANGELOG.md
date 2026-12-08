@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### What replacing another user's firewall changes, and dashboard addresses in `om routes` (2026-12-08)
+- Before replacing or removing a firewall another user applied, om lists the ports that will be blocked or opened and
+  the address limits that will be lost (Linux).
+- `om routes` (and `--json`) lists the dashboard's addresses, and public services also by the `.local` name.
+
 ### Wallpapers shown as cards (2026-12-04)
 - The appearance window is wider and shows the wallpapers folder as large picture cards with names, all of them
   (48 at a time, with a name filter), not only the first 48. A chosen file or path gets a large preview with its

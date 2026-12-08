@@ -2,8 +2,10 @@ package firewall
 
 import (
 	"fmt"
+	"maps"
 	"os/user"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -42,15 +44,104 @@ func (f *Firewall) OtherOwner() string {
 }
 
 // mayTouch reports whether this om may replace or remove the installed firewall: its own, or another's on a yes.
-func (f *Firewall) mayTouch() bool {
+// next renders the rules about to be installed; nil when the firewall is being removed.
+func (f *Firewall) mayTouch(next func() string) bool {
 	other := f.OtherOwner()
 	if other == "" {
 		return true
 	}
 	fmt.Fprintf(f.Out, "\033[33m⚠ The installed firewall belongs to another om (settings: %s). The machine has one om firewall: going on replaces their rules.\033[0m\n", other)
+	for _, line := range f.impact(next) {
+		fmt.Fprintln(f.Out, "  "+line)
+	}
 	if f.Confirm != nil && f.Confirm("  Replace it anyway?") {
 		return true
 	}
 	fmt.Fprintln(f.Out, "  Left as it is. (Answer in a terminal, or run it as the user who applied it.)")
 	return false
+}
+
+var portRuleRE = regexp.MustCompile(`^(ip daddr \{[^}]*\} )?(tcp|udp) dport (\{[^}]*\}|[0-9-]+) accept$`)
+
+// ruleSummary is what a ruleset lets in ("tcp 80", "tcp 8080 on VPN addresses") and its address limits (by name).
+func ruleSummary(text string) (open []string, limits map[string]string) {
+	limits = map[string]string{}
+	seen := map[string]bool{}
+	name := ""
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if n, ok := strings.CutPrefix(line, "# om.net: "); ok {
+			name = n
+			continue
+		}
+		if name != "" && strings.HasPrefix(line, "ct direction original ") {
+			if strings.HasSuffix(line, " drop") {
+				limits[name] += line + "\n"
+			}
+			continue
+		}
+		name = ""
+		m := portRuleRE.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		where := ""
+		if m[1] != "" {
+			where = " on VPN addresses"
+		}
+		for _, p := range strings.Split(strings.Trim(m[3], "{} "), ",") {
+			if k := m[2] + " " + strings.TrimSpace(p) + where; !seen[k] {
+				seen[k] = true
+				open = append(open, k)
+			}
+		}
+	}
+	return open, limits
+}
+
+// impact says what replacing (next) or removing (nil) the installed firewall changes for its owner.
+func (f *Firewall) impact(next func() string) []string {
+	text, err := f.ReadFile(f.NftInstalled)
+	if err != nil {
+		return nil
+	}
+	newText := ""
+	if next != nil {
+		newText = next()
+	}
+	oldOpen, oldLimits := ruleSummary(text)
+	newOpen, newLimits := ruleSummary(newText)
+	minus := func(a, b []string) []string {
+		var out []string
+		for _, x := range a {
+			if !slices.Contains(b, x) {
+				out = append(out, x)
+			}
+		}
+		return out
+	}
+	var lost []string
+	for _, n := range slices.Sorted(maps.Keys(oldLimits)) {
+		for _, rule := range strings.Split(strings.TrimSpace(oldLimits[n]), "\n") {
+			if !strings.Contains(newLimits[n], rule+"\n") {
+				lost = append(lost, n)
+				break
+			}
+		}
+	}
+	var out []string
+	if next == nil {
+		out = append(out, "Every listening port becomes reachable again.")
+	} else {
+		if l := minus(oldOpen, newOpen); len(l) > 0 {
+			out = append(out, "Will be BLOCKED: "+strings.Join(l, ", "))
+		}
+		if l := minus(newOpen, oldOpen); len(l) > 0 {
+			out = append(out, "Will be opened: "+strings.Join(l, ", "))
+		}
+	}
+	if len(lost) > 0 {
+		out = append(out, "Address limits dropped or changed: "+strings.Join(lost, ", "))
+	}
+	return out
 }

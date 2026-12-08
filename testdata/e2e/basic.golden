@@ -176,6 +176,8 @@ $ om routes
 
 ROUTES: demo
 ══════════════════════════════════════════════════════════════════════════════
+  dashboard
+    http://localhost/
   api  (PRIVATE) → demo_api:80
     http://demo.api.localhost/
   proj  (PRIVATE) → demo_proj:3000
@@ -186,6 +188,12 @@ ROUTES: demo
 rc=0
 $ om routes --json
 {
+  "dashboard": {
+    "lan": [],
+    "this_machine": "http://localhost/",
+    "vpn": [],
+    "vpn_guests": []
+  },
   "routes": [
     {
       "custom_caddy": false,

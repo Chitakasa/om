@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Chitakasa/om/internal/firewall"
 	"github.com/Chitakasa/om/internal/notify"
 	"github.com/Chitakasa/om/internal/py"
 	"github.com/Chitakasa/om/internal/routes"
@@ -455,10 +456,8 @@ func (a *App) routesData(wsID string) []map[string]any {
 	if strings.HasSuffix(lan, ".invalid") {
 		lan = ""
 	}
-	vpn := a.vpnHosts()
-	if len(vpn) > 1 {
-		vpn = vpn[len(vpn)-1:]
-	}
+	lans := lanHosts(env)
+	vpn := a.shownVPNHosts()
 	slots := a.Reg.ServiceSlots()
 	pols := a.Reg.NetPolicies()
 	var out []map[string]any
@@ -485,8 +484,8 @@ func (a *App) routesData(wsID string) []map[string]any {
 			urls["vpn"] = orEmpty(v)
 			if public {
 				l := []any{}
-				if lan != "" {
-					l = append(l, fmt.Sprintf("http://%s:%d/", lan, state.PublicPortBase+slot))
+				for _, h := range lans {
+					l = append(l, fmt.Sprintf("http://%s:%d/", h, state.PublicPortBase+slot))
 				}
 				urls["lan"] = l
 				urls["vpn_guests"] = orEmpty(g)
@@ -532,6 +531,42 @@ func (a *App) routesData(wsID string) []map[string]any {
 	return out
 }
 
+// lanHosts are the names a LAN device reaches this machine by: its address, and the .local name the OS announces.
+func lanHosts(env map[string]string) []string {
+	lan := env["LAN_IP"]
+	if lan == "" || strings.HasSuffix(lan, ".invalid") {
+		return nil
+	}
+	hosts := []string{lan}
+	if n := strings.Fields(env["PUBLIC_NAMES"]); len(n) > 1 && n[0] == lan && strings.HasSuffix(n[1], ".local") {
+		hosts = append(hosts, n[1])
+	}
+	return hosts
+}
+
+// shownVPNHosts is the one address of this machine on a VPN that URLs are printed with.
+func (a *App) shownVPNHosts() []string {
+	vpn := a.vpnHosts()
+	if len(vpn) > 1 {
+		vpn = vpn[len(vpn)-1:]
+	}
+	return vpn
+}
+
+// dashboardURLs are the front door's addresses, keyed like a route's.
+func (a *App) dashboardURLs() map[string]any {
+	env, _ := state.ParseEnvFile(a.D.RuntimeEnv)
+	var v, l, g []any
+	for _, h := range a.shownVPNHosts() {
+		v = append(v, a.BaseURL(h)+"/")
+		g = append(g, fmt.Sprintf("http://%s:%s/", h, firewall.VPNPublicTCP[0]))
+	}
+	for _, h := range lanHosts(env) {
+		l = append(l, a.BaseURL(h)+"/")
+	}
+	return map[string]any{"this_machine": a.BaseURL("localhost") + "/", "vpn": orEmpty(v), "lan": orEmpty(l), "vpn_guests": orEmpty(g)}
+}
+
 func orEmpty(l []any) []any {
 	if l == nil {
 		return []any{}
@@ -571,16 +606,28 @@ func (a *App) cmdRoutes(root string, ns Namespace) error {
 	}
 	data := a.routesData(wsID)
 	if ns.Bool("json") {
-		a.EmitJSON(map[string]any{"workspace": wsID, "routes": data})
+		a.EmitJSON(map[string]any{"workspace": wsID, "dashboard": a.dashboardURLs(), "routes": data})
 		return nil
 	}
 	a.p("\n\033[1mROUTES: %s\033[0m", wsID)
 	a.p("%s", strings.Repeat("═", 78))
+	labels := map[string]string{"vpn": "your VPN devices", "lan": "LAN", "vpn_guests": "VPN guests"}
+	dash := a.dashboardURLs()
+	a.p("  \033[1mdashboard\033[0m")
+	a.p("    %s", py.Str(dash["this_machine"]))
+	for _, k := range []string{"vpn", "lan", "vpn_guests"} {
+		note := labels[k]
+		if k != "vpn" {
+			note += ", public services only"
+		}
+		for _, u := range anyStrings(dash[k]) {
+			a.p("    %s   (%s)", u, note)
+		}
+	}
 	if len(data) == 0 {
 		a.p("  No routes. Add a web service with `om add` and run `om start`.\n")
 		return nil
 	}
-	labels := map[string]string{"vpn": "your VPN devices", "lan": "LAN", "vpn_guests": "VPN guests"}
 	for _, r := range data {
 		tier := "\033[33mPRIVATE\033[0m"
 		if r["scope"] == "public" {

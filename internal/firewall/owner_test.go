@@ -43,3 +43,15 @@ func TestAnotherUsersFirewallIsNotReplacedSilently(t *testing.T) {
 		t.Error("a yes did not remove it")
 	}
 }
+
+// The warning names what the other owner loses.
+func TestReplacingNamesWhatIsLost(t *testing.T) {
+	old := "        # om.net: lab/app\n        ct direction original tcp dport { 20003 } ip saddr != { 127.0.0.1/32 } drop\n" +
+		"        tcp dport { 80, 443 } accept\n        ip daddr { 10.0.0.1 } tcp dport { 8080 } accept\n"
+	f := &Firewall{ReadFile: func(string) (string, error) { return old, nil }}
+	got := strings.Join(f.impact(func() string { return "        tcp dport { 80, 8081 } accept\n" }), "\n")
+	want := "Will be BLOCKED: tcp 443, tcp 8080 on VPN addresses\nWill be opened: tcp 8081\nAddress limits dropped or changed: lab/app"
+	if got != want {
+		t.Errorf("got:\n%s", got)
+	}
+}

@@ -99,6 +99,8 @@ $ om routes
 
 ROUTES: demo
 ══════════════════════════════════════════════════════════════════════════════
+  dashboard
+    http://localhost:18080/
   api  (PRIVATE) → demo_api:80
     http://demo.api.localhost:18080/
   proj  (PRIVATE) → demo_proj:3000
@@ -804,6 +806,8 @@ $ om preview feat-x
 
 ROUTES: demo--feat-x
 ══════════════════════════════════════════════════════════════════════════════
+  dashboard
+    http://localhost:18080/
   api  (PRIVATE) → demo--feat-x_api:80
     http://demo--feat-x.api.localhost:18080/
   proj  (PRIVATE) → demo--feat-x_proj:3000
@@ -839,6 +843,8 @@ $ om preview feat-y
 
 ROUTES: demo--feat-y
 ══════════════════════════════════════════════════════════════════════════════
+  dashboard
+    http://localhost:18080/
   api  (PRIVATE) → demo--feat-y_api:80
     http://demo--feat-y.api.localhost:18080/
   proj  (PRIVATE) → demo--feat-y_proj:3000

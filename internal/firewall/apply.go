@@ -19,7 +19,8 @@ func (f *Firewall) sudoAll(steps [][]string) bool {
 // Apply writes and installs the firewall: sudo steps on Linux and macOS, a script to run from an elevated
 // PowerShell on Windows.
 func (f *Firewall) Apply() (bool, error) {
-	if !f.mayTouch() {
+	next := func() string { return f.RenderNft(Ports(f.ExtraTCP()), Ports(f.ExtraUDP())) }
+	if !f.mayTouch(next) {
 		return false, nil
 	}
 	path, err := f.Generate()
@@ -56,7 +57,7 @@ func (f *Firewall) Apply() (bool, error) {
 
 // Remove takes the firewall off.
 func (f *Firewall) Remove() bool {
-	if !f.mayTouch() {
+	if !f.mayTouch(nil) {
 		return false
 	}
 	switch {
