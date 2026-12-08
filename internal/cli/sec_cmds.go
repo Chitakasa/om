@@ -106,8 +106,22 @@ func (a *App) cmdAuth(ns Namespace) error {
 	secrets.WriteAuthUsers(a.D.Auth, conf, users)
 	if a.Core.ReloadCaddy(rt, "", false) {
 		a.p("\033[32m✓ Private tier now requires a login (%s).\033[0m (LAN public tier unaffected)", strings.Join(sortedKeys(users), ", "))
+		a.p("  An app with accounts of its own may load and then wait for ever behind this login: om edit <service> --label om.auth=off")
 	}
 	return nil
+}
+
+// loginHint says, for a private web service just added while the login is on, how an app with accounts of its own
+// gets out of its way.
+func (a *App) loginHint(wsID, name string) {
+	if len(secrets.ReadAuthUsers(filepath.Join(a.D.Auth, "private.conf"))) == 0 {
+		return
+	}
+	b, err := os.ReadFile(filepath.Join(a.D.Routes, wsID+"-"+name+".caddy"))
+	if err != nil || !strings.Contains(string(b), "import private_auth") || strings.Contains(string(b), "{$PUBLIC_NAMES}") {
+		return
+	}
+	a.p("  • Login:    om asks for one here. If this app has accounts of its own and loads for ever: om edit %s --label om.auth=off", name)
 }
 
 func (a *App) cmdLinks(ns Namespace) error {

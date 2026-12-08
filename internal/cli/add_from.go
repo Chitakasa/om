@@ -545,6 +545,7 @@ func (a *App) cmdAddFrom(root, wsID string, ns Namespace, args scaffold.AddArgs,
 	a.p("\033[32m✓ Added %s at %s\033[0m", s.name, rel)
 	if s.web {
 		a.p("  • URL: \033[36m%s\033[0m", a.BaseURL(wsID+"."+s.name+".localhost"))
+		a.loginHint(wsID, s.name)
 	}
 	if cf, ok := workspace.FindComposeFile(s.dest); ok {
 		if hb, _ := workspace.HasBuild(cf); !hb {

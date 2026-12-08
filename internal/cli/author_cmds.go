@@ -293,6 +293,7 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 	if !p.NoWeb {
 		a.p("  • URL:      \033[36m%s\033[0m  (and /%s/ on the dashboard host)", a.BaseURL(wsID+"."+p.Name+".localhost"), p.Name)
 		a.p("  • Upstream: \033[1m%s_%s:%d\033[0m (via om_router)", wsID, p.Name, p.Port)
+		a.loginHint(wsID, p.Name)
 	}
 	if cf, ok := workspace.FindComposeFile(p.Dest); ok {
 		if hb, _ := workspace.HasBuild(cf); !hb {
