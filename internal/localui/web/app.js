@@ -619,14 +619,26 @@
         grid.replaceChildren(el("div", { class: "empty card" }, ["No services yet. ", el("strong", { text: "Add a service" }), " brings one in from an image, a compose file or a docker run line."]));
         return;
       }
-      var urls = {};
-      ((d.routes && d.routes.routes) || []).forEach(function (r) { urls[r.service] = r.urls || {}; });
+      var urls = {}, route = {};
+      ((d.routes && d.routes.routes) || []).forEach(function (r) { urls[r.service] = r.urls || {}; if (r.protocol !== "tcp") route[r.service] = r; });
       var maxMem = 1;
       services.forEach(function (s) { var m = 0; Object.keys(s.containers || {}).forEach(function (n) { if (known.stats[n]) m += known.stats[n].mem; }); maxMem = Math.max(maxMem, m); });
-      grid.replaceChildren.apply(grid, services.map(function (s) { return serviceCard(w.id, s, urls[s.service] || {}, maxMem); }));
+      grid.replaceChildren.apply(grid, services.map(function (s) { return serviceCard(w.id, s, urls[s.service] || {}, maxMem, route[s.service]); }));
     }).catch(function (e) { fail(grid, e); });
   }
-  function serviceCard(ws, s, u, maxMem) {
+  // loginItem switches om.auth for one web service: the same as `om edit <svc> --label om.auth=off` or --unset om.auth.
+  function loginItem(ws, svc, route) {
+    if (route.om_login === false) {
+      return ["Ask for om's login again", function () { call("edit", ws, { service: svc, unset: ["om.auth"] }, "Ask for om's login on " + ws + " / " + svc); }, "shield"];
+    }
+    return ["Skip om's login…", function () {
+      if (window.confirm("om will ask for no login on " + svc + ": only the app's own accounts protect it. For an app with accounts of its own. Continue?")) {
+        call("edit", ws, { service: svc, label: ["om.auth=off"] }, "Skip om's login on " + ws + " / " + svc);
+      }
+    }, "shield"];
+  }
+  function serviceCard(ws, s, u, maxMem, route) {
+    var notes = (route && route.notes) || [];
     var st = svcState(s), svc = s.service, name = ws + " / " + svc;
     var cpu = 0, mem = 0;
     st.names.forEach(function (n) { if (known.stats[n]) { cpu += known.stats[n].cpu; mem += known.stats[n].mem; } });
@@ -634,10 +646,15 @@
     var primary = st.up
       ? btn("Logs", function () { openLogs(ws, svc); }, "sm", "logs")
       : btn("Start", function () { call("start", ws, { target: svc }, "Start " + name); }, "primary sm", "play");
+    // the login switch sits after the editing items, only for a service with a web page
+    function withLogin(items) {
+      if (route) items.splice(items.map(function (i) { return i && i[0]; }).indexOf("Edit labels…") + 1, 0, loginItem(ws, svc, route));
+      return items;
+    }
     return el("article", { class: "svc" + (st.up ? "" : " off"), "aria-label": svc }, [
       el("div", { class: "svc-top" }, [dot(st.cls), el("span", { class: "svc-name grow", text: svc, title: svc }),
         badge(s.scope || "private", s.scope === "public" ? "accent" : ""),
-        menu([["Restart", function () { call("restart", ws, { target: svc }, "Restart " + name); }, "refresh"],
+        menu(withLogin([["Restart", function () { call("restart", ws, { target: svc }, "Restart " + name); }, "refresh"],
           st.up ? ["Stop", function () { call("stop", ws, { target: svc }, "Stop " + name); }, "stop"] : ["Start", function () { call("start", ws, { target: svc }, "Start " + name); }, "play"],
           ["Logs", function () { openLogs(ws, svc); }, "logs", "", true],
           ["Console", function () { openConsole(ws, svc); }, "terminal", "", true],
@@ -646,9 +663,10 @@
           ["Edit labels…", function () { openOp("edit", { workspace: ws, args: { service: svc } }); }, "sliders", "", true],
           ["Update image", function () { call("update", ws, { target: svc }, "Update " + name); }, "download"], null,
           ["Disable", function () { call("disable", ws, { service: svc }, "Disable " + name); }, "stop"],
-          ["Remove…", function () { call("remove", ws, { service: svc }, "Remove " + name); }, "trash", "danger"]], "Actions for " + svc)]),
+          ["Remove…", function () { call("remove", ws, { service: svc }, "Remove " + name); }, "trash", "danger"]]), "Actions for " + svc)]),
       el("div", { class: "svc-url" }, href ? [icon("external"), el("a", { href: href, target: "_blank", rel: "noopener noreferrer", text: href.replace(/^https?:\/\//, "").replace(/\/$/, "") })]
         : [el("span", { class: "muted", text: "no web address" })]),
+      notes.length ? el("div", { class: "chips" }, notes.map(function (n) { return badge(n.text, n.level); })) : null,
       el("div", { class: "meters" }, [
         el("div", { class: "meter" }, [el("div", { class: "lbl" }, ["CPU", el("b", { text: st.up ? cpu.toFixed(1) + "%" : "—" })]), bar(cpu / 100, cpu > 80)]),
         el("div", { class: "meter" }, [el("div", { class: "lbl" }, ["Memory", el("b", { text: human(mem) })]), bar(mem / maxMem, false)]),

@@ -540,7 +540,7 @@ camera/clipboard access) off there.
   service keeps the login. Do this only for a service that has accounts of its own: everyone who reaches this
   machine's private tier, other users of the machine included, can open it. Set up its account first.
   While the login is on, the guided `om add` and `om edit` ask about it; `om exposure` and the panel's Security
-  page mark the services that skip it.
+  page mark the services that skip it. In the panel, a service card's **⋯** menu has **Skip om's login…** and back.
 - **Only some devices, or not some devices:** label the service with the addresses (or ranges, IPv4
   or IPv6) that may reach it, or that never may; deny wins, and this machine is always allowed:
 

@@ -493,6 +493,9 @@ func (a *App) routesData(wsID string) []map[string]any {
 		if routes.AuthOff(text) {
 			entry["om_login"] = false
 		}
+		if notes := exposureNotes(entry); len(notes) > 0 {
+			entry["notes"] = notes
+		}
 		out = append(out, entry)
 	}
 	sp := a.Reg.StreamPorts()

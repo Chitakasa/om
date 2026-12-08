@@ -34,7 +34,8 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   waited for ever. Labelled `om.auth=off`, that one service asks for no om login and stays private; `om routes` says so.
 - `om auth add`, and `om add` of a private web service while the login is on, name the label.
 - The guided `om add` and `om edit` ask about it while the login is on; `om exposure` and the panel's Security page
-  mark the services that skip it. The command and the page show one list of notes per service, so they cannot differ.
+  mark the services that skip it. The command and the page show one list of notes per service, so they cannot differ; the
+  Overview's service cards show the same notes, and their **⋯** menu has **Skip om's login…** and back.
 
 ### `om remove --volumes` (2026-12-08)
 - `om remove` keeps a service's volumes, so adding it again brought back its old data and accounts. With `--volumes`
