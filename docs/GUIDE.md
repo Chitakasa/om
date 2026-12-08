@@ -82,7 +82,19 @@ restarts when the core's files changed.
 
 **System packages** ship the one binary (Arch: `makepkg -si` in `packaging/arch`); each user then runs `om setup`.
 Update with the package manager, then `om core restart`; `om upgrade` refuses. One core per machine can hold ports
-80/443: for a second user, `om setup` offers a free set of ports ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)).
+80/443: a second user's om takes a free set of ports ([TROUBLESHOOTING.md](TROUBLESHOOTING.md)).
+
+**Several users on one Linux machine.** Each user has their own om: core, services, settings, VPN trust and
+allow-list. Two things are shared:
+
+- **Port numbers.** `om setup` offers to create `/var/lib/om/ports.d` (sudo, once). Each om records its ports there, so
+  another user's om avoids them even while that core is stopped, and one still on the default ports moves without
+  asking.
+- **The host firewall.** `om firewall apply` saves your rules in `/etc/om-firewall.d` and builds the one table from
+  every user's rules; `om firewall remove` takes out only yours. Your rules are as new as your last apply, so apply
+  again after your ports, VPN address or address rules change. Extra ports (`OM_FIREWALL_EXTRA_TCP`) open for every
+  device on every network. Upgrading from an om without this: the user who applied the firewall runs
+  `om firewall apply` first, then the others.
 
 An existing workspace on another machine: `git clone <repo> && cd <repo> && om start` — om registers
 it, starts the core and pins nothing new (the lock comes with the repo). Secrets: see §8.
@@ -178,7 +190,7 @@ om add web                                # nginx → http://<ws>.web.localhost
 om add api --project                      # Node app with live reload, in projects/api
 om add search --image docker.io/searxng/searxng:<version> --port 8080 [--public]
 om start                                  # starts everything (and the core if needed)
-om routes                                 # prints every URL
+om routes                                 # prints every URL, the dashboard's too
 ```
 **Or be asked.** `om add` with no name (or `om add -i`) walks you through it: what you are adding (a web app, a TCP
 server, a background service or a Node.js project), the image and the port, then a summary with *Create it*, *Customise
@@ -503,7 +515,7 @@ camera/clipboard access) off there.
   the name the VPN's DNS gives it, e.g. `om vpn allow my-tablet`). Only listed devices reach the
   private tier over the VPN; every other VPN device gets the public tier only — at the same address
   (`http://myhost/` shows it the public dashboard; Linux and macOS: the firewall sends it to the public
-  tier) and at `http://myhost:8080/` (the only way on Windows). Where om's firewall is
+  tier) and at `http://myhost:8080/` (`OM_GUEST_HTTP_PORT`; the only way on Windows). Where om's firewall is
   installed, `allow` and `disallow` update it right away (one sudo prompt), so the change is in
   effect at once and nobody loses access in between. If that is not possible (declined, no sudo,
   `--no-apply`, firewall not installed yet), the VPN's private tier is not bound at all until

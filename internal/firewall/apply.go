@@ -26,7 +26,7 @@ func (f *Firewall) Apply() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if extra := slices.Concat(Ports(f.ExtraTCP()), Ports(f.ExtraUDP())); len(others) > 0 && len(extra) > 0 &&
+	if extra := f.newExtras(); len(others) > 0 && len(extra) > 0 &&
 		(f.Confirm == nil || !f.Confirm("  Other accounts use this firewall. Open your extra ports "+strings.Join(extra, ", ")+" on this machine?")) {
 		fmt.Fprintln(f.Out, "  Left as it is.")
 		return false, nil
@@ -83,7 +83,8 @@ func (f *Firewall) Remove() bool {
 		return false
 	}
 	if len(others) > 0 {
-		return f.leave(others)
+		// an installed table of an account without an entry would be lost: ask, as when applying
+		return f.mayTouch(func() string { return f.renderNft(others) }) && f.leave(others)
 	}
 	if !f.mayTouch(nil) {
 		return false
@@ -103,6 +104,21 @@ func (f *Firewall) Remove() bool {
 	}
 	fmt.Fprintln(f.Out, "Run from an elevated PowerShell:\n  Get-NetFirewallRule -Group \"om\" | Remove-NetFirewallRule")
 	return true
+}
+
+// newExtras are this om's extra ports that the installed table does not open yet.
+func (f *Firewall) newExtras() []string {
+	open, _ := ruleSummary(f.read(f.NftInstalled))
+	var out []string
+	for proto, ports := range map[string][]string{"tcp": Ports(f.ExtraTCP()), "udp": Ports(f.ExtraUDP())} {
+		for _, p := range ports {
+			if !slices.Contains(open, proto+" "+p) {
+				out = append(out, proto+" "+p)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // leave takes only this om's rules out: the table is rebuilt from the other accounts' entries.

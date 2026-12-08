@@ -40,6 +40,10 @@ func VPNPublicTCP() []string {
 	return []string{strconv.Itoa(state.GuestHTTPPort), strconv.Itoa(state.GuestHTTPSPort)}
 }
 
+// nftInstalled is where the applied ruleset is read from; the end-to-end tests link another path in, so that the
+// machine they run on does not change what they print.
+var nftInstalled = "/etc/om-firewall.nft"
+
 // BaseUDP: VPN transports need no rule, their peers answer outgoing packets (conntrack).
 var BaseUDP []string
 
@@ -76,7 +80,7 @@ type Firewall struct {
 // New returns a Firewall for this machine; the caller sets the settings-backed functions.
 func New(d state.Dirs, reg registry.Registry, goos string) *Firewall {
 	f := &Firewall{D: d, Reg: reg, OS: goos, Run: func(c []string) state.Result { return state.Run(c) },
-		LookPath: exec.LookPath, NftInstalled: "/etc/om-firewall.nft", PfInstalled: "/etc/pf.anchors/om", Out: os.Stdout}
+		LookPath: exec.LookPath, NftInstalled: nftInstalled, PfInstalled: "/etc/pf.anchors/om", Out: os.Stdout}
 	f.ReadFile = py.ReadText
 	f.Sudo = func(cmd []string) bool {
 		fmt.Fprintf(f.Out, "  $ sudo %s\n", strings.Join(cmd, " "))

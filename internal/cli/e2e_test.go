@@ -267,6 +267,7 @@ func buildOm(bin string) *exec.Cmd {
 	if os.Getenv("OM_E2E_COVERDIR") != "" {
 		args = append(args, "-cover", "-coverpkg=github.com/Chitakasa/om/internal/...,github.com/Chitakasa/om/cmd/...")
 	}
+	args = append(args, "-ldflags", "-X github.com/Chitakasa/om/internal/firewall.nftInstalled=/nonexistent/om-firewall.nft")
 	c := exec.Command("go", append(args, "../../cmd/om")...)
 	c.Env = append(os.Environ(), "CGO_ENABLED=0") // static, as om ships (the dashboard runs this binary in Alpine)
 	return c

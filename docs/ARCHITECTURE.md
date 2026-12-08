@@ -321,13 +321,20 @@ Because identity is based on source IP, no proxy user or password tokens exist o
 | LAN | `http://<lan-ip>/`, `https://<lan-ip>/` | `http://<lan-ip>:<21000+n>/` (public services only) |
 | VPN guests (public tier) | `http://<vpn-ip>:8080/`; devices outside `OM_VPN_ALLOW` also `http://<vpn-ip>/` (Linux, macOS) | `http://<vpn-ip>:<21000+n>/` (public services only) |
 
-`om routes` prints the exact URLs for the current workspace.
+`om routes` prints the exact URLs: the dashboard's and the current workspace's.
 
 ---
 
 ## 9. Host Firewall (L0)
 
-`om firewall apply` generates and installs a ruleset from `~/.config/om/om.env`:
+`om firewall apply` generates and installs a ruleset from `~/.config/om/om.env`.
+
+On Linux, an installed om also saves what it needs from the firewall (ports, VPN addresses, address rules) as data in
+`/etc/om-firewall.d/<uid>.json`, root-owned, and every apply builds `om_guard` from all users' entries. Entries are
+checked before they are rendered: only port numbers, addresses and plain names reach the ruleset, and an entry's
+address rules may name only its own ports. A bad entry stops the apply. Port numbers are kept apart through
+`/var/lib/om/ports.d` (world-writable and sticky; other users' files are read as numbers only). The guest ports 8080
+and 8443 below are `OM_GUEST_HTTP_PORT` and `OM_GUEST_HTTPS_PORT`.
 
 | OS | Mechanism | Persistence |
 | :--- | :--- | :--- |
