@@ -47,6 +47,9 @@ func (f *Firewall) OtherOwner() string {
 // next renders the rules about to be installed; nil when the firewall is being removed.
 func (f *Firewall) mayTouch(next func() string) bool {
 	other := f.OtherOwner()
+	if others, _ := f.others(); slices.ContainsFunc(others, func(e Entry) bool { return e.Owner == other }) {
+		return true // its rules are part of what is built
+	}
 	if other == "" {
 		return true
 	}

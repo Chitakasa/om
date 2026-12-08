@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### One firewall for every account (2026-12-08)
+- `om firewall apply` replaced the rules another account had applied. On Linux each account's rules are now kept as
+  data in `/etc/om-firewall.d`, and every apply builds the one table from all of them; `om firewall remove` takes out
+  only yours. An account's entry is as new as its last apply.
+
 ### Each account's ports are kept apart (2026-12-08)
 - On Linux, om records its ports in `/var/lib/om/ports.d` (`om setup` creates it, with sudo). Another account's om
   avoids them even while that core is stopped, and moves to a free set without asking when it was still on the default ports.

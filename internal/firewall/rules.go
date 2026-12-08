@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,6 +69,8 @@ type Firewall struct {
 	Confirm func(question string) bool
 	// AccountHome is this account's home folder (nil: from the user database).
 	AccountHome func() string
+	// EntryDir holds every account's rules ("": this om's alone). See shared.go.
+	EntryDir string
 }
 
 // New returns a Firewall for this machine; the caller sets the settings-backed functions.
@@ -383,15 +386,18 @@ func (f *Firewall) NftVPNFallback() []string {
 	if !ok {
 		return nil
 	}
+	return dnatLines(ips, a4, f.edgePortStrings(), VPNPublicTCP())
+}
+
+func dnatLines(ips, a4, front, guest []string) []string {
 	src := ""
 	if len(a4) > 0 {
 		src = "ip saddr != { " + join(a4, ", ") + " } "
 	}
 	var out []string
-	ports := f.edgePortStrings()
 	for _, ip := range ips {
-		for i := 0; i < len(ports) && i < len(VPNPublicTCP()); i++ {
-			out = append(out, "ip daddr "+ip+" "+src+"tcp dport "+ports[i]+" dnat ip to "+ip+":"+VPNPublicTCP()[i])
+		for i := 0; i < len(front) && i < len(guest); i++ {
+			out = append(out, "ip daddr "+ip+" "+src+"tcp dport "+front[i]+" dnat ip to "+ip+":"+guest[i])
 		}
 	}
 	return out
@@ -474,30 +480,26 @@ func (f *Firewall) Restrictions() []Restriction {
 }
 
 // OMPorts are the host ports om listens on: the front door, the VPN's public tier, every service's own ports.
-func (f *Firewall) OMPorts() []string {
-	priv, pub := ServicePortRanges()
-	stPriv, stPub := f.StreamFirewallPorts()
-	base := append(append(f.IngressTCP(), VPNPublicTCP()...), priv, pub)
-	for _, p := range append(append([]string{}, stPriv...), stPub...) {
-		found := false
-		for _, x := range base {
-			found = found || x == p
-		}
-		if !found {
-			base = append(base, p)
+func (e Entry) OMPorts() []string {
+	return union(nil, slices.Concat(e.Front, e.Guest, []string{e.Private, e.Public}, e.StreamPriv, e.StreamPub))
+}
+
+func union(have, more []string) []string {
+	for _, p := range more {
+		if !slices.Contains(have, p) {
+			have = append(have, p)
 		}
 	}
-	return base
+	return have
 }
 
 // NftInLog logs every new connection to om's ports (not to om.log=off services) with its real source.
-func (f *Firewall) NftInLog(forward bool) string {
-	ports := join(f.OMPorts(), ", ")
-	var q []string
-	for _, p := range f.Reg.NoLogPorts() {
-		q = append(q, strconv.Itoa(p))
+func nftInLog(entries []Entry, forward bool) string {
+	var all, q []string
+	for _, e := range entries {
+		all, q = union(all, e.OMPorts()), union(q, e.NoLog)
 	}
-	quiet := join(q, ", ")
+	ports, quiet := join(all, ", "), join(q, ", ")
 	var m string
 	if forward {
 		m = "meta l4proto tcp ct state new ct status dnat ct original proto-dst { " + ports + " }"
@@ -513,15 +515,25 @@ func (f *Firewall) NftInLog(forward bool) string {
 	return m + " " + InLogLimit + ` log prefix "om-in: " level info`
 }
 
-func (f *Firewall) nftNetBlock(forward bool) string {
-	var lines []string
-	if rules := f.Restrictions(); len(rules) > 0 {
-		lines = append(lines, "# Source addresses (om.net.allow / om.net.deny, OM_VPN_ALLOW): before every accept, open connections included")
-		for _, r := range rules {
-			lines = append(lines, f.NftNetRules(r.Key, r.Pol, forward)...)
+// nftNetBlock is the address rules of every entry, then the connection log. entries[0] is this om's: another
+// account's rules are named apart, so this om's staleness check does not take them for its own.
+func (f *Firewall) nftNetBlock(entries []Entry, forward bool) string {
+	var rules []string
+	for i, e := range entries {
+		for _, r := range e.Restrictions {
+			l := f.NftNetRules(r.Key, r.Pol, forward)
+			if i > 0 {
+				l[0] = "# other account's rule: " + r.Key
+			}
+			rules = append(rules, l...)
 		}
 	}
-	lines = append(lines, "# New connections to om's ports, with their real source (not om.log=off services)", f.NftInLog(forward))
+	var lines []string
+	if len(rules) > 0 {
+		lines = append(lines, "# Source addresses (om.net.allow / om.net.deny, OM_VPN_ALLOW): before every accept, open connections included")
+		lines = append(lines, rules...)
+	}
+	lines = append(lines, "# New connections to om's ports, with their real source (not om.log=off services)", nftInLog(entries, forward))
 	var b strings.Builder
 	for _, ln := range lines {
 		b.WriteString("        " + ln + "\n")
@@ -532,21 +544,24 @@ func (f *Firewall) nftNetBlock(forward bool) string {
 // nftForwardChain: rootful Podman publishes ports by DNAT: those connections are forwarded
 // to the container and never pass the input chain. The same rules (and logging) apply on that path; nothing else
 // forwarded is touched.
-func (f *Firewall) nftForwardChain() string {
+func (f *Firewall) nftForwardChain(entries []Entry) string {
 	return "\n    chain forward {\n        type filter hook forward priority filter - 10; policy accept;\n\n" +
-		strings.TrimRight(f.nftNetBlock(true), "\n") + "\n    }\n"
+		strings.TrimRight(f.nftNetBlock(entries, true), "\n") + "\n    }\n"
 }
 
 // nftVPNFallbackChain runs before the engine's own DNAT (a rootful engine's 8080 is then served by its userland
 // proxy).
-func (f *Firewall) nftVPNFallbackChain() string {
-	lines := f.NftVPNFallback()
-	if len(lines) == 0 {
-		return ""
-	}
+func nftVPNFallbackChain(entries []Entry) string {
 	var b strings.Builder
-	for _, ln := range lines {
-		b.WriteString("        " + ln + "\n")
+	for _, e := range entries {
+		if e.HasFallback {
+			for _, ln := range dnatLines(e.FallbackIPs, e.Fallback, e.Front, e.Guest) {
+				b.WriteString("        " + ln + "\n")
+			}
+		}
+	}
+	if b.Len() == 0 {
+		return ""
 	}
 	return "\n    # VPN devices not on OM_VPN_ALLOW that open the private tier's address get the public tier there\n" +
 		"    chain vpn_public {\n        type nat hook prerouting priority dstnat - 10; policy accept;\n" + b.String() + "    }\n"

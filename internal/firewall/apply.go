@@ -2,7 +2,10 @@ package firewall
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/Chitakasa/om/internal/py"
 )
@@ -19,6 +22,15 @@ func (f *Firewall) sudoAll(steps [][]string) bool {
 // Apply writes and installs the firewall: sudo steps on Linux and macOS, a script to run from an elevated
 // PowerShell on Windows.
 func (f *Firewall) Apply() (bool, error) {
+	others, err := f.others()
+	if err != nil {
+		return false, err
+	}
+	if extra := slices.Concat(Ports(f.ExtraTCP()), Ports(f.ExtraUDP())); len(others) > 0 && len(extra) > 0 &&
+		(f.Confirm == nil || !f.Confirm("  Other accounts use this firewall. Open your extra ports "+strings.Join(extra, ", ")+" on this machine?")) {
+		fmt.Fprintln(f.Out, "  Left as it is.")
+		return false, nil
+	}
 	next := func() string { return f.RenderNft(Ports(f.ExtraTCP()), Ports(f.ExtraUDP())) }
 	if !f.mayTouch(next) {
 		return false, nil
@@ -33,13 +45,21 @@ func (f *Firewall) Apply() (bool, error) {
 			fmt.Fprintln(f.Out, "\033[31m✗ nftables (nft) is not installed.\033[0m")
 			return false, nil
 		}
-		return f.sudoAll([][]string{
+		var steps [][]string
+		if f.EntryDir != "" {
+			entry, err := f.writeEntry()
+			if err != nil {
+				return false, err
+			}
+			steps = [][]string{{"install", "-d", "-m755", f.EntryDir}, {"install", "-m644", entry, filepath.Join(f.EntryDir, f.entryName())}}
+		}
+		return f.sudoAll(append(steps, [][]string{
 			{"install", "-m644", path, "/etc/om-firewall.nft"},
 			{"install", "-m644", filepath.Join(f.D.Firewall, "om-firewall.service"), "/etc/systemd/system/om-firewall.service"},
 			{"systemctl", "daemon-reload"},
 			{"systemctl", "enable", "om-firewall"},
 			{"systemctl", "restart", "om-firewall"},
-		}), nil
+		}...)), nil
 	case f.macos():
 		ok := f.sudoAll([][]string{
 			{"install", "-m644", path, "/etc/pf.anchors/om"},
@@ -57,11 +77,24 @@ func (f *Firewall) Apply() (bool, error) {
 
 // Remove takes the firewall off.
 func (f *Firewall) Remove() bool {
+	others, err := f.others()
+	if err != nil {
+		fmt.Fprintf(f.Out, "\033[31m✗ %s\033[0m\n", err)
+		return false
+	}
+	if len(others) > 0 {
+		return f.leave(others)
+	}
 	if !f.mayTouch(nil) {
 		return false
 	}
 	switch {
 	case f.linux():
+		if f.EntryDir != "" {
+			if _, err := os.Stat(filepath.Join(f.EntryDir, f.entryName())); err == nil {
+				f.Sudo([]string{"rm", "-f", filepath.Join(f.EntryDir, f.entryName())})
+			}
+		}
 		f.Sudo([]string{"systemctl", "disable", "--now", "om-firewall"}) // the unit may not exist: not an error
 		f.Sudo([]string{"nft", "delete", "table", "inet", "om_guard"})   // nor may the table (the unit's stop removed it)
 		return f.Status() != "active"
@@ -70,6 +103,23 @@ func (f *Firewall) Remove() bool {
 	}
 	fmt.Fprintln(f.Out, "Run from an elevated PowerShell:\n  Get-NetFirewallRule -Group \"om\" | Remove-NetFirewallRule")
 	return true
+}
+
+// leave takes only this om's rules out: the table is rebuilt from the other accounts' entries.
+func (f *Firewall) leave(others []Entry) bool {
+	if err := os.MkdirAll(f.D.Firewall, 0o755); err != nil {
+		return false
+	}
+	path := filepath.Join(f.D.Firewall, "om.nft")
+	if err := os.WriteFile(path, []byte(f.renderNft(others)), 0o644); err != nil {
+		return false
+	}
+	fmt.Fprintf(f.Out, "  %d other account(s) use this firewall: it stays, without your rules.\n", len(others))
+	return f.sudoAll([][]string{
+		{"rm", "-f", filepath.Join(f.EntryDir, f.entryName())},
+		{"install", "-m644", path, "/etc/om-firewall.nft"},
+		{"systemctl", "restart", "om-firewall"},
+	})
 }
 
 // Installed reports that om's firewall has been applied on this host before (so re-applying it changes nothing else).
