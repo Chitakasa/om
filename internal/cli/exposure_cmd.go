@@ -176,6 +176,23 @@ func (a *App) audience(entry map[string]any, t map[string]any) []string {
 	return lines
 }
 
+// exposureNotes are what is special about a service. The CLI and the panel both show every note, whatever it says, so
+// one added here appears in both.
+func exposureNotes(row map[string]any) []any {
+	var out []any
+	add := func(level, text string) { out = append(out, map[string]any{"level": level, "text": text}) }
+	if row["own_login"] == true {
+		add("ok", "own login")
+	}
+	if row["om_login"] == false {
+		add("warn", "skips om's login")
+	}
+	if row["logged"] == false {
+		add("", "not logged")
+	}
+	return out
+}
+
 func (a *App) exposureData() map[string]any {
 	t := a.tiers()
 	services := []any{}
@@ -192,6 +209,9 @@ func (a *App) exposureData() map[string]any {
 				"reachable_by": strList(a.audience(e, t)), "egress": a.egressSummary(ws, svc), "logged": e["logged"], "own_login": hasLogin}
 			if e["om_login"] == false {
 				row["om_login"] = false
+			}
+			if notes := exposureNotes(row); len(notes) > 0 {
+				row["notes"] = notes
 			}
 			services = append(services, row)
 		}
@@ -298,14 +318,9 @@ func (a *App) printExposure(data map[string]any) {
 			tag = "\033[36mpublic \033[0m"
 		}
 		var extra []string
-		if s["own_login"] == true {
-			extra = append(extra, "own login")
-		}
-		if s["om_login"] == false {
-			extra = append(extra, "skips om's login")
-		}
-		if s["logged"] == false {
-			extra = append(extra, "not logged")
+		notes, _ := s["notes"].([]any)
+		for _, n := range notes {
+			extra = append(extra, py.Str(n.(map[string]any)["text"]))
 		}
 		tail := ""
 		if len(extra) > 0 {

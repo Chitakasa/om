@@ -1018,7 +1018,7 @@
         return el("td", { title: v || "no" }, [dot(open ? (c[0] === "internet" ? "bad" : c[0] === "this machine" ? "ok" : "warn") : ""), " ", el("span", { class: "muted", text: open ? (v === "yes" ? "yes" : "yes") : "no" })]);
       })).concat([
         el("td", { text: s.egress || "none" }),
-        el("td", null, [s.om_login === false ? badge("om login off", "warn") : s.own_login ? badge("login", "ok") : el("span", { class: "muted", text: "—" })]),
+        el("td", null, (s.notes || []).length ? s.notes.map(function (n) { return badge(n.text, n.level); }) : [el("span", { class: "muted", text: "—" })]),
         el("td", { class: "num" }, [btn("Make " + other, function () { call("edit", s.workspace, { service: s.service, scope: other }, "Make " + name + " " + other); }, "ghost sm", "edit")]),
       ]));
     });
@@ -1027,7 +1027,7 @@
     if (aud.vpn) chips.push(el("span", { class: "chip" }, ["VPN ", el("b", { text: (aud.vpn.trusted || []).join(", ") || "none trusted" }), aud.vpn.allow_list_enforced ? " · allow list on" : ""]));
     if (aud.this_machine && (aud.this_machine.other_accounts || []).length) chips.push(el("span", { class: "chip" }, ["other accounts here ", el("b", { text: aud.this_machine.other_accounts.join(", ") })]));
     var body = [el("div", { class: "row card-body" }, chips), el("div", { class: "scroll" }, [el("table", null, [
-      el("thead", null, [el("tr", null, ["Service", "Scope"].concat(cols.map(function (c) { return c[1]; }), ["Outbound", "Login", ""]).map(function (h) { return el("th", { text: h }); }))]),
+      el("thead", null, [el("tr", null, ["Service", "Scope"].concat(cols.map(function (c) { return c[1]; }), ["Outbound", "Notes", ""]).map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", null, rows)])])];
     if ((x.no_network || []).length) body.push(el("p", { class: "card-body muted", text: "No network at all: " + x.no_network.join(", ") }));
     return card("Who can reach what", "each service's own address, by audience", null, el("div", { class: "card-body flush" }, body));

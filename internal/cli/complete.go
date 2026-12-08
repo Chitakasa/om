@@ -30,7 +30,7 @@ _om() {
     while IFS= read -r line; do
         [[ $line == "$cur"* ]] && COMPREPLY+=("$line")
     done < <(om __complete "${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
-    if [[ ${#COMPREPLY[@]} -eq 1 && ${COMPREPLY[0]} == *= ]]; then compopt -o nospace; fi
+    if [[ ${#COMPREPLY[@]} -eq 1 && ${COMPREPLY[0]} == *= ]]; then compopt -o nospace 2>/dev/null; fi
 }
 complete -o default -F _om om`
 
