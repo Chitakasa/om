@@ -20,6 +20,9 @@ import (
 func schedTestApp(t *testing.T) (*App, *[][]string, string) {
 	t.Helper()
 	root := t.TempDir()
+	if r, err := filepath.EvalSymlinks(root); err == nil {
+		root = r // what the program sees as the workspace folder (Windows may name the temp folder by its short form)
+	}
 	if err := os.MkdirAll(filepath.Join(root, ".om"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +58,7 @@ func TestScheduleOnListOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc, _ := os.ReadFile(filepath.Join(a.Sched.Home, ".config", "systemd", "user", "om-run-ws-hello.service"))
-	if !strings.Contains(string(svc), `ExecStart="/bin/om" "schedule" "run" "hello" "--dir" "`+root+`" "--terminal"`) {
+	if !strings.Contains(string(svc), `ExecStart="/bin/om" "schedule" "run" "hello" "--dir" "`+strings.ReplaceAll(root, `\`, `\\`)+`" "--terminal"`) {
 		t.Errorf("service:\n%s", svc)
 	}
 	timer, _ := os.ReadFile(filepath.Join(a.Sched.Home, ".config", "systemd", "user", "om-run-ws-hello.timer"))
