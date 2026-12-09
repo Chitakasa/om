@@ -2,10 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -121,5 +124,65 @@ func TestUpdateNoticeDoesNotAskAnOfflineMachineEveryTime(t *testing.T) {
 	a.updateNotice(Namespace{"command": "status"})
 	if asked != 1 {
 		t.Errorf("asked %d times", asked)
+	}
+}
+
+// A release published again under the number this om has: the published checksum of this machine's binary says so.
+func TestUpdateNoticeToldOfARebuiltRelease(t *testing.T) {
+	asked := 0
+	a, errOut := noticeApp(t, "1.0.0", &asked)
+	a.GOOS = "linux"
+	a.Exe = filepath.Join(t.TempDir(), "om")
+	os.WriteFile(a.Exe, []byte("mine"), 0o755)
+	published := "other"
+	name := "om-linux-" + runtime.GOARCH
+	a.Releases = release.Source{Base: "x", Get: func(url string) (io.ReadCloser, error) {
+		asked++
+		switch {
+		case strings.HasSuffix(url, "/VERSION"):
+			return io.NopCloser(strings.NewReader("1.0.0")), nil
+		case strings.HasSuffix(url, "/SHA256SUMS"):
+			return io.NopCloser(strings.NewReader(fmt.Sprintf("%x  %s\n", sha256.Sum256([]byte(published)), name))), nil
+		}
+		return nil, errors.New("not found")
+	}}
+	told := func() int {
+		b, _ := os.ReadFile(filepath.Join(a.D.Logs, "notify.log"))
+		return strings.Count(string(b), "A rebuilt om 1.0.0 is available")
+	}
+	ns := Namespace{"command": "status"}
+	a.updateNotice(ns)
+	if got := errOut.String(); !strings.Contains(got, "a rebuilt om 1.0.0 is available (this binary is not the published one): run `om upgrade`.") {
+		t.Errorf("notice: %q", got)
+	}
+	if told() != 1 {
+		t.Errorf("notified %d times", told())
+	}
+	// the same rebuilt release a day later: the line stays, the desktop is not told again
+	later := a.Now().Add(25 * time.Hour)
+	a.Now = func() time.Time { return later }
+	errOut.Reset()
+	a.updateNotice(ns)
+	if !strings.Contains(errOut.String(), "rebuilt") || told() != 1 {
+		t.Errorf("a day later: %q, notified %d", errOut.String(), told())
+	}
+	// upgraded: the binary is now the published one. The next command notices the file changed, asks again, and is quiet
+	published = "mine-upgraded"
+	os.WriteFile(a.Exe, []byte("mine-upgraded-and-longer"), 0o755) // another size: another binary
+	published = "mine-upgraded-and-longer"
+	errOut.Reset()
+	before := asked
+	a.updateNotice(ns)
+	if errOut.Len() != 0 || asked == before {
+		t.Errorf("after the upgrade: printed %q, asked %d more times", errOut.String(), asked-before)
+	}
+	// a later rebuild is told again
+	published = "rebuilt-once-more"
+	os.WriteFile(a.Exe, []byte("x"), 0o755)
+	later = later.Add(25 * time.Hour)
+	errOut.Reset()
+	a.updateNotice(ns)
+	if !strings.Contains(errOut.String(), "rebuilt") || told() != 2 {
+		t.Errorf("a second rebuild: %q, notified %d", errOut.String(), told())
 	}
 }

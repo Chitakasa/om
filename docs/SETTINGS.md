@@ -186,7 +186,7 @@ Other accounts on this machine that are yours. `om doctor` does not count them a
 
 ## `OM_UPDATE_CHECK`
 
-Whether om looks for a newer release. `on`: at most once a day, in a terminal command (two seconds at most) or in the scheduled self-heal, om asks GitHub for the newest release number: nothing about you or your machine is sent but what any web request carries. A newer one shows as a line after the command and as one desktop notification. `off`: om never asks; `om upgrade` still works. The environment variable of the same name wins over the setting (for a CI job or a container).
+Whether om looks for a newer release. `on`: at most once a day, in a terminal command (two seconds at most) or in the scheduled self-heal, om asks GitHub for the newest release number: nothing about you or your machine is sent but what any web request carries. A newer one (or the same number published again with a different binary) shows as a line after the command and as one desktop notification. `off`: om never asks; `om upgrade` still works. The environment variable of the same name wins over the setting (for a CI job or a container).
 
 - **Default:** (empty)
 - **Accepts:** `on` (default) or `off`

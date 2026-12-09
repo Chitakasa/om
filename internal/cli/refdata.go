@@ -41,7 +41,7 @@ var settingAbout = map[string][2]string{
 	"OM_POLICY": {"`enforce` or `warn`",
 		"The deploy policy gate: privileged containers, host namespaces, `ports:`, engine sockets and sensitive mounts. `enforce` refuses the compose file and names the fix; `warn` only reports. See `om policy check`."},
 	"OM_UPDATE_CHECK": {"`on` (default) or `off`",
-		"Whether om looks for a newer release. `on`: at most once a day, in a terminal command (two seconds at most) or in the scheduled self-heal, om asks GitHub for the newest release number: nothing about you or your machine is sent but what any web request carries. A newer one shows as a line after the command and as one desktop notification. `off`: om never asks; `om upgrade` still works. The environment variable of the same name wins over the setting (for a CI job or a container)."},
+		"Whether om looks for a newer release. `on`: at most once a day, in a terminal command (two seconds at most) or in the scheduled self-heal, om asks GitHub for the newest release number: nothing about you or your machine is sent but what any web request carries. A newer one (or the same number published again with a different binary) shows as a line after the command and as one desktop notification. `off`: om never asks; `om upgrade` still works. The environment variable of the same name wins over the setting (for a CI job or a container)."},
 	"OM_BACKUP_DIR": {"`auto` or an absolute path",
 		"Where `om backup` writes, one folder per workspace and per backup. `auto`: `backups/` in om's state folder. Backups hold your services' data: keep the folder private, and copy it off this machine with the tool you use for that (borg, restic, rclone)."},
 	"OM_BACKUP_KEEP": {"1-365, default 7",

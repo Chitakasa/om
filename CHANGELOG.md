@@ -10,7 +10,9 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 ### A newer release is announced (2026-12-10)
 - At most once a day (two seconds at most, in a terminal command or in the scheduled self-heal) om asks GitHub for the
   newest release number. A newer one shows as a line after every command in a terminal (never in scripts or with
-  `--json`) and as one desktop notification per release. `OM_UPDATE_CHECK=off` switches it off; `om upgrade` is unchanged.
+  `--json`) and as one desktop notification per release. A release published again under the number you have is told
+  too: the published checksum of your platform's binary is compared with your own. `OM_UPDATE_CHECK=off` switches it
+  off; `om upgrade` is unchanged.
 
 ### `om upgrade` on a system-wide install (2026-12-10)
 - `om upgrade` refused when om was installed for all users (`/usr/local/bin`). It now downloads and verifies the

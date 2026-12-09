@@ -26,11 +26,7 @@ func (a *App) upgradeBinary(ns Namespace) error {
 		probe.Close()
 		os.Remove(probe.Name())
 	}
-	suffix := ""
-	if a.GOOS == "windows" {
-		suffix = ".exe"
-	}
-	name := "om-" + a.GOOS + "-" + runtime.GOARCH + suffix
+	name := a.releaseBinaryName()
 	want, again := strings.TrimPrefix(ns.Str("release"), "v"), false
 	if want == "" {
 		if want, err = a.Releases.Latest(strings.Contains(a.Version, "-")); err != nil {
@@ -124,4 +120,13 @@ func (a *App) upgradeBinary(ns Namespace) error {
 	}
 	a.p("\033[32m✓ om upgraded to %s.\033[0m If CHANGELOG.md says the core's configuration changed, run `om core restart`.", want)
 	return nil
+}
+
+// releaseBinaryName is the file of a release that is this machine's om.
+func (a *App) releaseBinaryName() string {
+	suffix := ""
+	if a.GOOS == "windows" {
+		suffix = ".exe"
+	}
+	return "om-" + a.GOOS + "-" + runtime.GOARCH + suffix
 }
