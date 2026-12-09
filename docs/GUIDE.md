@@ -807,7 +807,9 @@ freedesktop default-terminal tool), then `x-terminal-emulator`, and only then th
 alacritty, gnome-terminal and xterm that is installed; naming the program works for anything that runs a command after `-e` (gnome-terminal, ptyxis and
 kgx after `--`, xfce4-terminal after `-x`, wezterm after `start --`). om refuses the schedule at once if the program is
 not installed. If no desktop session is up at run time, om waits up to 5 minutes for one (a laptop that is still logging
-in), then sends a notification (`om notify`) and skips that run; it does not catch up later. Without `--terminal` the
+in), then sends a notification (`om notify`) and skips that run; it does not retry later. A run missed because the
+machine was off or asleep is a different case: on Linux the systemd timer is `Persistent=true`, so it starts once at the
+next boot or login, whatever the hour (a run that is skipped for want of a session counts as run, not missed). Without `--terminal` the
 script runs with no window and no way to answer, and a failure sends a notification. On macOS `--terminal` needs the
 program's name; on Windows the window is `cmd`'s `start`. The scheduler is the same one `om backup schedule` and
 `om autosync` use (systemd user timers, launchd, `schtasks`, or the `crontab` line printed when there is none).

@@ -133,7 +133,7 @@ var panelRules = map[string]panelRule{
 	"backup now":      {class: pChange, ws: "may", only: []string{"arg", "live", "all", "keep"}, help: map[string]string{"arg": "Only this service"}, about: "Back up a workspace's data now (or every workspace's)"},
 	"backup list":     {class: pRead, ws: "need", only: []string{"json"}, about: "A workspace's backups, newest first"},
 	"backup verify":   {class: pRead, ws: "need", only: []string{"arg"}, need: []string{"arg"}, help: map[string]string{"arg": "The backup: its name (from backup list) or its folder"}, about: "Check a backup's files against its manifest"},
-	"backup schedule": {class: pChange, only: []string{"arg", "live"}, need: []string{"arg"}, help: map[string]string{"arg": "daily, weekly, off or status"}, about: "Back up every workspace on a timer"},
+	"backup schedule": {class: pChange, only: []string{"arg", "live", "at", "day", "month", "every"}, need: []string{"arg"}, help: map[string]string{"arg": "daily, weekly, monthly, yearly, off or status"}, about: "Back up every workspace on a timer"},
 	"schedule on":     {class: pChange, ws: "need", only: []string{"script", "when", "at", "day", "month", "every", "terminal"}, need: []string{"script", "when", "at"}, about: "Run a workspace script on a timer"},
 	"schedule off":    {class: pChange, ws: "need", only: []string{"script"}, need: []string{"script"}, about: "Stop running a script on a timer"},
 	"schedule list":   {class: pRead, only: none, about: "The scripts that run on a timer"},

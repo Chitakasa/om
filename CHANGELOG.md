@@ -35,6 +35,8 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 - On Linux this is a systemd `OnCalendar` timer with `Persistent=true` (a run missed while the machine was off is made
   up for), on macOS launchd's `StartCalendarInterval`, on Windows `schtasks`; with no scheduler om prints the `crontab`
   line. No scheduler has "every N years", so that timer fires yearly and the run skips the years in between.
+- The control panel's Backups page offers the same: daily, weekly, monthly or yearly with a time, a day, a month and
+  every N years.
 
 ### `om deinit` (2026-12-09)
 - `om deinit` undoes `om init`: it stops the workspace, forgets its routes, port numbers, outbound rules and unused

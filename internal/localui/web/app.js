@@ -1525,9 +1525,31 @@
   // ---------- Backups ----------
   function backups() {
     var holder = el("div", null, [skeleton(2)]);
-    var when = el("select", { "aria-label": "Schedule" }, ["daily", "weekly", "off", "status"].map(function (x) { return el("option", { value: x, text: x === "status" ? "show the schedule" : x === "off" ? "no schedule" : x }); }));
+    var when = el("select", { "aria-label": "Schedule" }, ["daily", "weekly", "monthly", "yearly", "off", "status"].map(function (x) { return el("option", { value: x, text: x === "status" ? "show the schedule" : x === "off" ? "no schedule" : x }); }));
+    var at = el("input", { type: "time", "aria-label": "Time of day" });
+    var day = el("input", { type: "text", size: "6", "aria-label": "Day" });
+    var month = el("input", { type: "text", size: "6", "aria-label": "Month", placeholder: "month (1-12)" });
+    var every = el("input", { type: "number", min: "1", style: "width:6.5em", "aria-label": "Every N years", placeholder: "every N yrs" });
+    // which fields a schedule takes: a time for all four, a weekday or a day of the month, a month and a year step for yearly
+    function fields() {
+      var k = when.value, timed = k === "daily" || k === "weekly" || k === "monthly" || k === "yearly";
+      at.hidden = !timed;
+      day.hidden = !(k === "weekly" || k === "monthly" || k === "yearly");
+      day.placeholder = k === "weekly" ? "weekday (mon-sun)" : "day (1-31)";
+      month.hidden = every.hidden = k !== "yearly";
+    }
+    when.addEventListener("change", fields);
+    fields();
+    function applySchedule() {
+      var args = { arg: when.value };
+      if (!at.hidden && at.value) args.at = at.value;
+      if (!day.hidden && day.value.trim()) args.day = day.value.trim();
+      if (!month.hidden && month.value.trim()) args.month = month.value.trim();
+      if (!every.hidden && every.value) args.every = Number(every.value);
+      call("backup schedule", "", args, "Backup schedule: " + when.value);
+    }
     main.replaceChildren(pageHead("Backups", "Each workspace's volumes and data folders, copied while its services stop for a moment. Restoring backs up the current data first."),
-      card("On a timer", "every workspace, kept per OM_BACKUP_KEEP", [when, btn("Apply", function () { call("backup schedule", "", { arg: when.value }, "Backup schedule: " + when.value); }, "sm")],
+      card("On a timer", "every workspace, kept per OM_BACKUP_KEEP", [when, at, day, month, every, btn("Apply", applySchedule, "sm")],
         el("div", { class: "card-body" }, [el("p", { class: "muted", text: "Copy the backup folder off this machine with borg, restic or rclone." })])),
       holder);
     return getJSON("/api/workspaces").then(function (list) {
