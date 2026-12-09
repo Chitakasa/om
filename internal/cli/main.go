@@ -100,6 +100,8 @@ func (a *App) Dispatch(ns Namespace) error {
 		return a.cmdPublic(ns)
 	case "backup":
 		return a.cmdBackup(root, ns)
+	case "schedule":
+		return a.cmdSchedule(ns)
 	case "ui":
 		return a.cmdUI(ns)
 	case "secrets":

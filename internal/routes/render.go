@@ -96,6 +96,20 @@ func RenderVhost(ws, sname string, port int, o Options, slot int, public bool) s
 	return out
 }
 
+// QualifiedAlias is the redirect path that is always free: /<workspace>.<service> cannot be taken by another workspace.
+func QualifiedAlias(ws, sname string) string { return "/" + ws + "." + sname }
+
+// RenderQualifiedAlias renders only the /<workspace>.<service> redirect: what a service gets when another workspace's
+// service of the same name already holds /<svc> (and its om.route.aliases are not made).
+func RenderQualifiedAlias(ws, sname string, port int, public bool) string {
+	title := "# Private Alias: " + sname + " (" + ws + ")"
+	if public {
+		title = "# Public Alias: " + sname + " (" + ws + ")"
+	}
+	p, q := strconv.Itoa(port), QualifiedAlias(ws, sname)
+	return strings.Join([]string{title, "redir " + q + " http://{host}:" + p + "/", "redir " + q + "/* http://{host}:" + p + "/"}, "\n") + "\n"
+}
+
 // RenderAlias renders the redirects on the dashboard's address: /<svc> and each om.route.aliases path go to the
 // service's own port, on the same host the visitor used.
 func RenderAlias(ws, sname string, port int, public bool, o Options) string {

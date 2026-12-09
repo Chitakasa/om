@@ -813,8 +813,6 @@ $ om preview feat-x
 🚀 Starting User Workloads [DEMO--FEAT-X]
 ──────────────────────────────────────────────────────────────────────────────
   ⚠ /api is a path of the dashboard itself; no /api redirect for demo--feat-x/api (its own ports still work).
-  ⚠ /proj or an alias is already redirected by demo-proj.private_alias; no redirects for demo--feat-x/proj (its own ports still work).
-  ⚠ /web or an alias is already redirected by demo-web.private_alias; no redirects for demo--feat-x/web (its own ports still work).
   ▶ [Priority 50] Starting api...
     ✓ api running
   ▶ [Priority 50] Starting proj...
@@ -850,8 +848,6 @@ $ om preview feat-y
 🚀 Starting User Workloads [DEMO--FEAT-Y]
 ──────────────────────────────────────────────────────────────────────────────
   ⚠ /api is a path of the dashboard itself; no /api redirect for demo--feat-y/api (its own ports still work).
-  ⚠ /proj or an alias is already redirected by demo-proj.private_alias; no redirects for demo--feat-y/proj (its own ports still work).
-  ⚠ /web or an alias is already redirected by demo-web.private_alias; no redirects for demo--feat-y/web (its own ports still work).
   ▶ [Priority 50] Starting api...
     ✓ api running
   ▶ [Priority 50] Starting proj...

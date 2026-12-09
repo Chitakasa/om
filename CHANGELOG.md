@@ -7,6 +7,21 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Scripts on a timer (2026-12-10)
+- `om schedule on <script> daily|weekly|monthly|yearly --at HH:MM` runs a workspace script by itself, with the same
+  day, month and `--every N` years words as `om backup schedule`. `om schedule list` and `om schedule off <script>`
+  manage them.
+- `--terminal` opens the script in a terminal window on the desktop (a script that asks for a password or an answer),
+  waits up to 5 minutes for a desktop session to exist, and otherwise notifies and skips that run. New setting
+  `OM_TERMINAL` (`auto`, or the program to use).
+
+### Same service name in two workspaces (2026-12-10)
+- Two workspaces with a service of the same name (`containers/suwayomi`, `restricted/suwayomi`) both want the
+  dashboard's `/suwayomi` redirect, and `om start` warned that the second one had none. The second now gets
+  `/<workspace>.<service>` (`/restricted.suwayomi`), which cannot collide, besides its own address and port, and the
+  warning is gone: the bare `/<service>` is a convenience om adds on its own. A service that asks for paths with
+  `om.route.aliases` is still told when one is taken, and that the qualified path was made instead.
+
 ### Backups at a time of day, monthly and yearly (2026-12-10)
 - `om backup schedule` took only `daily` and `weekly`, each an interval since the last run. It now runs at a time you
   choose: `daily --at 02:00`, `weekly --day fri --at 22:30`, `monthly --day 15 --at 03:00`, `yearly --month mar --day 15

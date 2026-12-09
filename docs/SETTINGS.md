@@ -176,6 +176,14 @@ The first port of the block of 200 that raw TCP stream services (`om.tcp`) get u
 - **Change it with:** `om config set OM_STREAM_PORT_BASE=<value>`
 - **Then run:** `om core restart, then om firewall apply`
 
+## `OM_TERMINAL`
+
+The terminal `om schedule on --terminal` opens a script in. `auto`: the first of kitty, foot, konsole, alacritty, gnome-terminal and xterm that is installed. A name or path works for any program that runs a command after `-e` (gnome-terminal, ptyxis and kgx after `--`, xfce4-terminal after `-x`, wezterm after `start --`).
+
+- **Default:** (empty)
+- **Accepts:** `auto` or a terminal program
+- **Change it with:** `om config set OM_TERMINAL=<value>`
+
 ## `OM_TRUSTED_USERS`
 
 Other accounts on this machine that are yours. `om doctor` does not count them as people who could use the private tier without a login.

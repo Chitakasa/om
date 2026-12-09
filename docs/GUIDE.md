@@ -511,7 +511,10 @@ key has no passphrase — `om secrets rekey` re-encrypts every secret for all re
 Every web service gets its own port `n` (stable; `om routes` prints them, the dashboard links to
 them), so each service is its own browser origin: one service's scripts can never read another's
 pages or the dashboard's. The dashboard stays at `http://<machine>/` (public view on
-`http://<lan-ip>/` or `http://<machine>.local/`), and `/<svc>` there redirects to the service's port.
+`http://<lan-ip>/` or `http://<machine>.local/`), and `/<svc>` there redirects to the service's port. Two workspaces with a service of the same name share that one
+shortcut: the first keeps `/<svc>`, and the other gets `/<workspace>.<service>` (for example `/restricted.suwayomi`),
+which no other workspace can take; it is also reached at `<ws>.<svc>.localhost` and on its own port. om says nothing
+about the missing bare name, but a service that sets `om.route.aliases` itself is told when one of them is taken.
 Per-service *names* on other devices would need a DNS server every device is told to use, so om
 doesn't do it; ports work with any VPN and no setup. Pages on other devices are plain HTTP — the VPN
 encrypts the traffic, but browsers keep HTTPS-only features (installing as an app, offline mode,
@@ -788,6 +791,23 @@ It needs container and network names written with the variables om sets
 
 `om scripts` lists the workspace's `scripts/` (`.sh`, `.py`, `.ps1`); `om run <script> [args…]` runs
 one with `WORKSPACE_ID`, `WORKSPACE_ROOT`, `WORKSPACE_DATA` and `WORKSPACE_NET` set.
+
+### Scripts on a timer
+
+`om schedule on <script> daily|weekly|monthly|yearly --at HH:MM` runs a script of this workspace by itself, with the
+same words as `om backup schedule`: `daily --at 17:00`, `weekly --day fri --at 22:30`, `monthly --day 15 --at 03:00`,
+`yearly --month mar --day 15 --at 09:00`, and `yearly --every 3 …` for every N years. `--at` is required: a script
+should not run at an hour om picked. `om schedule list` shows what runs and whether its timer is active, and `om schedule
+off <script>` stops one. Run these in the workspace folder; the job runs there, whatever folder the timer starts in.
+
+A script that asks for a password or an answer (a system update, say) needs `--terminal`: the timer then opens a
+terminal window on your desktop and runs the script in it, and the window stays open until you press Enter. If no
+desktop session is up at that time, om waits up to 5 minutes for one (a laptop that is still logging in), then sends a
+notification (`om notify`) and skips that run; it does not catch up later. The terminal is `OM_TERMINAL` (`auto`: the
+first of kitty, foot, konsole, alacritty, gnome-terminal and xterm that is installed). Without `--terminal` the script
+runs with no window and no way to answer, and a failure sends a notification. On macOS `--terminal` needs `OM_TERMINAL`;
+on Windows the window is `cmd`'s `start`. The scheduler is the same one `om backup schedule` and `om autosync` use
+(systemd user timers, launchd, `schtasks`, or the `crontab` line printed when there is none).
 
 A service that ships its own admin script next to its compose file is reached with a small wrapper *file* in
 `scripts/` (`om run` refuses any script that resolves outside `scripts/`, so a symlink does not work), for example

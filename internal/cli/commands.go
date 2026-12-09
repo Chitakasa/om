@@ -401,6 +401,22 @@ var commands = []*Command{
 		},
 	},
 	{
+		Name: "schedule",
+		Help: "Run a workspace script on a timer: daily, weekly, monthly or yearly at a time, in a terminal window if it asks questions",
+		Args: []Arg{
+			{Dest: "action", Nargs: "?", Choices: []string{"on", "off", "list", "run"}, Default: "list", Help: "on <script> daily|weekly|monthly|yearly, off <script>, list (default); run is what the scheduler starts"},
+			{Dest: "script", Nargs: "?", Help: "The script's name, as `om scripts` shows it"},
+			{Dest: "when", Nargs: "?", Help: "on: daily, weekly, monthly or yearly"},
+			{Flags: []string{"--at"}, Dest: "at", Help: "on: the time of day, HH:MM (24-hour; required)"},
+			{Flags: []string{"--day"}, Dest: "day", Help: "on weekly: the weekday (mon to sun, default mon); monthly and yearly: the day of the month (1-31, default 1)"},
+			{Flags: []string{"--month"}, Dest: "month", Help: "on yearly: the month (1-12 or jan to dec, default 1)"},
+			{Flags: []string{"--every"}, Dest: "every", Type: "int", Help: "on yearly: every N years (default 1)"},
+			{Flags: []string{"--terminal"}, Dest: "terminal", Action: "store_true", Help: "on: open the script in a terminal window on the desktop (OM_TERMINAL picks the program), for scripts that ask for a password or an answer"},
+			{Flags: []string{"--dir"}, Dest: "dir", Help: "(used by the scheduler) the workspace folder"},
+			{Flags: []string{"--inner"}, Dest: "inner", Action: "store_true", Help: "(used by the scheduler) the part that runs inside the terminal window"},
+		},
+	},
+	{
 		Name: "restore",
 		Help: "Put a backup's data back (the current data is backed up first)",
 		Args: []Arg{
@@ -523,7 +539,7 @@ var helpGroups = []HelpGroup{
 	{"Services", []string{"catalog", "edit", "labels", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
 	{"Deploy and GitOps", []string{"sync", "autosync", "drift", "lock", "log", "rollback", "fsck", "secrets", "policy"}},
 	{"Network and security", []string{"exposure", "vpn", "public", "ui", "firewall", "auth", "links", "network", "egress", "ports"}},
-	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "rename", "deinit", "undeinit", "prune", "scan", "reload", "down", "docs", "completion", "version", "setup", "upgrade", "uninstall"}},
+	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "schedule", "restore", "notify", "list", "rename", "deinit", "undeinit", "prune", "scan", "reload", "down", "docs", "completion", "version", "setup", "upgrade", "uninstall"}},
 }
 
 // NewParser builds the `om` command line. Help texts that name om's folders get this machine's (d).

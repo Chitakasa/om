@@ -441,7 +441,19 @@ func (s *Syncer) httpRoutes(wsID string, services []service, slots map[string]in
 			continue
 		}
 		if conflict := s.FindAliasConflict(append([]string{"/" + sv.name}, sv.opts.Aliases...), wsID); conflict != "" {
-			s.warn("/" + sv.name + " or an alias is already redirected by " + conflict + "; no redirects for " + wsID + "/" + sv.name + " (its own ports still work).")
+			// Another workspace's service holds /<svc> (or one of this service's aliases). The service is still
+			// reached at /<workspace>.<service>, which cannot be taken, besides <ws>.<svc>.localhost and its own port.
+			// The bare /<svc> is a convenience om makes by itself, so missing it is not worth a warning; the paths the
+			// service asked for with om.route.aliases are, because it expects them to work.
+			if len(sv.opts.Aliases) > 0 {
+				s.warn("/" + sv.name + " or an alias is already redirected by " + conflict + "; no redirects for " + wsID + "/" + sv.name + " except " + routes.QualifiedAlias(wsID, sv.name) + " (its own ports still work).")
+			}
+			if s.FindAliasConflict([]string{routes.QualifiedAlias(wsID, sv.name)}, wsID) == "" {
+				expected[wsID+"-"+sv.name+".private_alias"] = routes.RenderQualifiedAlias(wsID, sv.name, state.PrivatePortBase+slot, false)
+				if sv.public {
+					expected[wsID+"-"+sv.name+".public_alias"] = routes.RenderQualifiedAlias(wsID, sv.name, state.PublicPortBase+slot, true)
+				}
+			}
 			continue
 		}
 		expected[wsID+"-"+sv.name+".private_alias"] = routes.RenderAlias(wsID, sv.name, state.PrivatePortBase+slot, false, sv.opts)

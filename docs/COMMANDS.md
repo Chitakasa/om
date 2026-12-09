@@ -628,6 +628,27 @@ om backup [action] [arg] [--live] [--all] [--keep KEEP] [--json] [--scheduled] [
 | `--month MONTH` | schedule yearly: the month (1-12 or jan to dec, default 1) |
 | `--every EVERY` | schedule yearly: every N years (default 1; the scheduler passes it on to skip the years in between) |
 
+### `om schedule`
+
+Run a workspace script on a timer: daily, weekly, monthly or yearly at a time, in a terminal window if it asks questions
+
+```text
+om schedule [action] [script] [when] [--at AT] [--day DAY] [--month MONTH] [--every EVERY] [--terminal] [--dir DIR] [--inner]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `action` | on <script> daily\|weekly\|monthly\|yearly, off <script>, list (default); run is what the scheduler starts One of: on, off, list, run. |
+| `script` | The script's name, as `om scripts` shows it |
+| `when` | on: daily, weekly, monthly or yearly |
+| `--at AT` | on: the time of day, HH:MM (24-hour; required) |
+| `--day DAY` | on weekly: the weekday (mon to sun, default mon); monthly and yearly: the day of the month (1-31, default 1) |
+| `--month MONTH` | on yearly: the month (1-12 or jan to dec, default 1) |
+| `--every EVERY` | on yearly: every N years (default 1) |
+| `--terminal` | on: open the script in a terminal window on the desktop (OM_TERMINAL picks the program), for scripts that ask for a password or an answer |
+| `--dir DIR` | (used by the scheduler) the workspace folder |
+| `--inner` | (used by the scheduler) the part that runs inside the terminal window |
+
 ### `om restore`
 
 Put a backup's data back (the current data is backed up first)

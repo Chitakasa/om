@@ -124,33 +124,37 @@ func (a *App) cmdScripts(root string, ns Namespace) error {
 	return nil
 }
 
+// findScript is the file `om run <target>` runs: target as written or with a script extension, in scripts/, else the
+// first file of that name below it. "" when there is none.
+func findScript(scriptsDir, target string) string {
+	exts := []string{"", ".py", ".sh", ".bash", ".ps1"}
+	isFile := func(p string) bool { st, err := os.Stat(p); return err == nil && st.Mode().IsRegular() }
+	script := ""
+	for _, e := range exts {
+		if c := filepath.Join(scriptsDir, target+e); isFile(c) {
+			return c
+		}
+	}
+	want := map[string]bool{target: true}
+	for e := range scripts.ScriptExts {
+		want[target+e] = true
+	}
+	filepath.WalkDir(scriptsDir, func(p string, d fs.DirEntry, err error) error {
+		if script == "" && err == nil && !d.IsDir() && want[d.Name()] && isFile(p) {
+			script = p
+		}
+		return nil
+	})
+	return script
+}
+
 func (a *App) cmdRun(root string, ns Namespace) error {
 	scriptsDir, err := filepath.EvalSymlinks(filepath.Join(root, "scripts"))
 	if err != nil {
 		scriptsDir = filepath.Join(root, "scripts")
 	}
 	target := ns.Str("script")
-	exts := []string{"", ".py", ".sh", ".bash", ".ps1"}
-	isFile := func(p string) bool { st, err := os.Stat(p); return err == nil && st.Mode().IsRegular() }
-	script := ""
-	for _, e := range exts {
-		if c := filepath.Join(scriptsDir, target+e); isFile(c) {
-			script = c
-			break
-		}
-	}
-	if script == "" {
-		want := map[string]bool{target: true}
-		for e := range scripts.ScriptExts {
-			want[target+e] = true
-		}
-		filepath.WalkDir(scriptsDir, func(p string, d fs.DirEntry, err error) error {
-			if script == "" && err == nil && !d.IsDir() && want[d.Name()] && isFile(p) {
-				script = p
-			}
-			return nil
-		})
-	}
+	script := findScript(scriptsDir, target)
 	if script == "" {
 		return Die("Script '%s' not found in %s. Run `om scripts`.", target, scriptsDir)
 	}
