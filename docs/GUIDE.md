@@ -630,8 +630,28 @@ om backup web                # one service
 om backup list               # newest first
 om backup verify <name>      # re-checks every file against its SHA-256
 om restore <name>            # type the workspace's name to confirm
-om backup schedule daily     # every workspace, by om's scheduler (weekly, off, status)
+om backup schedule daily     # every workspace, by om's scheduler (weekly, monthly, yearly, off, status)
+om backup schedule weekly --day sun --at 03:30      # at a fixed time instead of an interval
 ```
+
+**When it runs.** Plain `daily` and `weekly` run every 24 hours or 7 days since the last run. Give a time, and the
+backup runs at that time instead:
+
+```
+om backup schedule daily   --at 02:00                      # every day
+om backup schedule weekly  --day fri --at 22:30            # every Friday (--day: mon to sun, default mon)
+om backup schedule monthly --day 15 --at 03:00             # the 15th of every month (default: the 1st)
+om backup schedule yearly  --month mar --day 15 --at 03:00 # every 15 March (default: 1 January)
+om backup schedule yearly  --every 3 --month mar --day 15  # every 3 years, on 15 March
+```
+
+`--at` is a 24-hour `HH:MM` (default 03:00 whenever a day is given). `--month` is `1`-`12` or `jan` to `dec`. A
+`monthly` day the month does not have (the 31st in April) skips that month; `yearly` refuses a date that never
+exists (30 February). On Linux (systemd `OnCalendar`, with `Persistent=true`) and macOS (launchd), a run missed because
+the machine was off is made up for when it is back; a Windows task created by om waits for the next time. A machine
+with no supported scheduler gets the `crontab` line to add. `--every N` runs the yearly timer every year and skips the
+years in between: om remembers the last scheduled run in `<state>/backup-scheduled.last`. `om backup schedule status`
+says whether the schedule is active; `om backup schedule off` removes it.
 
 A backup stops the services that hold data for the few seconds their data is copied, then starts them again
 (`--live` copies without stopping: fine for files, risky for a database). It goes to

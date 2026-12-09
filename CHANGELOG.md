@@ -7,6 +7,14 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Backups at a time of day, monthly and yearly (2026-12-10)
+- `om backup schedule` took only `daily` and `weekly`, each an interval since the last run. It now runs at a time you
+  choose: `daily --at 02:00`, `weekly --day fri --at 22:30`, `monthly --day 15 --at 03:00`, `yearly --month mar --day 15
+  --at 03:00`, and `yearly --every 3 …` for every N years. Plain `daily` and `weekly` behave as before.
+- On Linux this is a systemd `OnCalendar` timer with `Persistent=true` (a run missed while the machine was off is made
+  up for), on macOS launchd's `StartCalendarInterval`, on Windows `schtasks`; with no scheduler om prints the `crontab`
+  line. No scheduler has "every N years", so that timer fires yearly and the run skips the years in between.
+
 ### `om deinit` (2026-12-09)
 - `om deinit` undoes `om init`: it stops the workspace, forgets its routes, port numbers, outbound rules and unused
   networks, and moves `.om/` to the trash. Services, data and `.git` stay; `--volumes`, `--history` and `--core` go further.

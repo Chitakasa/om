@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Chitakasa/om/internal/backup"
+	"github.com/Chitakasa/om/internal/sched"
 	"github.com/Chitakasa/om/internal/settings"
 	"github.com/Chitakasa/om/internal/workspace"
 )
@@ -196,6 +197,43 @@ func (a *App) cmdBackup(root string, ns Namespace) error {
 	case "schedule":
 		return a.backupSchedule(ns)
 	}
+	if every := ns.Int("every"); ns.Bool("scheduled") && every > 1 {
+		// every N years: the timer fires each year, this run only goes ahead when N years have passed
+		if last, ok := a.lastScheduledBackup(); ok && !scheduledBackupDue(last, a.Now(), every) {
+			a.p("  Not due: the last scheduled backup was in %d, and this schedule runs every %d years.", last.Year(), every)
+			return nil
+		}
+		err := a.backupNow(root, ns)
+		if err == nil {
+			a.markScheduledBackup()
+		}
+		return err
+	}
+	return a.backupNow(root, ns)
+}
+
+// scheduledBackupDue: a schedule of every N years runs when N calendar years have passed since the last scheduled run.
+func scheduledBackupDue(last, now time.Time, everyYears int) bool {
+	return now.Year()-last.Year() >= everyYears
+}
+
+// scheduledBackupStamp is the file that remembers when a scheduled backup last ran (for "every N years").
+func (a *App) scheduledBackupStamp() string { return filepath.Join(a.D.State, "backup-scheduled.last") }
+
+func (a *App) lastScheduledBackup() (time.Time, bool) {
+	b, err := os.ReadFile(a.scheduledBackupStamp())
+	if err != nil {
+		return time.Time{}, false
+	}
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(b)))
+	return t, err == nil
+}
+
+func (a *App) markScheduledBackup() {
+	_ = os.WriteFile(a.scheduledBackupStamp(), []byte(a.Now().Format(time.RFC3339)+"\n"), 0o600)
+}
+
+func (a *App) backupNow(root string, ns Namespace) error {
 	live, keep := ns.Bool("live"), a.backupKeep(ns)
 	if ns.Bool("all") {
 		reg := a.Reg.Read()
@@ -308,25 +346,118 @@ func (a *App) backupVerify(root, arg string) error {
 	return nil
 }
 
+// backupCalendar turns `schedule <kind>` and its flags into a fixed time; ok is false for plain `daily` and `weekly`,
+// which keep running at an interval since the last run, as before. It also says it in words.
+func backupCalendar(kind string, ns Namespace) (cal sched.Calendar, words string, ok bool, err error) {
+	at, day, month := ns.Str("at"), ns.Str("day"), ns.Str("month")
+	every := 1
+	if ns.Has("every") {
+		every = ns.Int("every")
+	}
+	if kind != "yearly" && ns.Has("every") {
+		return cal, "", false, fmt.Errorf("--every is for yearly (every N years)")
+	}
+	if every < 1 {
+		return cal, "", false, fmt.Errorf("--every needs 1 or more years")
+	}
+	if month != "" && kind != "yearly" {
+		return cal, "", false, fmt.Errorf("--month is for yearly")
+	}
+	if day != "" && kind == "daily" {
+		return cal, "", false, fmt.Errorf("daily takes no --day (use weekly for a weekday, monthly for a day of the month)")
+	}
+	if (kind == "daily" || kind == "weekly") && at == "" && day == "" {
+		return cal, "", false, nil // as before: every 24 hours / 7 days since the last run
+	}
+	if at == "" {
+		at = "03:00"
+	}
+	h, m, good := sched.ParseClock(at)
+	if !good {
+		return cal, "", false, fmt.Errorf("--at is the time of day as HH:MM, for example 03:00 (got %q)", at)
+	}
+	cal = sched.Calendar{Hour: h, Minute: m}
+	clock := fmt.Sprintf("%02d:%02d", h, m)
+	dayNum := func() (int, error) {
+		if day == "" {
+			return 1, nil
+		}
+		n, e := strconv.Atoi(day)
+		if e != nil || n < 1 || n > 31 {
+			return 0, fmt.Errorf("--day is the day of the month, 1-31 (got %q)", day)
+		}
+		return n, nil
+	}
+	switch kind {
+	case "daily":
+		words = "every day at " + clock
+	case "weekly":
+		if day == "" {
+			day = "mon"
+		}
+		wd, good := sched.ParseWeekday(day)
+		if !good {
+			return cal, "", false, fmt.Errorf("--day is a weekday for weekly: mon, tue, wed, thu, fri, sat or sun (got %q)", day)
+		}
+		cal.Weekday = wd
+		words = "every " + wd + " at " + clock
+	case "monthly":
+		if cal.Day, err = dayNum(); err != nil {
+			return cal, "", false, err
+		}
+		words = fmt.Sprintf("on day %d of every month at %s (months without that day are skipped)", cal.Day, clock)
+	case "yearly":
+		cal.Month = 1
+		if month != "" {
+			if cal.Month, good = sched.ParseMonth(month); !good {
+				return cal, "", false, fmt.Errorf("--month is 1-12 or jan to dec (got %q)", month)
+			}
+		}
+		if cal.Day, err = dayNum(); err != nil {
+			return cal, "", false, err
+		}
+		when := fmt.Sprintf("on day %d of month %d at %s", cal.Day, cal.Month, clock)
+		if every == 1 {
+			words = "every year " + when
+		} else {
+			words = fmt.Sprintf("every %d years %s", every, when)
+		}
+	}
+	return cal, words, true, cal.Validate()
+}
+
 func (a *App) backupSchedule(ns Namespace) error {
-	switch ns.Str("arg") {
-	case "daily", "weekly":
-		minutes := 1440
-		if ns.Str("arg") == "weekly" {
-			minutes = 7 * 1440
+	switch kind := ns.Str("arg"); kind {
+	case "daily", "weekly", "monthly", "yearly":
+		cal, words, fixed, err := backupCalendar(kind, ns)
+		if err != nil {
+			return Die("%s", err)
 		}
 		args := []string{"backup", "now", "--all", "--scheduled"}
 		if ns.Bool("live") {
 			args = append(args, "--live")
 		}
-		ok, err := a.Sched.Schedule("backup", args, minutes, "om scheduled backups", "15min")
+		if kind == "yearly" && ns.Int("every") > 1 {
+			args = append(args, "--every", strconv.Itoa(ns.Int("every")))
+		}
+		var ok bool
+		if fixed {
+			ok, err = a.Sched.ScheduleCalendar("backup", args, cal, "om scheduled backups")
+		} else {
+			minutes := 1440
+			if kind == "weekly" {
+				minutes = 7 * 1440
+			}
+			words = kind
+			ok, err = a.Sched.Schedule("backup", args, minutes, "om scheduled backups", "15min")
+		}
 		if err != nil {
 			return Die("%s", err)
 		}
 		if !ok {
 			return Exit(1)
 		}
-		a.p("\033[32m✓ Every workspace is backed up %s\033[0m (to %s; the services with data stop for a moment).", ns.Str("arg"), a.backupBase())
+		a.p("\033[32m✓ Every workspace is backed up %s\033[0m (to %s; the services with data stop for a moment).", words, a.backupBase())
 		a.p("  A failed backup sends a notification (om notify).")
 	case "off":
 		a.Sched.Unschedule("backup")
@@ -334,7 +465,7 @@ func (a *App) backupSchedule(ns Namespace) error {
 	case "", "status":
 		a.p("  Scheduled backups: %s", a.Sched.ScheduleStatus("backup"))
 	default:
-		return Die("Usage: om backup schedule daily|weekly|off|status")
+		return Die("Usage: om backup schedule daily|weekly|monthly|yearly|off|status")
 	}
 	return nil
 }

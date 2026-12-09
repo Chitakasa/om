@@ -94,15 +94,43 @@ func write(path, text string) error {
 
 func (s *Sched) cmd(args []string) []string { return append(append([]string{}, s.OMCmd...), args...) }
 
+// systemdService is the oneshot service a timer starts.
+func (s *Sched) systemdService(description string, cmd []string) string {
+	return "[Unit]\nDescription=" + description + "\n\n[Service]\nType=oneshot\n" + killMode + "\nEnvironment=" + unitArg("OM_HOME="+s.OMHome) +
+		"\nExecStart=" + unitExec(cmd) + "\n"
+}
+
+// launchdText is a launchd agent that runs cmd; schedule holds its timing keys (indented lines).
+func (s *Sched) launchdText(name string, cmd []string, schedule string) string {
+	var argx strings.Builder
+	for _, a := range cmd {
+		argx.WriteString("<string>" + xmlEscape(a) + "</string>")
+	}
+	return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+		"<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" +
+		"<plist version=\"1.0\"><dict>\n" +
+		"  <key>Label</key><string>dev.om." + name + "</string>\n" +
+		"  <key>ProgramArguments</key><array>" + argx.String() + "</array>\n" +
+		"  <key>EnvironmentVariables</key><dict><key>OM_HOME</key><string>" + xmlEscape(s.OMHome) + "</string></dict>\n" +
+		schedule + "</dict></plist>\n"
+}
+
+// quoteAll is the /TR value of a scheduled task: every word in double quotes.
+func quoteAll(cmd []string) string {
+	q := make([]string, len(cmd))
+	for i, a := range cmd {
+		q[i] = `"` + a + `"`
+	}
+	return strings.Join(q, " ")
+}
+
 // Schedule runs `om <args>` every N minutes and shortly after boot, using the OS scheduler.
 func (s *Sched) Schedule(name string, args []string, everyMinutes int, description, bootDelay string) (bool, error) {
 	cmd := s.cmd(args)
 	switch {
 	case s.linux() && s.hasSystemctl():
 		d := s.systemdUserDir()
-		svc := "[Unit]\nDescription=" + description + "\n\n[Service]\nType=oneshot\n" + killMode + "\nEnvironment=" + unitArg("OM_HOME="+s.OMHome) +
-			"\nExecStart=" + unitExec(cmd) + "\n"
-		if err := write(filepath.Join(d, "om-"+name+".service"), svc); err != nil {
+		if err := write(filepath.Join(d, "om-"+name+".service"), s.systemdService(description, cmd)); err != nil {
 			return false, err
 		}
 		timer := "[Unit]\nDescription=" + description + " (timer)\n\n[Timer]\nOnBootSec=" + bootDelay + "\nOnActiveSec=" + bootDelay +
@@ -116,30 +144,16 @@ func (s *Sched) Schedule(name string, args []string, everyMinutes int, descripti
 		return ok && s.Run([]string{"systemctl", "--user", "restart", "om-" + name + ".timer"}).Code == 0, nil
 	case s.macos():
 		plist := s.launchdPlist(name)
-		var argx strings.Builder
-		for _, a := range cmd {
-			argx.WriteString("<string>" + xmlEscape(a) + "</string>")
-		}
-		text := "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
-			"<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" +
-			"<plist version=\"1.0\"><dict>\n" +
-			"  <key>Label</key><string>dev.om." + name + "</string>\n" +
-			"  <key>ProgramArguments</key><array>" + argx.String() + "</array>\n" +
-			"  <key>EnvironmentVariables</key><dict><key>OM_HOME</key><string>" + xmlEscape(s.OMHome) + "</string></dict>\n" +
-			"  <key>StartInterval</key><integer>" + strconv.Itoa(everyMinutes*60) + "</integer>\n" +
-			"  <key>RunAtLoad</key><true/>\n</dict></plist>\n"
+		text := s.launchdText(name, cmd, "  <key>StartInterval</key><integer>"+strconv.Itoa(everyMinutes*60)+"</integer>\n"+
+			"  <key>RunAtLoad</key><true/>\n")
 		if err := write(plist, text); err != nil {
 			return false, err
 		}
 		s.Run([]string{"launchctl", "unload", plist})
 		return s.Run([]string{"launchctl", "load", plist}).Code == 0, nil
 	case s.windows():
-		q := make([]string, len(cmd))
-		for i, a := range cmd {
-			q[i] = `"` + a + `"`
-		}
 		return s.Run([]string{"schtasks", "/Create", "/F", "/SC", "MINUTE", "/MO", strconv.Itoa(everyMinutes),
-			"/TN", "om-" + name, "/TR", strings.Join(q, " ")}).Code == 0, nil
+			"/TN", "om-" + name, "/TR", quoteAll(cmd)}).Code == 0, nil
 	}
 	fmt.Fprintf(s.Out, "No supported scheduler found. Add to `crontab -e`:\n  */%d * * * * %s\n", everyMinutes, strings.Join(cmd, " "))
 	return false, nil

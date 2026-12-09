@@ -28,7 +28,11 @@ a container's sub-users, so the user cannot even read them directly.
   workspace), asks for the workspace's name (or `--yes`), **backs up the current data first**, then empties and
   unpacks each volume and folder (recreating a missing volume with compose's labels) and starts what was running.
 - Retention: `--keep` / `OM_BACKUP_KEEP` (7) newest readable backups per workspace, pruned only after a new one is
-  written; a folder that cannot be read is never removed. `om backup schedule daily|weekly` uses om's scheduler.
+  written; a folder that cannot be read is never removed. `om backup schedule daily|weekly|monthly|yearly` uses om's scheduler: without a
+  time it runs at an interval since the last run (`daily`, `weekly`), with `--at`, `--day`, `--month` it runs at that
+  calendar time (systemd `OnCalendar`, launchd `StartCalendarInterval`, `schtasks`), and `yearly --every N` fires every year and
+  lets the run itself skip the years in between, because no scheduler has an "every N years" (the last run is
+  remembered in `<state>/backup-scheduled.last`).
 
 ## Consequences
 

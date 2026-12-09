@@ -611,18 +611,22 @@ om boot [action]
 Back up a workspace's data (volumes and data folders); list, verify, or schedule backups
 
 ```text
-om backup [action] [arg] [--live] [--all] [--keep KEEP] [--json] [--scheduled]
+om backup [action] [arg] [--live] [--all] [--keep KEEP] [--json] [--scheduled] [--at AT] [--day DAY] [--month MONTH] [--every EVERY]
 ```
 
 | Argument | Meaning |
 | :--- | :--- |
-| `action` | now (default), list, verify <backup> or schedule daily\|weekly\|off\|status One of: now, list, verify, schedule. |
-| `arg` | now: only this service; verify: a backup (its name or folder); schedule: daily, weekly, off or status |
+| `action` | now (default), list, verify <backup> or schedule daily\|weekly\|monthly\|yearly\|off\|status One of: now, list, verify, schedule. |
+| `arg` | now: only this service; verify: a backup (its name or folder); schedule: daily, weekly, monthly, yearly, off or status |
 | `--live` | Copy without stopping the services (a database may not like the copy) |
 | `--all` | now: every registered workspace |
 | `--keep KEEP` | Keep this many backups per workspace (default OM_BACKUP_KEEP, 7) |
 | `--json` | list: machine-readable output |
 | `--scheduled` | (used by the scheduler) notify on failure |
+| `--at AT` | schedule: the time of day, HH:MM (24-hour; default 03:00 for weekly, monthly and yearly) |
+| `--day DAY` | schedule weekly: the weekday (mon to sun, default mon); monthly and yearly: the day of the month (1-31, default 1) |
+| `--month MONTH` | schedule yearly: the month (1-12 or jan to dec, default 1) |
+| `--every EVERY` | schedule yearly: every N years (default 1; the scheduler passes it on to skip the years in between) |
 
 ### `om restore`
 
