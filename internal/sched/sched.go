@@ -347,6 +347,12 @@ func (s *Sched) Refresh() []string {
 				args []string
 			}{j.name, j.args})
 		}
+		for _, j := range s.otherSystemdJobs() {
+			units = append(units, struct {
+				name string
+				args []string
+			}{j.name, j.args})
+		}
 		reload := false
 		for _, u := range units {
 			path := filepath.Join(s.systemdUserDir(), "om-"+u.name+".service")
@@ -404,6 +410,7 @@ func (s *Sched) Refresh() []string {
 				changed = append(changed, j.name)
 			}
 		}
+		changed = append(changed, s.refreshLaunchdOthers()...)
 	case s.windows():
 		for _, j := range jobs {
 			out := s.Run([]string{"schtasks", "/Query", "/TN", "om-" + j.name, "/V", "/FO", "LIST"})
@@ -422,6 +429,7 @@ func (s *Sched) Refresh() []string {
 				changed = append(changed, j.name)
 			}
 		}
+		changed = append(changed, s.refreshSchtasksOthers()...)
 	}
 	return changed
 }

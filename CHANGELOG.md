@@ -7,6 +7,12 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Scheduled jobs follow the binary (2026-12-10)
+- `om upgrade`, `om setup` and the other places that refresh om's timers pointed only the watcher, autosync and heal
+  at the new binary. The jobs you schedule yourself (`om backup schedule`, `om schedule on`) kept the path they were
+  written with, so a moved or reinstalled om left them failing silently. They are now repointed too, on systemd,
+  launchd and Windows, keeping their arguments and their timing.
+
 ### Scripts on a timer (2026-12-10)
 - `om schedule on <script> daily|weekly|monthly|yearly --at HH:MM` runs a workspace script by itself, with the same
   day, month and `--every N` years words as `om backup schedule`. `om schedule list` and `om schedule off <script>`
