@@ -305,7 +305,9 @@ func (a *App) Main(args []string) (code int) {
 			fmt.Fprintln(a.Err, "  ↻ "+note)
 		}
 	}
-	return a.fail(a.Dispatch(ns))
+	rc := a.fail(a.Dispatch(ns))
+	a.updateNotice(ns)
+	return rc
 }
 
 // dockerRefusal is what OM_RUNTIME=docker gets: Docker support was removed, and om must not run Docker commands.

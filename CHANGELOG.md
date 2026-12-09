@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### A newer release is announced (2026-12-10)
+- At most once a day (two seconds at most, in a terminal command or in the scheduled self-heal) om asks GitHub for the
+  newest release number. A newer one shows as a line after every command in a terminal (never in scripts or with
+  `--json`) and as one desktop notification per release. `OM_UPDATE_CHECK=off` switches it off; `om upgrade` is unchanged.
+
 ### `om upgrade` on a system-wide install (2026-12-10)
 - `om upgrade` refused when om was installed for all users (`/usr/local/bin`). It now downloads and verifies the
   release as your user, then shows and runs a single `sudo install` to put it in place, and goes on as usual. Without a

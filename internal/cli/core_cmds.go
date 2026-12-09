@@ -166,6 +166,7 @@ func (a *App) coreRestartContainers(rt string, names []string) error {
 }
 
 func (a *App) coreHeal(rt string) error {
+	defer func() { a.refreshLatest() }() // the scheduled job also hears of a new release (and notifies once)
 	followed, later := a.followInstall(true)
 	done := ""
 	if !later { // the run that rewrote its own unit starts no containers: the next one does

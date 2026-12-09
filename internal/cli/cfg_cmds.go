@@ -174,6 +174,7 @@ var configSchema = map[string]schemaEntry{
 	"OM_FIREWALL_EXTRA_TCP": {portList, "om firewall apply"},
 	"OM_FIREWALL_EXTRA_UDP": {portList, "om firewall apply"},
 	"OM_POLICY":             {oneOf("enforce", "warn"), ""},
+	"OM_UPDATE_CHECK":       {oneOf("on", "off"), ""},
 	"OM_BACKUP_DIR": {func(v string) error {
 		if v != "auto" && !filepath.IsAbs(v) {
 			return fmt.Errorf("must be auto or an absolute folder path")

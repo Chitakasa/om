@@ -111,7 +111,7 @@ func TestE2EBasicMatchesPython(t *testing.T) {
 	}
 	scratch := filepath.Join(tmp, "OUTDIR")
 	cmd := exec.Command("bash", "../../testdata/e2e/basic.sh")
-	cmd.Env = append(append(os.Environ(), covEnv()...), "OM="+bin, "OUT="+scratch, "FAKEBIN="+fake)
+	cmd.Env = append(append(os.Environ(), covEnv()...), "OM="+bin, "OUT="+scratch, "FAKEBIN="+fake, "OM_UPDATE_CHECK=off")
 	out, _ := cmd.CombinedOutput()
 	got := normalize(replaceScratch(string(out), scratch))
 	raw, err := os.ReadFile("../../testdata/e2e/basic.golden")
@@ -232,7 +232,7 @@ func TestE2EEngineMatchesPython(t *testing.T) {
 	scratch := filepath.Join(tmp, "OUT")
 	repo, _ := filepath.Abs("../..")
 	cmd := exec.Command("bash", "../../testdata/e2e/engine.sh")
-	cmd.Env = append(append(os.Environ(), covEnv()...), "OM="+bin, "OUT="+scratch, "FAKEBIN="+fake, "OM_SRC="+repo, "FAKE_EDGE_PORT="+port)
+	cmd.Env = append(append(os.Environ(), covEnv()...), "OM="+bin, "OUT="+scratch, "FAKEBIN="+fake, "OM_SRC="+repo, "FAKE_EDGE_PORT="+port, "OM_UPDATE_CHECK=off")
 	out, _ := cmd.CombinedOutput()
 	clean := func(s string) string {
 		s = replaceScratch(s, scratch)
