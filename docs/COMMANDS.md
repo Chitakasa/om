@@ -675,6 +675,34 @@ om rename <new_id> [--yes]
 | `new_id` | The new workspace id |
 | `--yes` | Do not ask for the name |
 
+### `om deinit`
+
+Undo `om init`: stop this workspace, forget it and move .om to the trash
+
+```text
+om deinit [--core] [--volumes] [--history] [--yes]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `--core` | Also stop the Global Core |
+| `--volumes` | Also delete the workspace's volumes (permanent) |
+| `--history` | Also delete its deploy history and trusted signers |
+| `--yes` | Do not ask for the name |
+
+### `om undeinit`
+
+Bring back the workspace `om deinit` removed from this folder
+
+```text
+om undeinit [entry] [--list]
+```
+
+| Argument | Meaning |
+| :--- | :--- |
+| `entry` | A trash entry from --list (default: the newest for this folder) |
+| `--list` | List deinited workspaces and the volumes they kept |
+
 ### `om prune`
 
 List images nothing uses and no lock pins; --yes removes them

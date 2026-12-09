@@ -7,6 +7,13 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### `om deinit` (2026-12-09)
+- `om deinit` undoes `om init`: it stops the workspace, forgets its routes, port numbers, outbound rules and unused
+  networks, and moves `.om/` to the trash. Services, data and `.git` stay; `--volumes`, `--history` and `--core` go further.
+  The volumes it keeps are named, with the command that deletes them.
+- `om undeinit` brings it back (`.om/` home, registered again); `om undeinit --list` shows what was deinited and
+  whether each kept volume is still there.
+
 ### Every address, also with two VPNs (2026-12-09)
 - With more than one VPN trusted, `om routes` listed only one of them. It now lists each VPN's address (and the name).
 - The panel lists every address: **Dashboard addresses** on Overview, **All links** on each service card, with who can

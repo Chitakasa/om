@@ -112,6 +112,8 @@ func (a *App) Dispatch(ns Namespace) error {
 		return a.cmdNotify()
 	case "prune":
 		return a.cmdPrune(ns)
+	case "undeinit":
+		return a.cmdUndeinit(ns)
 	case "config":
 		return a.cmdConfig(ns)
 	case "completion":
@@ -160,6 +162,8 @@ func (a *App) Dispatch(ns Namespace) error {
 		return a.cmdRestore(root, ns)
 	case "rename":
 		return a.cmdRename(root, ns)
+	case "deinit":
+		return a.cmdDeinit(root, ns)
 	case "start":
 		return a.cmdStart(root, ns)
 	case "stop":

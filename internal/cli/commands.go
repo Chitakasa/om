@@ -39,6 +39,24 @@ var commands = []*Command{
 		},
 	},
 	{
+		Name: "deinit",
+		Help: "Undo `om init`: stop this workspace, forget it and move .om to the trash",
+		Args: []Arg{
+			{Flags: []string{"--core"}, Dest: "core", Action: "store_true", Help: "Also stop the Global Core"},
+			{Flags: []string{"--volumes"}, Dest: "volumes", Action: "store_true", Help: "Also delete the workspace's volumes (permanent)"},
+			{Flags: []string{"--history"}, Dest: "history", Action: "store_true", Help: "Also delete its deploy history and trusted signers"},
+			{Flags: []string{"--yes"}, Dest: "yes", Action: "store_true", Help: "Do not ask for the name"},
+		},
+	},
+	{
+		Name: "undeinit",
+		Help: "Bring back the workspace `om deinit` removed from this folder",
+		Args: []Arg{
+			{Dest: "entry", Nargs: "?", Help: "A trash entry from --list (default: the newest for this folder)"},
+			{Flags: []string{"--list"}, Dest: "list", Action: "store_true", Help: "List deinited workspaces and the volumes they kept"},
+		},
+	},
+	{
 		Name: "list",
 		Help: "List registered workspaces",
 		Args: []Arg{
@@ -501,7 +519,7 @@ var helpGroups = []HelpGroup{
 	{"Services", []string{"catalog", "edit", "labels", "check", "remove", "disable", "enable", "shell", "dev", "update", "scripts", "run", "routes", "preview"}},
 	{"Deploy and GitOps", []string{"sync", "autosync", "drift", "lock", "log", "rollback", "fsck", "secrets", "policy"}},
 	{"Network and security", []string{"exposure", "vpn", "public", "ui", "firewall", "auth", "links", "network", "egress", "ports"}},
-	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "rename", "prune", "scan", "reload", "down", "docs", "completion", "version", "setup", "upgrade", "uninstall"}},
+	{"Platform and upkeep", []string{"core", "config", "boot", "backup", "restore", "notify", "list", "rename", "deinit", "undeinit", "prune", "scan", "reload", "down", "docs", "completion", "version", "setup", "upgrade", "uninstall"}},
 }
 
 // NewParser builds the `om` command line. Help texts that name om's folders get this machine's (d).

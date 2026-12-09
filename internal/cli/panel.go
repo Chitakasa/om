@@ -46,12 +46,13 @@ var (
 var panelActions = map[string][]string{"preview": {"start", "list", "rm"}}
 
 var panelRules = map[string]panelRule{
-	"init":    {class: pChange, ws: "folder"},
-	"list":    {class: pRead, raise: map[string]localui.Class{"prune": pChange}},
-	"ports":   {class: pRead},
-	"status":  {class: pRead, ws: "may"},
-	"scripts": {class: pRead, ws: "need"},
-	"script":  {class: pNever, reason: "the same as scripts"},
+	"init":     {class: pChange, ws: "folder"},
+	"undeinit": {class: pChange, ws: "folder"},
+	"list":     {class: pRead, raise: map[string]localui.Class{"prune": pChange}},
+	"ports":    {class: pRead},
+	"status":   {class: pRead, ws: "may"},
+	"scripts":  {class: pRead, ws: "need"},
+	"script":   {class: pNever, reason: "the same as scripts"},
 
 	"core start":   {class: pChange, only: none, about: "Start the Global Core (edge, router, proxy, dashboard)"},
 	"core stop":    {class: pDanger, only: none, about: "Stop the Global Core: every service goes offline until it starts again"},
@@ -135,6 +136,7 @@ var panelRules = map[string]panelRule{
 	"backup schedule": {class: pChange, only: []string{"arg", "live"}, need: []string{"arg"}, help: map[string]string{"arg": "daily, weekly, off or status"}, about: "Back up every workspace on a timer"},
 	"restore":         {class: pDanger, ws: "need", hide: []string{"yes"}, yes: "--yes"},
 	"rename":          {class: pDanger, ws: "need", hide: []string{"yes"}, yes: "--yes"},
+	"deinit":          {class: pDanger, ws: "need", hide: []string{"yes"}, yes: "--yes"},
 
 	"boot enable":  {class: pSudo, reason: "it may run loginctl enable-linger with sudo", about: "Start the containers when this machine boots"},
 	"boot disable": {class: pSudo, reason: "it may need sudo", about: "Stop starting the containers at boot"},

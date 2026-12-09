@@ -147,6 +147,17 @@ start again at once; until you commit `.om/config.json`, that generation is reco
 `om.link` labels that name the old id are listed for you to change, and earlier backups restore only under the old
 name. A failed copy leaves the workspace as it was.
 
+`om deinit`, run in the workspace, undoes `om init`: the services stop, om forgets the workspace's routes, port numbers,
+outbound rules and unused networks, and `.om/` moves to `<state>/trash/` with a record of the folder and its volumes
+(the `.om` stays next to the folder if that is another drive). Services, data and `.git` are never touched. Its named
+volumes stay in the engine and are listed, with the command that deletes them; `--volumes` deletes them instead
+(permanent), `--history` deletes the deploy history and trusted signers, `--core` also stops the Global Core.
+`.om/config.json` and `.om/lock.json` may be tracked in git: `git status` then shows them as deleted.
+
+`om undeinit`, run in that folder, brings the workspace back: `.om/` moves home and the workspace is registered again;
+`om start` then brings it up, and the volumes it kept reattach under the same id. `om undeinit --list` shows every
+deinited workspace with its volumes (still there, or gone), and `om undeinit <entry>` picks one by name.
+
 ---
 
 ## 4. Create a service
