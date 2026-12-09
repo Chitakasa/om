@@ -186,12 +186,6 @@ var configSchema = map[string]schemaEntry{
 		}
 		return nil
 	}, ""},
-	"OM_TERMINAL": {func(v string) error {
-		if v == "auto" || (v != "" && !strings.ContainsAny(v, " \t\n'\"\\$`;|&<>()*?")) {
-			return nil
-		}
-		return fmt.Errorf("must be auto or one program name or path, without spaces")
-	}, ""},
 	"OM_ACME_CA":    {func(v string) error { return routes.ValidACMECA(v) }, "om public enable"},
 	"OM_ACME_EMAIL": {func(v string) error { return routes.ValidACMEEmail(v) }, "om public enable"},
 	"OM_DOMAINS":    {oneOf("off", "on"), "om core reload"},

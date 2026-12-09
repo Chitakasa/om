@@ -633,7 +633,7 @@ om backup [action] [arg] [--live] [--all] [--keep KEEP] [--json] [--scheduled] [
 Run a workspace script on a timer: daily, weekly, monthly or yearly at a time, in a terminal window if it asks questions
 
 ```text
-om schedule [action] [script] [when] [--at AT] [--day DAY] [--month MONTH] [--every EVERY] [--terminal] [--dir DIR] [--inner]
+om schedule [action] [script] [when] [--at AT] [--day DAY] [--month MONTH] [--every EVERY] [--terminal AUTO|PROGRAM] [--dir DIR] [--inner]
 ```
 
 | Argument | Meaning |
@@ -645,7 +645,7 @@ om schedule [action] [script] [when] [--at AT] [--day DAY] [--month MONTH] [--ev
 | `--day DAY` | on weekly: the weekday (mon to sun, default mon); monthly and yearly: the day of the month (1-31, default 1) |
 | `--month MONTH` | on yearly: the month (1-12 or jan to dec, default 1) |
 | `--every EVERY` | on yearly: every N years (default 1) |
-| `--terminal` | on: open the script in a terminal window on the desktop (OM_TERMINAL picks the program), for scripts that ask for a password or an answer |
+| `--terminal AUTO|PROGRAM` | on: open the script in a terminal window on the desktop, for scripts that ask for a password or an answer: auto (your $TERMINAL, the system default terminal, else the first usual one that is installed) or the program, for example foot |
 | `--dir DIR` | (used by the scheduler) the workspace folder |
 | `--inner` | (used by the scheduler) the part that runs inside the terminal window |
 

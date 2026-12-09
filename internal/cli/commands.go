@@ -411,7 +411,7 @@ var commands = []*Command{
 			{Flags: []string{"--day"}, Dest: "day", Help: "on weekly: the weekday (mon to sun, default mon); monthly and yearly: the day of the month (1-31, default 1)"},
 			{Flags: []string{"--month"}, Dest: "month", Help: "on yearly: the month (1-12 or jan to dec, default 1)"},
 			{Flags: []string{"--every"}, Dest: "every", Type: "int", Help: "on yearly: every N years (default 1)"},
-			{Flags: []string{"--terminal"}, Dest: "terminal", Action: "store_true", Help: "on: open the script in a terminal window on the desktop (OM_TERMINAL picks the program), for scripts that ask for a password or an answer"},
+			{Flags: []string{"--terminal"}, Dest: "terminal", Metavar: "auto|PROGRAM", Help: "on: open the script in a terminal window on the desktop, for scripts that ask for a password or an answer: auto (your $TERMINAL, the system default terminal, else the first usual one that is installed) or the program, for example foot"},
 			{Flags: []string{"--dir"}, Dest: "dir", Help: "(used by the scheduler) the workspace folder"},
 			{Flags: []string{"--inner"}, Dest: "inner", Action: "store_true", Help: "(used by the scheduler) the part that runs inside the terminal window"},
 		},

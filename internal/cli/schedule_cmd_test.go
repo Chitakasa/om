@@ -40,7 +40,13 @@ func schedTestApp(t *testing.T) (*App, *[][]string, string) {
 	s.Run = func(c []string) state.Result { ran = append(ran, c); return state.Result{} }
 	a := &App{D: state.Dirs{State: st, Config: t.TempDir()}, Out: out, In: bufio.NewReader(strings.NewReader("\n")), Sched: s,
 		Now: func() time.Time { return time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC) }, Sleep: func(time.Duration) {},
-		Getenv: func(string) string { return "" }, GOOS: "linux", Exe: "/bin/om"}
+		Getenv: func(string) string { return "" }, GOOS: "linux", Exe: "/bin/om",
+		LookPath: func(n string) (string, error) {
+			if n == "kitty" || n == "foot" {
+				return "/usr/bin/" + n, nil
+			}
+			return "", errors.New("no")
+		}}
 	a.Notify = notify.New(a.D)
 	return a, &ran, root
 }
@@ -54,11 +60,11 @@ func TestScheduleOnListOff(t *testing.T) {
 		}
 		return a.cmdSchedule(n)
 	}
-	if err := on("when", "daily", "at", "17:00", "terminal", true); err != nil {
+	if err := on("when", "daily", "at", "17:00", "terminal", "auto"); err != nil {
 		t.Fatal(err)
 	}
 	svc, _ := os.ReadFile(filepath.Join(a.Sched.Home, ".config", "systemd", "user", "om-run-ws-hello.service"))
-	if !strings.Contains(string(svc), `ExecStart="/bin/om" "schedule" "run" "hello" "--dir" "`+strings.ReplaceAll(root, `\`, `\\`)+`" "--terminal"`) {
+	if !strings.Contains(string(svc), `ExecStart="/bin/om" "schedule" "run" "hello" "--dir" "`+strings.ReplaceAll(root, `\`, `\\`)+`" "--terminal" "auto"`) {
 		t.Errorf("service:\n%s", svc)
 	}
 	timer, _ := os.ReadFile(filepath.Join(a.Sched.Home, ".config", "systemd", "user", "om-run-ws-hello.timer"))
@@ -76,7 +82,7 @@ func TestScheduleOnListOff(t *testing.T) {
 	if err := a.cmdSchedule(Namespace{"action": "list"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.Out.(*bytes.Buffer).String(); !strings.Contains(got, "ws/hello  every day at 17:00, in a terminal window") || !strings.Contains(got, "ws/sub/deep") {
+	if got := a.Out.(*bytes.Buffer).String(); !strings.Contains(got, "ws/hello  every day at 17:00, in a terminal window (auto)") || !strings.Contains(got, "ws/sub/deep") {
 		t.Errorf("list:\n%s", got)
 	}
 	if err := a.cmdSchedule(Namespace{"action": "off", "script": "hello"}); err != nil {
@@ -113,9 +119,20 @@ func TestScheduleOnRefuses(t *testing.T) {
 	if m := a.loadScheds(); len(m) != 0 {
 		t.Errorf("a refused schedule was recorded: %v", m)
 	}
+	for name, term := range map[string]string{"not installed": "ghostty", "spaces": "kitty -e", "shell": "x;y"} {
+		if err := a.cmdSchedule(Namespace{"action": "on", "script": "hello", "when": "daily", "at": "17:00", "terminal": term}); err == nil {
+			t.Errorf("--terminal %q (%s) accepted", term, name)
+		}
+	}
+	if err := a.cmdSchedule(Namespace{"action": "on", "script": "hello", "when": "daily", "at": "17:00", "terminal": "foot"}); err != nil {
+		t.Errorf("--terminal foot: %v", err)
+	}
+	if e := a.loadScheds()["run-ws-hello"]; e.Terminal != "foot" {
+		t.Errorf("the named terminal is not kept: %+v", e)
+	}
 	a.GOOS = "darwin"
-	if err := a.cmdSchedule(Namespace{"action": "on", "script": "hello", "when": "daily", "at": "17:00", "terminal": true}); err == nil {
-		t.Error("--terminal accepted on macOS without OM_TERMINAL")
+	if err := a.cmdSchedule(Namespace{"action": "on", "script": "hello", "when": "daily", "at": "17:00", "terminal": "auto"}); err == nil {
+		t.Error("--terminal auto accepted on macOS")
 	}
 }
 
@@ -129,15 +146,39 @@ func TestTerminalCommand(t *testing.T) {
 		return "", errors.New("no")
 	}
 	// auto: the first installed in the list (gnome-terminal comes before xterm) and its own "run this" argument
-	if got := strings.Join(a.terminalCommand(), " "); got != "/usr/bin/gnome-terminal --" {
+	if got := strings.Join(a.terminalCommand("auto"), " "); got != "/usr/bin/gnome-terminal --" {
 		t.Errorf("auto = %q", got)
 	}
 	delete(have, "gnome-terminal")
-	if got := strings.Join(a.terminalCommand(), " "); got != "/usr/bin/xterm -e" {
+	if got := strings.Join(a.terminalCommand("auto"), " "); got != "/usr/bin/xterm -e" {
 		t.Errorf("xterm = %q", got)
 	}
-	delete(have, "xterm")
-	if a.terminalCommand() != nil {
+	// the system's own choices come before the list: $TERMINAL, then xdg-terminal-exec (it takes the command as it is)
+	have["foot"], have["xdg-terminal-exec"] = true, true
+	if got := strings.Join(a.terminalCommand("auto"), " "); got != "/usr/bin/xdg-terminal-exec" {
+		t.Errorf("xdg-terminal-exec = %q", got)
+	}
+	a.Getenv = func(k string) string {
+		if k == "TERMINAL" {
+			return "foot"
+		}
+		return ""
+	}
+	if got := strings.Join(a.terminalCommand("auto"), " "); got != "/usr/bin/foot -e" {
+		t.Errorf("$TERMINAL = %q", got)
+	}
+	a.Getenv = func(string) string { return "" }
+	// a named terminal is that one, installed or not
+	if got := strings.Join(a.terminalCommand("foot"), " "); got != "/usr/bin/foot -e" {
+		t.Errorf("named = %q", got)
+	}
+	if a.terminalCommand("nonesuch") != nil {
+		t.Error("a named terminal that is not installed")
+	}
+	for k := range have {
+		delete(have, k)
+	}
+	if a.terminalCommand("auto") != nil {
 		t.Error("a terminal where there is none")
 	}
 }
@@ -160,7 +201,7 @@ func TestScheduleTerminalLaunch(t *testing.T) {
 		}
 		return ""
 	}
-	if err := a.scheduleTerminal("run-ws-hello", "hello", root, Namespace{}); err != nil {
+	if err := a.scheduleTerminal("auto", "hello", root); err != nil {
 		t.Fatal(err)
 	}
 	if len(cmds) != 1 || strings.Join(cmds[0], " ") != want {
@@ -178,7 +219,7 @@ func TestScheduleTerminalLaunch(t *testing.T) {
 		return ""
 	}
 	cmds = nil
-	if err := a.scheduleTerminal("run-ws-hello", "hello", root, Namespace{}); err != nil {
+	if err := a.scheduleTerminal("auto", "hello", root); err != nil {
 		t.Fatal(err)
 	}
 	if len(cmds) != 1 || strings.Join(cmds[0], " ") != "env WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR="+rt+" "+want {
@@ -187,13 +228,13 @@ func TestScheduleTerminalLaunch(t *testing.T) {
 
 	// the terminal's own failure is reported
 	a.Run = func(c []string) state.Result { return state.Result{Code: 3} }
-	if err := a.scheduleTerminal("run-ws-hello", "hello", root, Namespace{}); err == nil {
+	if err := a.scheduleTerminal("auto", "hello", root); err == nil {
 		t.Error("a failing terminal was not reported")
 	}
 
 	// no terminal installed
 	a.LookPath = func(string) (string, error) { return "", errors.New("no") }
-	if err := a.scheduleTerminal("run-ws-hello", "hello", root, Namespace{}); err == nil {
+	if err := a.scheduleTerminal("auto", "hello", root); err == nil {
 		t.Error("no terminal program was not reported")
 	}
 
@@ -201,7 +242,7 @@ func TestScheduleTerminalLaunch(t *testing.T) {
 	a.GOOS = "windows"
 	cmds = nil
 	a.Run = func(c []string) state.Result { cmds = append(cmds, c); return state.Result{} }
-	if err := a.scheduleTerminal("run-ws-hello", "hello", root, Namespace{}); err != nil {
+	if err := a.scheduleTerminal("auto", "hello", root); err != nil {
 		t.Fatal(err)
 	}
 	if len(cmds) != 1 || strings.Join(cmds[0][:5], " ") != "cmd /c start om scheduled script /wait" {
@@ -234,14 +275,14 @@ func TestScheduleWaitsForADesktop(t *testing.T) {
 			os.WriteFile(filepath.Join(rt, "wayland-0"), nil, 0o600)
 		}
 	}
-	if err := a.scheduleTerminal("n", "hello", root, Namespace{}); err != nil || slept != 4 || ran != 1 {
+	if err := a.scheduleTerminal("auto", "hello", root); err != nil || slept != 4 || ran != 1 {
 		t.Errorf("err=%v slept=%d ran=%d", err, slept, ran)
 	}
 	// it never comes: 5 minutes, then a refusal and no terminal
 	os.Remove(filepath.Join(rt, "wayland-0"))
 	slept, ran = 0, 0
 	a.Sleep = func(time.Duration) { slept++ }
-	if err := a.scheduleTerminal("n", "hello", root, Namespace{}); err == nil || slept != 30 || ran != 0 {
+	if err := a.scheduleTerminal("auto", "hello", root); err == nil || slept != 30 || ran != 0 {
 		t.Errorf("err=%v slept=%d ran=%d", err, slept, ran)
 	}
 }
@@ -253,7 +294,7 @@ func TestScheduleRunEveryNYears(t *testing.T) {
 	stamp := a.schedStamp("run-ws-hello")
 	os.WriteFile(stamp, []byte("2026-03-01T03:00:00Z\n"), 0o600)
 	a.Now = func() time.Time { return time.Date(2027, 3, 1, 3, 0, 0, 0, time.UTC) }
-	ns := Namespace{"script": "hello", "dir": root, "every": 2, "terminal": true}
+	ns := Namespace{"script": "hello", "dir": root, "every": 2, "terminal": "auto"}
 	if err := a.scheduleRun(ns); err != nil {
 		t.Errorf("a skipped year: %v", err)
 	}

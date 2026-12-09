@@ -11,9 +11,9 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 - `om schedule on <script> daily|weekly|monthly|yearly --at HH:MM` runs a workspace script by itself, with the same
   day, month and `--every N` years words as `om backup schedule`. `om schedule list` and `om schedule off <script>`
   manage them.
-- `--terminal` opens the script in a terminal window on the desktop (a script that asks for a password or an answer),
-  waits up to 5 minutes for a desktop session to exist, and otherwise notifies and skips that run. New setting
-  `OM_TERMINAL` (`auto`, or the program to use).
+- `--terminal auto` or `--terminal <program>` opens the script in a terminal window on the desktop (a script that asks
+  for a password or an answer), waits up to 5 minutes for a desktop session to exist, and otherwise notifies and skips
+  that run.
 
 ### Same service name in two workspaces (2026-12-10)
 - Two workspaces with a service of the same name (`containers/suwayomi`, `restricted/suwayomi`) both want the

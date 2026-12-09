@@ -21,7 +21,7 @@ type schedEntry struct {
 	Script    string `json:"script"`
 	Dir       string `json:"dir"`
 	When      string `json:"when"`
-	Terminal  bool   `json:"terminal"`
+	Terminal  string `json:"terminal"` // "", "auto" or a program
 }
 
 var reSchedScript = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
@@ -97,8 +97,8 @@ func (a *App) cmdSchedule(ns Namespace) error {
 		for _, n := range names {
 			e := m[n]
 			win := ""
-			if e.Terminal {
-				win = ", in a terminal window"
+			if e.Terminal != "" {
+				win = ", in a terminal window (" + e.Terminal + ")"
 			}
 			a.p("  %s/%s  %s%s  [%s]", e.Workspace, e.Script, e.When, win, a.Sched.ScheduleStatus(n))
 		}
@@ -146,13 +146,21 @@ func (a *App) scheduleOn(ns Namespace) error {
 	if !fixed {
 		return Die("Give the time of day: --at HH:MM (24-hour), for example om schedule on %s %s --at 17:00", script, kind)
 	}
-	terminal := ns.Bool("terminal")
-	if terminal && a.GOOS == "darwin" && a.terminalSetting() == "auto" {
-		return Die("--terminal on macOS needs OM_TERMINAL set (om config set OM_TERMINAL <program>).")
+	terminal := ns.Str("terminal")
+	if terminal != "" {
+		if terminal != "auto" && strings.ContainsAny(terminal, " \t\n'\"\\$`;|&<>()*?") {
+			return Die("--terminal is auto or one program name or path, without spaces (got %q).", terminal)
+		}
+		if a.GOOS == "darwin" && terminal == "auto" {
+			return Die("--terminal on macOS needs the program: --terminal <program>.")
+		}
+		if a.GOOS != "windows" && a.terminalCommand(terminal) == nil {
+			return Die("No terminal program found (%s): install one, or name it with --terminal <program>.", terminal)
+		}
 	}
 	args := []string{"schedule", "run", script, "--dir", root}
-	if terminal {
-		args = append(args, "--terminal")
+	if terminal != "" {
+		args = append(args, "--terminal", terminal)
 	}
 	if kind == "yearly" && ns.Int("every") > 1 {
 		args = append(args, "--every", strconv.Itoa(ns.Int("every")))
@@ -170,8 +178,8 @@ func (a *App) scheduleOn(ns Namespace) error {
 	if err := a.saveScheds(m); err != nil {
 		return Die("%s", err)
 	}
-	a.p("\033[32m✓ %s/%s runs %s\033[0m%s.", wsID, script, words, map[bool]string{true: ", in a terminal window", false: ""}[terminal])
-	if terminal {
+	a.p("\033[32m✓ %s/%s runs %s\033[0m%s.", wsID, script, words, map[bool]string{true: ", in a terminal window (" + terminal + ")", false: ""}[terminal != ""])
+	if terminal != "" {
 		a.p("  If no desktop session is up at that time, om waits up to 5 minutes for one, then sends a notification (om notify) and skips the run.")
 	} else {
 		a.p("  It runs without a window: a script that asks questions needs --terminal.")
@@ -203,8 +211,8 @@ func (a *App) scheduleRun(ns Namespace) error {
 		}
 		_ = os.WriteFile(a.schedStamp(name), []byte(a.Now().Format(time.RFC3339)+"\n"), 0o600)
 	}
-	if ns.Bool("terminal") && !inner {
-		if err := a.scheduleTerminal(name, script, root, ns); err != nil {
+	if ns.Str("terminal") != "" && !inner {
+		if err := a.scheduleTerminal(ns.Str("terminal"), script, root); err != nil {
 			a.Notify.Notify("om scheduled script not run", wsID+"/"+script+": "+err.Error(), "sched-"+name)
 			return err
 		}
@@ -225,23 +233,24 @@ func (a *App) scheduleRun(ns Namespace) error {
 	return err
 }
 
-func (a *App) terminalSetting() string {
-	if v := strings.TrimSpace(a.Settings().Get("OM_TERMINAL", "auto")); v != "" {
-		return v
-	}
-	return "auto"
-}
-
 // terminalExec is the argument that makes a terminal run the command that follows; -e for the rest.
 var terminalExec = map[string][]string{
-	"gnome-terminal": {"--"}, "ptyxis": {"--"}, "kgx": {"--"}, "wezterm": {"start", "--"}, "xfce4-terminal": {"-x"},
+	"xdg-terminal-exec": {}, "gnome-terminal": {"--"}, "ptyxis": {"--"}, "kgx": {"--"}, "wezterm": {"start", "--"}, "xfce4-terminal": {"-x"},
 }
 
-// terminalCommand is the terminal program and the argument that makes it run a command (nil when there is none).
-func (a *App) terminalCommand() []string {
-	cands := []string{"kitty", "foot", "konsole", "alacritty", "gnome-terminal", "xterm"}
-	if v := a.terminalSetting(); v != "auto" {
-		cands = []string{v}
+// terminalCommand is the terminal program and the argument that makes it run a command; nil when there is none.
+// A name or path is that program. "auto" asks the system, in the order it is configured: $TERMINAL (the user's own
+// choice), xdg-terminal-exec (the freedesktop default-terminal tool, which takes the command as it is),
+// x-terminal-emulator (the distribution's alternative), and only then the usual terminals, first installed first.
+func (a *App) terminalCommand(want string) []string {
+	var cands []string
+	if want != "auto" {
+		cands = []string{want}
+	} else {
+		if t := strings.TrimSpace(a.Getenv("TERMINAL")); t != "" && !strings.ContainsAny(t, " \t") {
+			cands = append(cands, t)
+		}
+		cands = append(cands, "xdg-terminal-exec", "x-terminal-emulator", "kitty", "foot", "konsole", "alacritty", "gnome-terminal", "xterm")
 	}
 	for _, c := range cands {
 		p, err := a.LookPath(c)
@@ -285,15 +294,15 @@ func (a *App) desktopEnv() ([]string, bool) {
 }
 
 // scheduleTerminal opens the script in a terminal window, waiting up to 5 minutes for a desktop session.
-func (a *App) scheduleTerminal(name, script, root string, ns Namespace) error {
+func (a *App) scheduleTerminal(terminal, script, root string) error {
 	inner := []string{a.Exe, "schedule", "run", script, "--dir", root, "--inner"}
 	var cmd []string
 	if a.GOOS == "windows" {
 		cmd = append([]string{"cmd", "/c", "start", "om scheduled script", "/wait"}, inner...)
 	} else {
-		term := a.terminalCommand()
+		term := a.terminalCommand(terminal)
 		if term == nil {
-			return Die("no terminal program found (kitty, foot, konsole, alacritty, gnome-terminal, xterm): set OM_TERMINAL.")
+			return Die("no terminal program found (%s).", terminal)
 		}
 		var env []string
 		ready := false

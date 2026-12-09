@@ -44,8 +44,6 @@ var settingAbout = map[string][2]string{
 		"Where `om backup` writes, one folder per workspace and per backup. `auto`: `backups/` in om's state folder. Backups hold your services' data: keep the folder private, and copy it off this machine with the tool you use for that (borg, restic, rclone)."},
 	"OM_BACKUP_KEEP": {"1-365, default 7",
 		"How many backups `om backup` keeps per workspace; older ones are removed after a new one is written. `--keep` overrides it."},
-	"OM_TERMINAL": {"`auto` or a terminal program",
-		"The terminal `om schedule on --terminal` opens a script in. `auto`: the first of kitty, foot, konsole, alacritty, gnome-terminal and xterm that is installed. A name or path works for any program that runs a command after `-e` (gnome-terminal, ptyxis and kgx after `--`, xfce4-terminal after `-x`, wezterm after `start --`)."},
 	"OM_ACME_CA": {"`default`, `staging` or an https:// URL",
 		"The certificate authority for `om.domain` sites. `default` is Let's Encrypt; `staging` is Let's Encrypt's test CA (certificates no browser trusts, generous limits: use it for a first trial); a URL is any other ACME directory. Takes effect on the next route sync (`om public enable`, which also refreshes when it is already on)."},
 	"OM_ACME_EMAIL": {"an address, or empty",
