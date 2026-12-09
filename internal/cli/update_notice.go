@@ -25,6 +25,7 @@ const (
 type updateStamp struct {
 	Checked time.Time `json:"checked"`
 	Latest  string    `json:"latest"`
+	Told    string    `json:"told"` // the release the desktop was told about (whatever the channels made of it)
 }
 
 func (a *App) updateStampFile() string { return filepath.Join(a.D.State, "update-check.json") }
@@ -69,10 +70,14 @@ func (a *App) refreshLatest() updateStamp {
 	case <-time.After(updateTimeout):
 	}
 	st.Checked = a.Now() // an offline machine is not asked again at every command
+	tell := st.Latest != "" && st.Latest != st.Told && release.Newer(st.Latest, a.Version) && a.Notify != nil
+	if tell {
+		st.Told = st.Latest
+	}
 	if b, err := json.Marshal(st); err == nil {
 		_ = state.WriteAtomic(a.updateStampFile(), string(b)+"\n")
 	}
-	if st.Latest != "" && release.Newer(st.Latest, a.Version) && a.Notify != nil {
+	if tell {
 		a.Notify.Notify("om "+st.Latest+" is available", "You have om "+a.Version+". Run `om upgrade`.", "om-update-"+st.Latest)
 	}
 	return st

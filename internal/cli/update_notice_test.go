@@ -24,6 +24,7 @@ func noticeApp(t *testing.T, latest string, asked *int) (*App, *bytes.Buffer) {
 		Now: func() time.Time { return now }, Getenv: func(string) string { return "" }, Version: "1.0.0", StderrTTY: true}
 	a.D.UserEnv = filepath.Join(a.D.Config, "om.env")
 	a.Notify = notify.New(a.D)
+	a.Notify.Channels = map[string]func(title, body string) (bool, string){} // no desktop here, as on a CI machine
 	a.Releases = release.Source{Base: "x", Get: func(url string) (io.ReadCloser, error) {
 		*asked++
 		if latest == "" {
