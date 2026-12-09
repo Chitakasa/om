@@ -13,12 +13,19 @@ import (
 // new one take over the scheduled jobs and the dashboard.
 func (a *App) upgradeBinary(ns Namespace) error {
 	dir := filepath.Dir(a.Exe)
+	// A system-wide install is root's: the new binary is fetched and checked as this user, and only the copy into place
+	// runs under sudo, shown first (the way om firewall does). Windows and a run without a terminal cannot do that.
+	asRoot := false
 	probe, err := os.CreateTemp(dir, ".om-writable-")
 	if err != nil {
-		return Die("om cannot replace %s: it was installed for the whole system. Update it the way it was installed (`install.sh --system` again, or your package manager), then run `om core restart`.", a.Exe)
+		if a.GOOS == "windows" || !a.Interactive {
+			return Die("om cannot replace %s: it was installed for the whole system. Run `om upgrade` in a terminal (it asks for sudo), or update it the way it was installed (`install.sh --system` again, or your package manager), then run `om core restart`.", a.Exe)
+		}
+		asRoot = true
+	} else {
+		probe.Close()
+		os.Remove(probe.Name())
 	}
-	probe.Close()
-	os.Remove(probe.Name())
 	suffix := ""
 	if a.GOOS == "windows" {
 		suffix = ".exe"
@@ -52,18 +59,48 @@ func (a *App) upgradeBinary(ns Namespace) error {
 	} else {
 		a.p("  %s → %s", a.Version, want)
 	}
+	fetchDir := dir
+	if asRoot {
+		stage, err := os.MkdirTemp("", "om-upgrade-")
+		if err != nil {
+			return Die("Not upgraded: %s", err)
+		}
+		defer os.RemoveAll(stage)
+		fetchDir = stage
+	}
+	sudoInstall := func(src, dst string) error {
+		cmd := []string{"sudo", "install", "-m", "0755", src, dst}
+		a.p("  $ %s", strings.Join(cmd, " "))
+		if a.Passthrough(cmd, "", nil) != 0 {
+			return Die("Not upgraded: could not copy it into place with sudo.")
+		}
+		return nil
+	}
 	if a.GOOS != "linux" { // the dashboard container's build, before anything is replaced
 		sidecar := "om-linux-" + runtime.GOARCH
-		if err := a.Releases.Fetch(want, sidecar, filepath.Join(dir, sidecar)); err != nil {
+		if err := a.Releases.Fetch(want, sidecar, filepath.Join(fetchDir, sidecar)); err != nil {
 			return Die("Not upgraded: %s", err)
+		}
+		if asRoot {
+			if err := sudoInstall(filepath.Join(fetchDir, sidecar), filepath.Join(dir, sidecar)); err != nil {
+				return err
+			}
 		}
 	}
 	dest := a.Exe
 	if a.GOOS == "windows" {
 		dest += ".new"
 	}
+	if asRoot {
+		dest = filepath.Join(fetchDir, name)
+	}
 	if err := a.Releases.Fetch(want, name, dest); err != nil {
 		return Die("Not upgraded: %s", err)
+	}
+	if asRoot {
+		if err := sudoInstall(dest, a.Exe); err != nil {
+			return err
+		}
 	}
 	if a.GOOS == "windows" { // a running program cannot be overwritten, but it can be renamed
 		os.Remove(a.Exe + ".old")

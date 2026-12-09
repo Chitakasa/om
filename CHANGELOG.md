@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### `om upgrade` on a system-wide install (2026-12-10)
+- `om upgrade` refused when om was installed for all users (`/usr/local/bin`). It now downloads and verifies the
+  release as your user, then shows and runs a single `sudo install` to put it in place, and goes on as usual. Without a
+  terminal (or on Windows) it still tells you to rerun the installer.
+
 ### Scheduled jobs follow the binary (2026-12-10)
 - `om upgrade`, `om setup` and the other places that refresh om's timers pointed only the watcher, autosync and heal
   at the new binary. The jobs you schedule yourself (`om backup schedule`, `om schedule on`) kept the path they were

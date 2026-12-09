@@ -72,3 +72,79 @@ func TestUpgradeTakesTheSameVersionPublishedAgain(t *testing.T) {
 		}
 	}
 }
+
+// A system-wide install (a folder this user cannot write to) is replaced with sudo, after the download was checked.
+func TestUpgradeAsRootForASystemInstall(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder this user cannot write to")
+	}
+	setup := func(t *testing.T) (*App, *[]string) {
+		a, _, ran := binaryApp(t, "1.1.0", "new")
+		dir := filepath.Dir(a.Exe)
+		os.Chmod(dir, 0o555)
+		t.Cleanup(func() { os.Chmod(dir, 0o755) })
+		a.Interactive = true
+		a.Passthrough = func(c []string, _ string, _ []string) int {
+			*ran = append(*ran, strings.Join(c, " "))
+			if len(c) == 6 && c[0] == "sudo" && c[1] == "install" { // what sudo install would do
+				b, err := os.ReadFile(c[4])
+				if err != nil {
+					return 1
+				}
+				os.Chmod(filepath.Dir(c[5]), 0o755)
+				defer os.Chmod(filepath.Dir(c[5]), 0o555)
+				return map[bool]int{true: 0, false: 1}[os.WriteFile(c[5], b, 0o755) == nil]
+			}
+			return 0
+		}
+		return a, ran
+	}
+	t.Run("in a terminal", func(t *testing.T) {
+		a, ran := setup(t)
+		if err := a.cmdUpgrade(Namespace{}); err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(a.Exe); string(b) != "new" {
+			t.Errorf("binary: %q", b)
+		}
+		if len(*ran) != 2 || !strings.HasPrefix((*ran)[0], "sudo install -m 0755 ") || !strings.HasSuffix((*ran)[0], " "+a.Exe) || !strings.HasSuffix((*ran)[1], "_prepare") {
+			t.Errorf("ran %q", *ran)
+		}
+	})
+	t.Run("a bad download is never copied", func(t *testing.T) {
+		a, ran := setup(t)
+		a.Releases.Get = func(url string) (io.ReadCloser, error) {
+			if strings.HasSuffix(url, "SHA256SUMS") {
+				return io.NopCloser(strings.NewReader(fmt.Sprintf("%x  om-linux-%s\n", sha256.Sum256([]byte("other")), runtime.GOARCH))), nil
+			}
+			if strings.HasSuffix(url, "VERSION") {
+				return io.NopCloser(strings.NewReader("1.1.0")), nil
+			}
+			return io.NopCloser(strings.NewReader("new")), nil
+		}
+		if err := a.cmdUpgrade(Namespace{}); err == nil || !strings.Contains(err.Error(), "checksum") {
+			t.Errorf("err = %v", err)
+		}
+		if b, _ := os.ReadFile(a.Exe); string(b) != "old" || len(*ran) != 0 {
+			t.Errorf("binary %q, ran %q", b, *ran)
+		}
+	})
+	t.Run("sudo refused", func(t *testing.T) {
+		a, _ := setup(t)
+		a.Passthrough = func([]string, string, []string) int { return 1 }
+		if err := a.cmdUpgrade(Namespace{}); err == nil {
+			t.Error("a refused sudo was not reported")
+		}
+		if b, _ := os.ReadFile(a.Exe); string(b) != "old" {
+			t.Errorf("binary: %q", b)
+		}
+	})
+	t.Run("without a terminal", func(t *testing.T) {
+		a, ran := setup(t)
+		a.Interactive = false
+		err := a.cmdUpgrade(Namespace{})
+		if err == nil || !strings.Contains(err.Error(), "install.sh --system") || len(*ran) != 0 {
+			t.Errorf("err=%v ran=%q", err, *ran)
+		}
+	})
+}
