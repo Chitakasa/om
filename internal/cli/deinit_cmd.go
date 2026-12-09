@@ -42,8 +42,16 @@ func (a *App) cmdDeinit(root string, ns Namespace) error {
 		return Die("Not removed: %s", err)
 	}
 	seen := map[string]bool{}
+	candidates := make([]string, 0, len(names))
 	for _, k := range sortedKeys(names) {
-		v := names[k]
+		candidates = append(candidates, names[k])
+	}
+	// What compose created carries its project label even when a compose file no longer parses.
+	labelled := a.Run([]string{rt, "volume", "ls", "--filter", "label=com.docker.compose.project=" + id, "--format", "{{.Name}}"})
+	if labelled.Code == 0 {
+		candidates = append(candidates, strings.Fields(labelled.Stdout)...)
+	}
+	for _, v := range candidates {
 		if !seen[v] && a.Run([]string{rt, "volume", "inspect", v}).Code == 0 {
 			seen[v] = true
 			own = append(own, v)

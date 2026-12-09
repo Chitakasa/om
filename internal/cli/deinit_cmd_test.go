@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Chitakasa/om/internal/state"
 )
 
 func TestDeinitForgetsTheWorkspaceAndKeepsTheRest(t *testing.T) {
@@ -105,5 +107,38 @@ func TestUndeinitWithoutARecord(t *testing.T) {
 	t.Chdir(root)
 	if err := a.cmdUndeinit(Namespace{}); err == nil {
 		t.Error("restored something that was never deinited")
+	}
+}
+
+func TestDeinitFindsVolumesByLabelWhenComposeFails(t *testing.T) {
+	a, root, _ := renameSandbox(t, false)
+	runIn, run := a.RunIn, a.Run
+	a.RunIn = func(c []string, d string, env []string) state.Result {
+		if strings.Contains(strings.Join(c, " "), " config") {
+			return state.Result{Code: 1, Stderr: "bad compose file"}
+		}
+		return runIn(c, d, env)
+	}
+	a.Run = func(c []string) state.Result {
+		k := strings.Join(c, " ")
+		switch {
+		case strings.Contains(k, "volume ls") && strings.Contains(k, "com.docker.compose.project=old"):
+			return state.Result{Stdout: "old_data\nold_extra\n"}
+		case strings.Contains(k, "volume inspect"):
+			return state.Result{}
+		}
+		return run(c)
+	}
+	var out strings.Builder
+	a.Out = &out
+	if err := a.cmdDeinit(root, Namespace{"yes": true}); err != nil {
+		t.Fatal(err, out.String())
+	}
+	es := a.deinitEntries()
+	if len(es) != 1 || strings.Join(es[0].Volumes, ",") != "old_data,old_extra" {
+		t.Errorf("records: %+v", es)
+	}
+	if !strings.Contains(out.String(), "volume rm old_data old_extra") {
+		t.Errorf("output:\n%s", out.String())
 	}
 }
