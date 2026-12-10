@@ -599,12 +599,13 @@ om config [action] [arg] [--reveal] [--json]
 Start containers automatically at boot
 
 ```text
-om boot [action]
+om boot [action] [--at AT]
 ```
 
 | Argument | Meaning |
 | :--- | :--- |
 | `action` | enable, disable or status (default) One of: enable, disable, status. |
+| `--at AT` | enable: start the containers when the machine boots (default) or when you log in One of: boot, login. Default: boot. |
 
 ### `om backup`
 

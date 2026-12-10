@@ -1,4 +1,4 @@
-usage: om boot [-h] [{enable,disable,status}]
+usage: om boot [-h] [--at {boot,login}] [{enable,disable,status}]
 
 positional arguments:
   {enable,disable,status}
@@ -6,3 +6,5 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
+  --at {boot,login}     enable: start the containers when the machine boots (default) or when you
+                        log in

@@ -1696,6 +1696,7 @@ podman container inspect -f {{.Name}}|{{.State.Pid}}|{{index .Config.Labels "om.
 systemctl --user is-active om-heal.timer
 systemctl --user is-enabled podman-restart.service
 loginctl show-user USER --property=Linger
+loginctl show-user USER --property=Linger
 systemctl --user enable --now podman-restart.service
 loginctl enable-linger USER
 systemctl --user daemon-reload
@@ -1710,6 +1711,8 @@ systemctl --user disable --now om-watch.service
 systemctl --user daemon-reload
 systemctl --user disable --now om-heal.timer
 systemctl --user daemon-reload
+systemctl --user disable podman-restart.service
+loginctl show-user USER --property=Linger
 systemctl --user is-active om-autosync.timer
 systemctl --user is-active om-autosync.timer
 systemctl --user daemon-reload

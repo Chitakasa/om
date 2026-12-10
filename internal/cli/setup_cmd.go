@@ -285,7 +285,9 @@ func (a *App) setupCore(rt string, second bool) {
 			a.warn("The private tier has no login: whoever reaches this machine's localhost or your VPN sees every private service. `om auth add <user>` adds one.")
 		}
 	}
-	if a.Confirm("  Start containers automatically at boot?") {
+	if a.bootChoice().At == "login" { // chosen with om boot enable --at login: setup does not undo it
+		a.p("  Containers start when you log in (om boot enable --at login).")
+	} else if a.Confirm("  Start containers automatically at boot?") {
 		if err := a.runOm("boot", "enable"); err != nil {
 			a.warn("%s", err)
 		}

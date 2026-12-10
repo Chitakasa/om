@@ -143,8 +143,8 @@ var panelRules = map[string]panelRule{
 	"deinit":          {class: pDanger, ws: "need", hide: []string{"yes"}, yes: "--yes"},
 
 	"boot enable":  {class: pSudo, reason: "it may run loginctl enable-linger with sudo", about: "Start the containers when this machine boots"},
-	"boot disable": {class: pSudo, reason: "it may need sudo", about: "Stop starting the containers at boot"},
-	"boot status":  {class: pRead, about: "Whether the containers start at boot"},
+	"boot disable": {class: pSudo, hide: []string{"at"}, reason: "it may need sudo", about: "Stop starting the containers at boot"},
+	"boot status":  {class: pRead, only: none, about: "Whether the containers start at boot"},
 
 	"ui": {class: pNever, reason: "this is the panel"},
 

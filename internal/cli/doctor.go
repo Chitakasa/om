@@ -893,6 +893,9 @@ func (a *App) docBoot(rt string) docResult {
 	if strings.HasPrefix(st, "enabled") && !strings.Contains(st, "only after") {
 		return dr(docPass, "containers restart at boot", "")
 	}
+	if strings.Contains(st, "only after") && a.bootChoice().At == "login" {
+		return dr(docPass, "containers start when you log in (as chosen)", "")
+	}
 	if strings.HasPrefix(st, "managed") {
 		return dr(docWarn, st, "")
 	}

@@ -429,6 +429,7 @@ var commands = []*Command{
 		Help: "Start containers automatically at boot",
 		Args: []Arg{
 			{Dest: "action", Nargs: "?", Choices: []string{"enable", "disable", "status"}, Default: "status", Help: "enable, disable or status (default)"},
+			{Flags: []string{"--at"}, Dest: "at", Choices: []string{"boot", "login"}, Default: "boot", Help: "enable: start the containers when the machine boots (default) or when you log in"},
 		},
 	},
 	{

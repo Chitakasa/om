@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/netip"
@@ -521,20 +522,72 @@ func (a *App) cmdFirewall(ns Namespace) error {
 	return nil
 }
 
+// bootChoice remembers how `om boot enable` was asked for, so that disable undoes only what om did and the doctor does
+// not call a chosen start-at-login a fault.
+type bootChoice struct {
+	At         string `json:"at"`          // "boot" or "login"
+	LingerOurs bool   `json:"linger_ours"` // om turned linger on
+}
+
+func (a *App) bootFile() string { return filepath.Join(a.D.State, "boot.json") }
+
+func (a *App) bootChoice() (c bootChoice) {
+	if b, err := os.ReadFile(a.bootFile()); err == nil {
+		_ = json.Unmarshal(b, &c)
+	}
+	return c
+}
+
 func (a *App) cmdBoot(ns Namespace) error {
 	rt := a.Runtime()
+	linux := a.GOOS == "linux" && rt == "podman"
 	switch ns.Str("action") {
 	case "enable":
-		if ok, _ := a.Sched.BootEnable(rt); ok {
-			a.p("\033[32m✓ Containers restart at boot; self-heal re-applies the network every 2 minutes.\033[0m")
+		c := a.bootChoice()
+		login := ns.Str("at") == "login"
+		var ok bool
+		if login {
+			ok, _ = a.Sched.BootEnableAtLogin(rt)
+			c = bootChoice{At: "login"}
 		} else {
-			a.p("\033[31m✗ Could not fully enable start at boot (see messages above).\033[0m")
+			had := linux && a.Sched.Linger()
+			ok, _ = a.Sched.BootEnable(rt)
+			c = bootChoice{At: "boot", LingerOurs: c.LingerOurs || (linux && !had && ok)}
+		}
+		if !ok {
+			a.p("\033[31m✗ Could not fully enable start at %s (see messages above).\033[0m", map[bool]string{true: "login", false: "boot"}[login])
+			return nil
+		}
+		b, _ := json.Marshal(c)
+		if err := state.WriteAtomic(a.bootFile(), string(b)+"\n"); err != nil {
+			return Die("%s", err)
+		}
+		if login {
+			a.p("\033[32m✓ Containers start when you log in; self-heal re-applies the network every 2 minutes.\033[0m")
+			if linux {
+				a.p("  Linger is off for your account: your services (containers, om's timers) stop when you log out completely,\n  and nothing of yours runs before you log in. `om boot enable` goes back to starting at boot.")
+			}
+		} else {
+			a.p("\033[32m✓ Containers restart at boot; self-heal re-applies the network every 2 minutes.\033[0m")
 		}
 	case "disable":
+		c := a.bootChoice()
 		a.Sched.BootDisable()
-		a.p("\033[32m✓ Self-heal disabled.\033[0m (Engine restart policy unchanged.)")
+		if !a.Sched.EngineBootDisable(rt, c.LingerOurs) {
+			a.p("\033[31m✗ Could not fully disable start at boot (see messages above).\033[0m")
+			return nil
+		}
+		os.Remove(a.bootFile())
+		a.p("\033[32m✓ Containers no longer start by themselves, and self-heal is off.\033[0m (Running containers keep running.)")
+		if linux && !c.LingerOurs && a.Sched.Linger() {
+			a.p("  Linger stays on: om did not turn it on, or cannot tell. To turn it off: loginctl disable-linger")
+		}
 	default:
-		a.p("  Start at boot: %s", a.Sched.BootStatus(rt))
+		st := a.Sched.BootStatus(rt)
+		if a.bootChoice().At == "login" && strings.Contains(st, "only after") {
+			st = "at login (chosen with `om boot enable --at login`)"
+		}
+		a.p("  Start at boot: %s", st)
 	}
 	return nil
 }

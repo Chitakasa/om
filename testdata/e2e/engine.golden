@@ -1080,7 +1080,7 @@ $ om boot status
   Start at boot: disabled
 rc=0
 $ om boot disable
-✓ Self-heal disabled. (Engine restart policy unchanged.)
+✓ Containers no longer start by themselves, and self-heal is off. (Running containers keep running.)
 rc=0
 $ om autosync status
   Scheduler: inactive

@@ -276,6 +276,57 @@ func (s *Sched) engineBootStatus(runtime string) string {
 	return "managed by your engine's app (Podman Desktop: 'start at login')"
 }
 
+// Linger reports whether systemd keeps this user's services running without a login (and so starts them at boot).
+func (s *Sched) Linger() bool {
+	return strings.HasSuffix(py.Strip(s.Run([]string{"loginctl", "show-user", s.User(), "--property=Linger"}).Stdout), "yes")
+}
+
+func (s *Sched) setLinger(on bool) bool {
+	cmd := []string{"loginctl", map[bool]string{true: "enable-linger", false: "disable-linger"}[on], s.User()}
+	return s.Run(cmd).Code == 0 || s.Sudo(cmd)
+}
+
+// BootEnableAtLogin is BootEnable for containers that start when the user logs in, not when the machine boots: the same
+// units, with linger off (Linux with Podman; macOS starts them at login anyway).
+func (s *Sched) BootEnableAtLogin(runtime string) (bool, error) {
+	ok := true
+	switch {
+	case runtime == "podman" && s.linux():
+		ok = s.Run([]string{"systemctl", "--user", "enable", "--now", "podman-restart.service"}).Code == 0
+		if s.Linger() {
+			ok = s.setLinger(false) && ok
+		}
+	default:
+		ok = s.engineBootEnable(runtime)
+	}
+	s.WatchEnable()
+	healed, err := s.Schedule("heal", []string{"core", "heal"}, 2, "om core self-heal", "30s")
+	return healed && ok, err
+}
+
+// EngineBootDisable stops containers coming back by themselves: the other half of what enabling did. linger is turned
+// off only when the caller knows om turned it on (other services of the user may rely on it).
+func (s *Sched) EngineBootDisable(runtime string, lingerOurs bool) bool {
+	switch {
+	case runtime == "podman" && s.linux():
+		// disable only, never --now: stopping the unit would stop the running containers
+		ok := s.Run([]string{"systemctl", "--user", "disable", "podman-restart.service"}).Code == 0
+		if lingerOurs && s.Linger() {
+			ok = s.setLinger(false) && ok
+		}
+		return ok
+	case s.macos() && runtime == "podman":
+		plist := filepath.Join(s.Home, "Library", "LaunchAgents", "dev.om.podman-machine.plist")
+		if _, err := os.Stat(plist); err != nil {
+			return true
+		}
+		s.Run([]string{"launchctl", "unload", plist})
+		return os.Remove(plist) == nil
+	}
+	fmt.Fprintln(s.Out, "Turn off 'Start at login' in Podman Desktop's settings if you set it.")
+	return true
+}
+
 // engineBootEnable makes containers with restart policies come back after a reboot.
 func (s *Sched) engineBootEnable(runtime string) bool {
 	switch {
