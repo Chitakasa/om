@@ -118,7 +118,7 @@ func (a *App) upgradeBinary(ns Namespace) error {
 		a.p("\033[32m✓ om upgraded to %s; the core runs it.\033[0m", want)
 		return nil
 	}
-	a.p("\033[32m✓ om upgraded to %s.\033[0m If CHANGELOG.md says the core's configuration changed, run `om core restart`.", want)
+	a.p("\033[32m✓ om upgraded to %s.\033[0m", want)
 	return nil
 }
 

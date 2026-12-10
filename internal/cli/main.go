@@ -244,6 +244,16 @@ func (a *App) Main(args []string) (code int) {
 		if err := a.Core.EnsureCorePrerequisites(); err != nil {
 			return a.fail(Die("%s", err))
 		}
+		// an installed om applies itself here, so nothing is left for the user to restart after an upgrade
+		if a.D.Embedded {
+			priv, pub, stream, _ := a.Settings().PortBases()
+			state.SetPortBases(priv, pub, stream)
+			state.SetGuestPorts(a.Settings().GuestPorts())
+			if note, _ := a.followInstall(false); note != "" {
+				a.p("  %s", note)
+			}
+			return 0
+		}
 		// an upgrade from another om (the Python version): scheduled jobs that name a program that is gone
 		if changed := a.Sched.Refresh(); len(changed) > 0 {
 			a.p("  Scheduled jobs now run this om: %s", strings.Join(changed, ", "))

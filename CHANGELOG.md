@@ -7,6 +7,10 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### An upgrade applies itself (2026-12-10)
+- After a new om is installed, the running core takes its settings on its own; only containers whose configuration
+  changed are recreated. Before, a changed default needed `om core restart`.
+
 ### Wallpaper picker with folders and favorites (2026-12-10)
 - The default wallpapers folder is now `~/Pictures` (was `~/Pictures/Wallpapers`), so the dashboard shows what is
   in it; **Set as my folder** makes the picker start in any folder below it.

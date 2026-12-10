@@ -50,8 +50,10 @@ func (c *Core) StartedBefore() bool {
 	return err == nil
 }
 
-// Follow brings a core that was started by an earlier om up to this one: restarted when its program files changed,
-// else only the dashboard when its copy of om did. It says what it did. A core stopped on purpose stays stopped.
+// Follow brings a core that was started by an earlier om up to this one: restarted when its program files changed;
+// else the dashboard when its copy of om did, and compose applies whatever this om renders differently (a default that
+// moved, such as a mounted folder), recreating only the containers it affects. It says what it did. A core stopped on
+// purpose stays stopped.
 func (c *Core) Follow(runtime string) (string, error) {
 	if _, err := os.Stat(c.D.StopMarker); err == nil || !c.StartedBefore() {
 		return "", nil
@@ -75,8 +77,18 @@ func (c *Core) Follow(runtime string) (string, error) {
 	if err != nil {
 		c.rememberProgram()
 	}
-	if c.RefreshDashboard(runtime) {
-		return "the dashboard now runs this om", nil
+	did := ""
+	if c.RefreshDashboard(runtime) { // before Up, which would copy the new binary without restarting the old one
+		did = "the dashboard now runs this om"
 	}
-	return "", nil
+	if c.Running(runtime) { // a core that is down is the self-heal's to bring back
+		ok, err := c.Up(runtime, false, true)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "", fmt.Errorf("the core did not take this om's settings: run `om doctor`")
+		}
+	}
+	return did, nil
 }
