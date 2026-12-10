@@ -19,7 +19,7 @@ var settingAbout = map[string][2]string{
 	"OM_TRUSTED_USERS": {"a comma list of account names",
 		"Other accounts on this machine that are yours. `om doctor` does not count them as people who could use the private tier without a login."},
 	"OM_WALLPAPERS_DIR": {"`auto` or a folder",
-		"The folder the dashboard takes wallpapers from. `auto` uses `~/Pictures/Wallpapers` when it exists, else a folder in om's data."},
+		"The folder the dashboard takes wallpapers from, with its subfolders. `auto` uses `~/Pictures` when it exists, else a folder in om's data. Whoever can open the dashboard (this machine, trusted VPN devices) can browse the folders and pictures below it, so `/` shows them the whole machine."},
 	"OM_HTTP_PORT": {"1-65535, or `auto`",
 		"The host port of the front door (HTTP). `auto`: `om core start` takes 80 if this machine can bind it, else the first free one of 8000, 8888 and 9080, and remembers it, so URLs do not change between starts. Set a number to pin it, for example to run a second om, for another OS user, on the same machine."},
 	"OM_HTTPS_PORT": {"1-65535, or `auto`",

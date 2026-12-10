@@ -274,10 +274,12 @@
         <label class="slider"><div><span>Wallpaper dimming</span><span id="dim-val">20%</span></div><input type="range" id="dim-slider" min="0" max="80" value="20" /></label>
       </div>
       <details open>
-        <summary>Pictures in your wallpapers folder</summary>
+        <summary>Your pictures</summary>
         <div class="presets-bar">
           <button type="button" class="btn" id="presets-up" hidden>↑ Up</button>
           <span class="presets-where" id="presets-where"></span>
+          <button type="button" class="btn" id="presets-home" hidden>⌂ My folder</button>
+          <button type="button" class="btn" id="presets-sethome" hidden title="Open the picker in this folder from now on">Set as my folder</button>
           <select class="btn" id="presets-sort" aria-label="Sort wallpapers">
             <option value="name">Name A–Z</option>
             <option value="name-desc">Name Z–A</option>
@@ -689,7 +691,8 @@
     function openWallpaperModal() {
       document.getElementById('wallpaper-dialog').showModal();
       showChosen(null);
-      loadPresetsList();
+      presetFavs = false;
+      loadPresetsList(true);
       syncSlidersToSettings(savedSettings);
       updateStatusLabel();
     }
@@ -707,21 +710,23 @@
     // The picker: one folder of the wallpapers folder at a time (or all of them flattened), and the favorites.
     let presets = { folders: [], pictures: [], favorites: [] };
     let presetLimit = 48;
-    let presetDir = localStorage.getItem('om-wp-dir') || '';
+    let presetDir = '';
     let presetFlat = localStorage.getItem('om-wp-flat') === '1';
     let presetFavs = false;
     let presetShuffle = new Map();
 
     const baseName = p => p.slice(p.lastIndexOf('/') + 1);
 
-    async function loadPresetsList() {
+    // opening: start in the folder the user set, whatever was looked at last
+    async function loadPresetsList(opening = false) {
       try {
-        const query = new URLSearchParams({ dir: presetDir });
+        const query = new URLSearchParams(opening ? { start: '1' } : { dir: presetDir });
         if (presetFlat) query.set('flat', '1');
         const res = await fetch(`/api/wallpapers/browse?${query}`);
         if (res.status === 404 && presetDir) { openPresetFolder(''); return; } // the remembered folder is gone
         if (!res.ok) return;
         presets = await res.json();
+        presetDir = presets.dir;
         presetLimit = 48;
         renderPresets();
       } catch (e) {
@@ -731,8 +736,20 @@
 
     function openPresetFolder(dir) {
       presetDir = dir;
-      localStorage.setItem('om-wp-dir', dir);
       loadPresetsList();
+    }
+
+    async function setPresetHome() {
+      try {
+        const res = await fetch('/api/wallpaper/folder', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dir: presetDir })
+        });
+        if (res.ok) loadPresetsList();
+      } catch (e) {
+        console.warn(e);
+      }
     }
 
     function sortPresets(list) {
@@ -786,6 +803,9 @@
 
       document.getElementById('presets-up').hidden = presetFavs || !presetDir;
       document.getElementById('presets-where').textContent = presetFavs ? 'Favorites' : presetDir;
+      const away = !presetFavs && presetDir !== (presets.home || '');
+      document.getElementById('presets-home').hidden = !away;
+      document.getElementById('presets-sethome').hidden = !away;
       document.getElementById('presets-flat').setAttribute('aria-pressed', String(presetFlat));
       document.getElementById('presets-favs').setAttribute('aria-pressed', String(presetFavs));
 
@@ -992,6 +1012,8 @@
       });
       on('presets-favs', 'click', () => { presetFavs = !presetFavs; presetLimit = 48; renderPresets(); });
       on('presets-refresh', 'click', () => loadPresetsList());
+      on('presets-home', 'click', () => openPresetFolder(presets.home || ''));
+      on('presets-sethome', 'click', () => setPresetHome());
       document.getElementById('presets-sort').value = localStorage.getItem('om-wp-sort') || 'name';
       on('wp-close-btn', 'click', () => closeWallpaperModal(true));
       on('wp-cancel-btn', 'click', () => closeWallpaperModal(true));

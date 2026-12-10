@@ -120,7 +120,7 @@ func TestResolveDefaults(t *testing.T) {
 		t.Fatal(r.WallpapersDir)
 	}
 	os.MkdirAll(filepath.Join(home, "Pictures", "Wallpapers"), 0o755)
-	if r := s.Resolve(d, det); r.WallpapersDir != filepath.Join(home, "Pictures", "Wallpapers") {
+	if r := s.Resolve(d, det); r.WallpapersDir != filepath.Join(home, "Pictures") {
 		t.Fatal(r.WallpapersDir)
 	}
 	s["OM_LAN_IP"], s["OM_WALLPAPERS_DIR"] = "10.0.0.9", "~/pics"

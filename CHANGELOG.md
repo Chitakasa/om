@@ -8,6 +8,8 @@ certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has bee
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
 ### Wallpaper picker with folders and favorites (2026-12-10)
+- The default wallpapers folder is now `~/Pictures` (was `~/Pictures/Wallpapers`), so the dashboard shows what is
+  in it; **Set as my folder** makes the picker start in any folder below it.
 - The dashboard's appearance window browses the wallpapers folder's subfolders (or all of them flattened), sorts by
   name or date or shuffles, and keeps favorites.
 

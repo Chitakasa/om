@@ -39,7 +39,7 @@ func (s Settings) Resolve(d state.Dirs, det *netdetect.Detector) Resolved {
 	r.VPNIPs, r.VPNNames = det.DetectVPN(s.Get("OM_VPN", "auto"))
 	wp := s.Get("OM_WALLPAPERS_DIR", "auto")
 	if strings.ToLower(wp) == "auto" {
-		cand := filepath.Join(homeDir(), "Pictures", "Wallpapers")
+		cand := filepath.Join(homeDir(), "Pictures")
 		if st, err := os.Stat(cand); err == nil && st.IsDir() {
 			wp = cand
 		} else {

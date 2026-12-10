@@ -110,7 +110,48 @@ func (s *Server) browse(dir string, flat bool) (*py.Object, bool) {
 			favorites = append(favorites, p)
 		}
 	}
-	return obj("dir", dir, "folders", folders, "pictures", pictures, "favorites", favorites, "truncated", truncated), true
+	return obj("dir", dir, "home", s.startFolder(), "folders", folders, "pictures", pictures, "favorites", favorites, "truncated", truncated), true
+}
+
+// The folder the picker opens at: the one the user set from the dashboard, while it is still there, else the top.
+func (s *Server) startFile() string { return filepath.Join(s.C.DataDir, "wallpaper_folder") }
+
+func (s *Server) isFolder(rel string) bool {
+	real := s.within(rel)
+	if real == "" {
+		return false
+	}
+	st, err := os.Stat(real)
+	return err == nil && st.IsDir()
+}
+
+func (s *Server) startFolder() string {
+	b, err := os.ReadFile(s.startFile())
+	if err != nil || !s.isFolder(string(b)) {
+		return ""
+	}
+	return string(b)
+}
+
+func (s *Server) setStartFolder(rel string) error {
+	if err := os.MkdirAll(s.C.DataDir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(s.startFile(), []byte(rel), 0o600)
+}
+
+func (q *req) startAt(d *py.Object) {
+	v, _ := d.Get("dir")
+	rel, ok := v.(string)
+	if !ok || !q.s.isFolder(rel) {
+		q.json(404, obj("error", "No such folder in the wallpapers folder"), "")
+		return
+	}
+	if err := q.s.setStartFolder(rel); err != nil {
+		q.json(400, obj("error", err.Error()), "")
+		return
+	}
+	q.json(200, obj("success", true), "")
 }
 
 // Favorites are kept with om's own data, one list per user, not in the pictures folder (mounted read-only).

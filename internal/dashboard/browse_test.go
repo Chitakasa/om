@@ -94,3 +94,26 @@ func TestPickerFavorites(t *testing.T) {
 		t.Errorf("favorites %v", f)
 	}
 }
+
+func TestPickerStartFolder(t *testing.T) {
+	s := pickerServer(t)
+	if s.startFolder() != "" {
+		t.Error("a start folder before one was set")
+	}
+	if err := s.setStartFolder("nature/sea"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.startFolder(); got != "nature/sea" {
+		t.Errorf("start %q", got)
+	}
+	for _, no := range []string{"way-out", "..", "top.png", "gone"} {
+		if s.isFolder(no) {
+			t.Errorf("%q accepted as a folder", no)
+		}
+	}
+	// removed since: the picker opens at the top again
+	os.RemoveAll(filepath.Join(s.C.WallpapersDir, "nature"))
+	if got := s.startFolder(); got != "" {
+		t.Errorf("start %q for a folder that is gone", got)
+	}
+}

@@ -1271,7 +1271,11 @@ func (q *req) handleGet() {
 			q.forbidden("Forbidden: Wallpaper management restricted to private ingress")
 			return
 		}
-		if l, ok := q.s.browse(qs.first("dir"), qs.first("flat") == "1"); ok {
+		dir := qs.first("dir")
+		if qs.first("start") == "1" { // the picker has just been opened
+			dir = q.s.startFolder()
+		}
+		if l, ok := q.s.browse(dir, qs.first("flat") == "1"); ok {
 			q.json(200, l, "no-cache")
 		} else {
 			q.json(404, obj("error", "No such folder in the wallpapers folder"), "")
@@ -1532,6 +1536,8 @@ func (q *req) handlePost() {
 		q.withJSON(func(d *py.Object) { q.updateSettings(d, ws) })
 	case "/api/wallpaper/favorite":
 		q.withJSON(q.favorite)
+	case "/api/wallpaper/folder":
+		q.withJSON(q.startAt)
 	default:
 		q.json(404, obj("error", "Not Found"), "")
 	}
@@ -1791,5 +1797,5 @@ func Health(addr string) error {
 var (
 	GetRoutes = []string{"/api/scope", "/api/workspaces", "/api/services", "/api/system", "/api/wallpaper/settings",
 		"/api/wallpaper/current", "/api/wallpaper/preview_host", "/api/wallpapers", "/api/wallpapers/browse", "/opensearch.xml", "/healthz", "/api/health"}
-	PostRoutes = []string{"/api/wallpaper/upload", "/api/wallpaper/set", "/api/wallpaper/settings", "/api/wallpaper/favorite"}
+	PostRoutes = []string{"/api/wallpaper/upload", "/api/wallpaper/set", "/api/wallpaper/settings", "/api/wallpaper/favorite", "/api/wallpaper/folder"}
 )

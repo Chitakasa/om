@@ -247,7 +247,7 @@ When a request arrives on the public tier (`X-Access-Scope: public`, or a `.loca
 | `GET /api/wallpapers/browse?dir=&flat=1` | one folder of the wallpapers folder (or all below it) and the favorites; relative paths only, nothing hidden, links that lead outside refused | 403 |
 | `GET /opensearch.xml` | the service marked `dashboard.search=true` | only if it is public |
 | `POST /api/wallpaper/upload` | image (magic bytes), at most 20 MB | 403 |
-| `POST /api/wallpaper/set`, `/api/wallpaper/settings`, `/api/wallpaper/favorite` | JSON, at most 1 MB; favorites are one list per user, in om's data folder | 403 |
+| `POST /api/wallpaper/set`, `/api/wallpaper/settings`, `/api/wallpaper/favorite`, `/api/wallpaper/folder` | JSON, at most 1 MB; favorites and the folder the picker opens at are per user, in om's data folder | 403 |
 
 Anything else under `/api/` is a 404 JSON answer; any other path is the page. State-changing requests are refused when the Host is foreign (DNS rebinding) or the `Origin` / `Sec-Fetch-Site` is cross-site, and a negative `Content-Length` counts as an empty body.
 
