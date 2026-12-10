@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Start at login keeps running after logout (2026-12-11)
+- `om boot enable --at login` now waits for the first login after a boot and then keeps the containers running when
+  you log out (Linux with Podman: linger on, Podman's restart unit off). Before, it turned linger off, so a logout
+  stopped everything. A setup made with an older build needs the command run once more; `om doctor` says so.
+
 ### The wallpapers folder cannot expose your files (2026-12-10)
 - **Security:** the dashboard served any file named by its path under the wallpapers folder to whoever could open it,
   not only pictures (since the folder picker; top-level files before that). It now serves files that are pictures by

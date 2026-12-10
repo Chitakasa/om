@@ -170,12 +170,18 @@ func (a *App) coreHeal(rt string) error {
 	followed, later := a.followInstall(true)
 	done := ""
 	if !later { // the run that rewrote its own unit starts no containers: the next one does
-		var err error
-		if done, err = a.Core.Heal(rt); err != nil {
-			return Die("%s", err)
-		}
-		if boot := a.startBootServices(rt); boot != "" {
-			done = strings.TrimPrefix(done+"; "+boot, "; ")
+		if waiting, problem := a.beforeFirstLogin(rt); waiting {
+			done = a.startBeforeLogin(rt)
+		} else {
+			var err error
+			if done, err = a.Core.Heal(rt); err != nil {
+				return Die("%s", err)
+			}
+			for _, more := range []string{problem, a.startBootServices(rt)} {
+				if more != "" {
+					done = strings.TrimPrefix(done+"; "+more, "; ")
+				}
+			}
 		}
 	}
 	if followed != "" {

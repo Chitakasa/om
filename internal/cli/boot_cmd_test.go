@@ -50,15 +50,15 @@ func has(ran []string, want string) bool {
 	return false
 }
 
-func TestBootAtLoginTurnsLingerOff(t *testing.T) {
-	a, out, ran, linger := bootApp(t, true)
+func TestBootAtLoginKeepsRunningAfterLogout(t *testing.T) {
+	a, out, ran, linger := bootApp(t, false)
 	if err := a.cmdBoot(Namespace{"action": "enable", "at": "login"}); err != nil {
 		t.Fatal(err)
 	}
-	if *linger || !has(*ran, "systemctl --user enable --now podman-restart.service") || !strings.Contains(out.String(), "start when you log in") {
+	if !*linger || !has(*ran, "systemctl --user disable podman-restart.service") || !strings.Contains(out.String(), "keep running when you log out") {
 		t.Errorf("linger=%v\n%s\n%v", *linger, out.String(), *ran)
 	}
-	if c := a.bootChoice(); c.At != "login" || c.LingerOurs {
+	if c := a.bootChoice(); c.At != "login" || !c.LingerOurs {
 		t.Errorf("choice %+v", c)
 	}
 	// it is a choice, not a fault: status and doctor say so

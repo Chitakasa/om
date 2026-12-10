@@ -31,6 +31,7 @@ const (
 	bootPhase    = "boot"
 	loginPhase   = "login"
 	sessionPhase = "session"
+	enginePhase  = "engine" // --at login: what Podman would have started at boot
 	manualStart  = "manual"
 )
 
@@ -167,6 +168,53 @@ func (a *App) loggedIn() (in, known bool) {
 		return false, false
 	}
 	return state == "active" || state == "online", true
+}
+
+// loginBootStatus is the status line of `--at login` on Linux with Podman ("" when that is not what is set up); st is
+// Sched.BootStatus. stops marks a setup from an older om, whose containers still stop at logout.
+func (a *App) loginBootStatus(st string) (line string, stops bool) {
+	const chosen = "at login (chosen with `om boot enable --at login`)"
+	switch {
+	case a.bootChoice().At != "login":
+		return "", false
+	case strings.Contains(st, "only after"):
+		return chosen + "; containers stop at logout, run it again to keep them running", true
+	case a.GOOS == "linux" && a.Runtime() == "podman" && a.Sched.Linger() && a.Sched.ScheduleStatus("heal") == "active":
+		return chosen, false
+	}
+	return "", false
+}
+
+// beforeFirstLogin reports that, with --at login, nobody has logged in since the boot. At the first login it starts the
+// containers with a restart policy; problem is for heal's log.
+func (a *App) beforeFirstLogin(rt string) (waiting bool, problem string) {
+	marker := a.marker(enginePhase)
+	if rt != "podman" || marker == "" || a.bootChoice().At != "login" {
+		return false, ""
+	}
+	if _, err := os.Stat(marker); err == nil {
+		return false, ""
+	}
+	switch in, known := a.loggedIn(); {
+	case !known:
+		return false, ""
+	case !in:
+		return true, ""
+	}
+	if a.Sched.Run([]string{"systemctl", "--user", "start", "podman-restart.service"}).Code != 0 {
+		return false, "could not start podman-restart (at login)"
+	}
+	a.markStarted(enginePhase)
+	return false, ""
+}
+
+// startBeforeLogin is what heal does while beforeFirstLogin waits: only om.boot=boot services start.
+func (a *App) startBeforeLogin(rt string) string {
+	files := a.bootFiles()
+	if len(files) == 0 {
+		return ""
+	}
+	return strings.Join(a.startPhase(rt, bootPhase, files), "; ")
 }
 
 // startBootServices starts what is due and stops what a logout ends; the result is for heal's log ("" for nothing).

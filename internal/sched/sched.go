@@ -286,16 +286,18 @@ func (s *Sched) setLinger(on bool) bool {
 	return s.Run(cmd).Code == 0 || s.Sudo(cmd)
 }
 
-// BootEnableAtLogin is BootEnable for containers that start when the user logs in, not when the machine boots: the same
-// units, with linger off (Linux with Podman; macOS starts them at login anyway).
+// BootEnableAtLogin is BootEnable for containers that wait for the first login after a boot and then keep running:
+// linger on, and Podman's restart unit off, so that self-heal starts it at that login (Linux with Podman; macOS starts
+// them at login anyway).
 func (s *Sched) BootEnableAtLogin(runtime string) (bool, error) {
 	ok := true
 	switch {
 	case runtime == "podman" && s.linux():
-		ok = s.Run([]string{"systemctl", "--user", "enable", "--now", "podman-restart.service"}).Code == 0
-		if s.Linger() {
-			ok = s.setLinger(false) && ok
+		if !s.Linger() {
+			ok = s.setLinger(true)
 		}
+		// disable only, never --now: stopping the unit would stop the running containers
+		ok = s.Run([]string{"systemctl", "--user", "disable", "podman-restart.service"}).Code == 0 && ok
 	default:
 		ok = s.engineBootEnable(runtime)
 	}

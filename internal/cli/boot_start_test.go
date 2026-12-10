@@ -55,6 +55,32 @@ func bootStartApp(t *testing.T) (a *App, started *[]string, code *int, state_ *s
 	return a, started, code, state_
 }
 
+func TestAtLoginWaitsForTheFirstLoginOnly(t *testing.T) {
+	a, _, _, state_ := bootStartApp(t)
+	if err := os.WriteFile(a.bootFile(), []byte(`{"at":"login"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var starts int
+	a.Sched.Run = func(c []string) state.Result {
+		if strings.Join(c, " ") == "systemctl --user start podman-restart.service" {
+			starts++
+		}
+		return state.Result{Stdout: "State=" + *state_ + "\n"}
+	}
+	*state_ = "lingering"
+	if waiting, _ := a.beforeFirstLogin("podman"); !waiting || starts != 0 {
+		t.Fatalf("before login: waiting=%v starts=%d", waiting, starts)
+	}
+	*state_ = "active"
+	if waiting, _ := a.beforeFirstLogin("podman"); waiting || starts != 1 {
+		t.Fatalf("at login: waiting=%v starts=%d", waiting, starts)
+	}
+	*state_ = "lingering" // logged out: nothing waits or starts again until the next boot
+	if waiting, _ := a.beforeFirstLogin("podman"); waiting || starts != 1 {
+		t.Fatalf("after logout: waiting=%v starts=%d", waiting, starts)
+	}
+}
+
 func TestBootStartsEachServiceAtItsTime(t *testing.T) {
 	a, started, _, session := bootStartApp(t)
 	*session = "lingering" // booted, nobody logged in
