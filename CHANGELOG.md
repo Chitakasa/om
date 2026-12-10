@@ -7,6 +7,10 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Wallpaper picker with folders and favorites (2026-12-10)
+- The dashboard's appearance window browses the wallpapers folder's subfolders (or all of them flattened), sorts by
+  name or date or shuffles, and keeps favorites.
+
 ### Start at login instead of at boot; `om boot disable` undoes enable (2026-12-10)
 - Per service: `om.boot=boot`, `login`, `session` (stops at logout) or `manual` says when it runs by itself, even
   after `om stop` (Linux).

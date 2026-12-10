@@ -632,6 +632,14 @@ func realpath(p string) string {
 }
 
 func (s *Server) resolveHostPath(in string) string {
+	// a picture in a subfolder of the wallpapers folder, as the picker names it
+	if rel := py.Strip(in); strings.Contains(rel, "/") {
+		if p := s.within(rel); p != "" {
+			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
+				return p
+			}
+		}
+	}
 	base := filepath.Base(py.Strip(in))
 	if in == "" || base == "" || base == "." || base == "/" || strings.HasPrefix(base, ".") {
 		return ""
@@ -1258,6 +1266,16 @@ func (q *req) handleGet() {
 			l[i] = n
 		}
 		q.json(200, obj("wallpapers", l, "total", len(wp), "settings", q.s.settings(ws), "workspace_id", orCore(ws)), "no-cache")
+	case "/api/wallpapers/browse":
+		if public {
+			q.forbidden("Forbidden: Wallpaper management restricted to private ingress")
+			return
+		}
+		if l, ok := q.s.browse(qs.first("dir"), qs.first("flat") == "1"); ok {
+			q.json(200, l, "no-cache")
+		} else {
+			q.json(404, obj("error", "No such folder in the wallpapers folder"), "")
+		}
 	case "/api/wallpaper/current":
 		q.wallpaperCurrent(ws)
 	case "/api/wallpaper/preview_host":
@@ -1512,6 +1530,8 @@ func (q *req) handlePost() {
 		q.withJSON(func(d *py.Object) { q.setWallpaper(d, ws) })
 	case "/api/wallpaper/settings":
 		q.withJSON(func(d *py.Object) { q.updateSettings(d, ws) })
+	case "/api/wallpaper/favorite":
+		q.withJSON(q.favorite)
 	default:
 		q.json(404, obj("error", "Not Found"), "")
 	}
@@ -1770,6 +1790,6 @@ func Health(addr string) error {
 // holds the docs to this list and the list to the handler).
 var (
 	GetRoutes = []string{"/api/scope", "/api/workspaces", "/api/services", "/api/system", "/api/wallpaper/settings",
-		"/api/wallpaper/current", "/api/wallpaper/preview_host", "/api/wallpapers", "/opensearch.xml", "/healthz", "/api/health"}
-	PostRoutes = []string{"/api/wallpaper/upload", "/api/wallpaper/set", "/api/wallpaper/settings"}
+		"/api/wallpaper/current", "/api/wallpaper/preview_host", "/api/wallpapers", "/api/wallpapers/browse", "/opensearch.xml", "/healthz", "/api/health"}
+	PostRoutes = []string{"/api/wallpaper/upload", "/api/wallpaper/set", "/api/wallpaper/settings", "/api/wallpaper/favorite"}
 )

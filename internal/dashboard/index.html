@@ -183,6 +183,15 @@
     .preset-thumb img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
     .preset-thumb span { padding: 7px 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #presets-filter { width: 100%; margin-top: 10px; }
+    .presets-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+    .presets-bar [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+    .presets-bar select { background: var(--chip); }
+    .presets-where { flex: 1; min-width: 80px; font-size: 12.5px; color: var(--fg-2); overflow-wrap: anywhere; }
+    .preset-item { position: relative; display: flex; flex-direction: column; }
+    .preset-star { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .55); color: #fff; font-size: 16px; cursor: pointer; }
+    .preset-star[aria-pressed="true"] { color: #ffd54a; }
+    .preset-folder { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; font-size: 42px; }
+    .presets-empty { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; }
     #presets-more { margin-top: 12px; }
     #wp-chosen { margin: 0; text-align: center; }
     #wp-chosen img { max-width: 100%; max-height: 340px; border-radius: 12px; }
@@ -266,6 +275,20 @@
       </div>
       <details open>
         <summary>Pictures in your wallpapers folder</summary>
+        <div class="presets-bar">
+          <button type="button" class="btn" id="presets-up" hidden>↑ Up</button>
+          <span class="presets-where" id="presets-where"></span>
+          <select class="btn" id="presets-sort" aria-label="Sort wallpapers">
+            <option value="name">Name A–Z</option>
+            <option value="name-desc">Name Z–A</option>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="shuffle">Shuffle</option>
+          </select>
+          <button type="button" class="btn" id="presets-flat" aria-pressed="false" title="Show the pictures of every subfolder together">Flatten</button>
+          <button type="button" class="btn" id="presets-favs" aria-pressed="false">★ Favorites</button>
+          <button type="button" class="btn" id="presets-refresh">Refresh</button>
+        </div>
         <input type="search" class="path-input" id="presets-filter" placeholder="Filter by name" aria-label="Filter wallpapers by name" />
         <div class="presets-grid" id="presets-grid"></div>
         <button type="button" class="btn" id="presets-more" hidden>Show more</button>
@@ -681,16 +704,72 @@
       document.getElementById('wallpaper-dialog').close();
     }
 
-    let presetNames = [];
+    // The picker: one folder of the wallpapers folder at a time (or all of them flattened), and the favorites.
+    let presets = { folders: [], pictures: [], favorites: [] };
     let presetLimit = 48;
+    let presetDir = localStorage.getItem('om-wp-dir') || '';
+    let presetFlat = localStorage.getItem('om-wp-flat') === '1';
+    let presetFavs = false;
+    let presetShuffle = new Map();
+
+    const baseName = p => p.slice(p.lastIndexOf('/') + 1);
 
     async function loadPresetsList() {
       try {
-        const res = await fetch('/api/wallpapers');
+        const query = new URLSearchParams({ dir: presetDir });
+        if (presetFlat) query.set('flat', '1');
+        const res = await fetch(`/api/wallpapers/browse?${query}`);
+        if (res.status === 404 && presetDir) { openPresetFolder(''); return; } // the remembered folder is gone
         if (!res.ok) return;
-        presetNames = (await res.json()).wallpapers || [];
+        presets = await res.json();
         presetLimit = 48;
         renderPresets();
+      } catch (e) {
+        console.warn(e);
+      }
+    }
+
+    function openPresetFolder(dir) {
+      presetDir = dir;
+      localStorage.setItem('om-wp-dir', dir);
+      loadPresetsList();
+    }
+
+    function sortPresets(list) {
+      const order = document.getElementById('presets-sort').value;
+      const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+      const key = p => {
+        if (!presetShuffle.has(p.name)) presetShuffle.set(p.name, Math.random());
+        return presetShuffle.get(p.name);
+      };
+      const by = {
+        'name': byName,
+        'name-desc': (a, b) => byName(b, a),
+        'newest': (a, b) => b.time - a.time || byName(a, b),
+        'oldest': (a, b) => a.time - b.time || byName(a, b),
+        'shuffle': (a, b) => key(a) - key(b),
+      };
+      return [...list].sort(by[order] || byName);
+    }
+
+    function presetCard(label, title, picture, onClick) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'preset-thumb';
+      card.title = title;
+      card.innerHTML = `${picture}<span>${escHtml(label)}</span>`;
+      card.onclick = () => onClick(card);
+      return card;
+    }
+
+    async function toggleFavorite(name, on) {
+      try {
+        const res = await fetch('/api/wallpaper/favorite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, on })
+        });
+        if (res.ok) loadPresetsList();
       } catch (e) {
         console.warn(e);
       }
@@ -699,22 +778,49 @@
     function renderPresets() {
       const grid = document.getElementById('presets-grid');
       const query = document.getElementById('presets-filter').value.trim().toLowerCase();
-      const found = presetNames.filter(wp => wp.toLowerCase().includes(query));
+      const matches = name => name.toLowerCase().includes(query);
       const chosen = previewState ? previewState.name : (savedSettings && savedSettings.name);
+      const favorite = new Set(presets.favorites.map(p => p.name));
+      const folders = (presetFavs || presetFlat) ? [] : presets.folders.filter(matches);
+      const found = sortPresets((presetFavs ? presets.favorites : presets.pictures).filter(p => matches(p.name)));
+
+      document.getElementById('presets-up').hidden = presetFavs || !presetDir;
+      document.getElementById('presets-where').textContent = presetFavs ? 'Favorites' : presetDir;
+      document.getElementById('presets-flat').setAttribute('aria-pressed', String(presetFlat));
+      document.getElementById('presets-favs').setAttribute('aria-pressed', String(presetFavs));
+
       grid.innerHTML = '';
-      found.slice(0, presetLimit).forEach(wp => {
-        const url = `/api/wallpaper/preview_host?path=${encodeURIComponent(wp)}`;
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'preset-thumb' + (chosen === wp ? ' active' : '');
-        card.title = wp;
-        card.innerHTML = `<img src="${url}" loading="lazy" alt="" /><span>${escHtml(wp)}</span>`;
-        card.onclick = () => {
-          startPreview('name', wp, url, wp);
-          document.querySelectorAll('.preset-thumb').forEach(el => el.classList.toggle('active', el === card));
-        };
-        grid.appendChild(card);
+      folders.forEach(folder => {
+        const path = presetDir ? `${presetDir}/${folder}` : folder;
+        grid.appendChild(presetCard(folder, path, '<div class="preset-folder" aria-hidden="true">📁</div>', () => openPresetFolder(path)));
       });
+      found.slice(0, presetLimit).forEach(({ name }) => {
+        const url = `/api/wallpaper/preview_host?path=${encodeURIComponent(name)}`;
+        const item = document.createElement('div');
+        item.className = 'preset-item';
+        const card = presetCard(baseName(name), name, `<img src="${url}" loading="lazy" alt="" />`, el => {
+          startPreview('name', name, url, name);
+          el.classList.add('active');
+        });
+        // the saved setting keeps only the file's name
+        if (chosen === name || (!previewState && chosen === baseName(name))) card.classList.add('active');
+        const star = document.createElement('button');
+        star.type = 'button';
+        star.className = 'preset-star';
+        star.textContent = favorite.has(name) ? '★' : '☆';
+        star.title = favorite.has(name) ? 'Remove from favorites' : 'Add to favorites';
+        star.setAttribute('aria-label', `${star.title}: ${name}`);
+        star.setAttribute('aria-pressed', String(favorite.has(name)));
+        star.onclick = () => toggleFavorite(name, !favorite.has(name));
+        item.append(card, star);
+        grid.appendChild(item);
+      });
+      if (!folders.length && !found.length) {
+        const empty = document.createElement('p');
+        empty.className = 'presets-empty';
+        empty.textContent = query ? 'Nothing matches the filter.' : (presetFavs ? 'No favorites yet: mark a picture with ☆.' : 'No pictures here.');
+        grid.appendChild(empty);
+      }
       const more = document.getElementById('presets-more');
       more.hidden = found.length <= presetLimit;
       more.textContent = `Show more (${found.length - presetLimit} left)`;
@@ -872,6 +978,21 @@
       on('zen-btn', 'click', () => toggleZenMode());
       on('presets-filter', 'input', () => { presetLimit = 48; renderPresets(); });
       on('presets-more', 'click', () => { presetLimit += 48; renderPresets(); });
+      on('presets-up', 'click', () => openPresetFolder(presetDir.slice(0, Math.max(0, presetDir.lastIndexOf('/')))));
+      on('presets-sort', 'change', e => {
+        localStorage.setItem('om-wp-sort', e.target.value);
+        presetShuffle = new Map();
+        renderPresets();
+      });
+      on('presets-flat', 'click', () => {
+        presetFlat = !presetFlat;
+        presetFavs = false;
+        localStorage.setItem('om-wp-flat', presetFlat ? '1' : '');
+        loadPresetsList();
+      });
+      on('presets-favs', 'click', () => { presetFavs = !presetFavs; presetLimit = 48; renderPresets(); });
+      on('presets-refresh', 'click', () => loadPresetsList());
+      document.getElementById('presets-sort').value = localStorage.getItem('om-wp-sort') || 'name';
       on('wp-close-btn', 'click', () => closeWallpaperModal(true));
       on('wp-cancel-btn', 'click', () => closeWallpaperModal(true));
       // Escape only: a cancelled or failed file chooser sends the same event, which bubbles up from the file input

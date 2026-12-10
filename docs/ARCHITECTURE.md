@@ -229,7 +229,7 @@ When a request arrives on the public tier (`X-Access-Scope: public`, or a `.loca
 * `/api/services` → only `dashboard.scope=public` services; IDs, workspace ids, domains, memory, update flags, private ports and exit codes stripped; the `workspace` filter ignored.
 * `/opensearch.xml` → only a public service that marks itself `dashboard.search=true`, with its public port.
 * `/api/wallpaper/*` → core wallpaper/settings only (no workspace data, no workspace enumeration).
-* `/api/system`, `/api/wallpapers`, `/api/wallpaper/preview_host`, all `POST` → **403**.
+* `/api/system`, `/api/wallpapers`, `/api/wallpapers/browse`, `/api/wallpaper/preview_host`, all `POST` → **403**.
 * The UI hides workspace tabs, the overview strip, the theme customizer and RAM badges.
 * Files are served only if their magic bytes are a raster image (never SVG/HTML from the dashboard origin); uploads replace the current wallpaper only after validation.
 
@@ -243,10 +243,11 @@ When a request arrives on the public tier (`X-Access-Scope: public`, or a `.loca
 | `GET /api/services` | every container that is not hidden (`dashboard.hide`); `?workspace=` and `?scope=public` filter | public services, sanitized |
 | `GET /api/system` | platform and workload memory | 403 |
 | `GET /api/wallpaper/settings`, `/api/wallpaper/current` | the workspace's own, else the core's | the core's |
-| `GET /api/wallpapers`, `/api/wallpaper/preview_host` | host wallpapers (a file name only, looked up in the wallpaper and data folders) | 403 |
+| `GET /api/wallpapers`, `/api/wallpaper/preview_host` | host wallpapers: a path inside the wallpapers folder, else a file name looked up in the wallpaper and data folders | 403 |
+| `GET /api/wallpapers/browse?dir=&flat=1` | one folder of the wallpapers folder (or all below it) and the favorites; relative paths only, nothing hidden, links that lead outside refused | 403 |
 | `GET /opensearch.xml` | the service marked `dashboard.search=true` | only if it is public |
 | `POST /api/wallpaper/upload` | image (magic bytes), at most 20 MB | 403 |
-| `POST /api/wallpaper/set`, `/api/wallpaper/settings` | JSON, at most 1 MB | 403 |
+| `POST /api/wallpaper/set`, `/api/wallpaper/settings`, `/api/wallpaper/favorite` | JSON, at most 1 MB; favorites are one list per user, in om's data folder | 403 |
 
 Anything else under `/api/` is a 404 JSON answer; any other path is the page. State-changing requests are refused when the Host is foreign (DNS rebinding) or the `Origin` / `Sec-Fetch-Site` is cross-site, and a negative `Content-Length` counts as an empty body.
 
