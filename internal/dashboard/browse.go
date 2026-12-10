@@ -60,7 +60,7 @@ func (s *Server) picture(rel string) *py.Object {
 		return nil
 	}
 	st, err := os.Stat(real)
-	if err != nil || !st.Mode().IsRegular() {
+	if err != nil || !st.Mode().IsRegular() || !strings.HasPrefix(DetectImageMime(real), "image/") {
 		return nil
 	}
 	return obj("name", rel, "time", st.ModTime().Unix())

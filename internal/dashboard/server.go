@@ -658,7 +658,7 @@ func (s *Server) resolveHostPath(in string) string {
 	return ""
 }
 
-var imageExts = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".webp": true, ".bmp": true}
+var imageExts = map[string]bool{".jpg": true, ".jpeg": true, ".png": true, ".webp": true, ".bmp": true, ".gif": true}
 
 func (s *Server) listWallpapers() []string {
 	out := []string{}
@@ -1427,7 +1427,13 @@ func (q *req) wallpaperCurrent(ws string) {
 	q.sendImage(t, etag)
 }
 
+// sendImage serves a picture and nothing else: a name or an extension never makes another file readable.
 func (q *req) sendImage(path, etag string) {
+	mime := DetectImageMime(path)
+	if !strings.HasPrefix(mime, "image/") {
+		q.respond(404, "text/plain", []byte("Not a picture"), "", "")
+		return
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		q.respond(500, "text/plain", []byte("Internal Server Error"), "", "")
@@ -1436,7 +1442,7 @@ func (q *req) sendImage(path, etag string) {
 	defer f.Close()
 	st, _ := f.Stat()
 	h := q.w.Header()
-	h.Set("Content-Type", DetectImageMime(path))
+	h.Set("Content-Type", mime)
 	h.Set("Content-Length", strconv.FormatInt(st.Size(), 10))
 	if etag != "" {
 		h.Set("ETag", etag)

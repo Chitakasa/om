@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,5 +116,26 @@ func TestPickerStartFolder(t *testing.T) {
 	os.RemoveAll(filepath.Join(s.C.WallpapersDir, "nature"))
 	if got := s.startFolder(); got != "" {
 		t.Errorf("start %q for a folder that is gone", got)
+	}
+}
+
+// Only pictures leave the folder: not a document by its path, not one renamed to look like a picture.
+func TestPickerServesAndListsPicturesOnly(t *testing.T) {
+	s := pickerServer(t)
+	s.C.Registry = filepath.Join(s.C.DataDir, "registry.json")
+	os.WriteFile(filepath.Join(s.C.WallpapersDir, "nature", "diary.txt"), []byte("private"), 0o644)
+	os.WriteFile(filepath.Join(s.C.WallpapersDir, "nature", "fake.png"), []byte("private"), 0o644)
+	os.WriteFile(filepath.Join(s.C.WallpapersDir, "nature", "moving.gif"), []byte("GIF89a......"), 0o644)
+	all := listing(t, s, "", true)
+	if !strings.Contains(all, "moving.gif") || strings.Contains(all, "fake.png") || strings.Contains(all, "diary") {
+		t.Errorf("listed: %s", all)
+	}
+	for path, want := range map[string]int{"nature/diary.txt": 404, "nature/fake.png": 404, "nature/moving.gif": 200, "nature/hill.png": 200} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "http://localhost/api/wallpaper/preview_host?path="+path, nil)
+		s.Handler().ServeHTTP(w, r)
+		if w.Code != want || (want == 404 && strings.Contains(w.Body.String(), "private")) {
+			t.Errorf("%s: %d %q", path, w.Code, w.Body.String())
+		}
 	}
 }

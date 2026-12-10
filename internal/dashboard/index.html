@@ -260,7 +260,7 @@
       <div class="dropzone-box" id="wp-dropzone">
         <input type="file" id="system-file-input" accept="image/*" style="display:none" />
         <strong>Drop a picture here, or click to choose one</strong>
-        PNG, JPG or WEBP; large pictures are scaled down.
+        PNG, JPG, WEBP or GIF; large still pictures are scaled down.
       </div>
       <figure id="wp-chosen" hidden><img alt="Chosen picture" /><figcaption></figcaption></figure>
       <div class="path-row">
@@ -925,6 +925,7 @@
     }
 
     function optimizeImageFile(file, maxWidth = 2560, maxHeight = 1440) {
+      if (file.type === 'image/gif') return Promise.resolve(file); // redrawing it would keep only the first frame
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {

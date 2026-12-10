@@ -162,6 +162,9 @@ var configSchema = map[string]schemaEntry{
 		if py.Strip(v) == "" {
 			return fmt.Errorf("must be auto or a folder path")
 		}
+		if why := settings.RefusedWallpapersDir(py.Strip(v)); why != "" {
+			return fmt.Errorf("%s, and whoever opens the dashboard could browse it: name the folder with your pictures", why)
+		}
 		return nil
 	}, "om core restart"},
 	"OM_HTTP_PORT":          {portOrAuto, "om core restart, then om firewall apply"},

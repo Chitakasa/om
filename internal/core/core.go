@@ -312,6 +312,9 @@ func (c *Core) Up(runtime string, recreate, quiet bool) (bool, error) {
 		return false, err
 	}
 	os.Remove(filepath.Join(c.D.Data, "heal-drift-seen")) // the core now runs on the current addresses
+	if resolved.WallpapersRefused != "" {
+		c.p("\033[33m⚠ %s\033[0m", resolved.WallpapersRefused)
+	}
 	if !quiet {
 		c.announceIngress(resolved)
 	}

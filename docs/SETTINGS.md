@@ -210,7 +210,7 @@ Only these VPN devices reach the private tier; other devices on a trusted VPN ge
 
 ## `OM_WALLPAPERS_DIR`
 
-The folder the dashboard takes wallpapers from, with its subfolders. `auto` uses `~/Pictures` when it exists, else a folder in om's data. Whoever can open the dashboard (this machine, trusted VPN devices) can browse the folders and pictures below it, so `/` shows them the whole machine.
+The folder the dashboard takes wallpapers from, with its subfolders. `auto` uses `~/Pictures` when it exists, else a folder in om's data. Whoever can open the dashboard (this machine, trusted VPN devices) can browse the folders and pictures below it, so `/`, your home folder (or one holding it) and hidden folders are refused.
 
 - **Default:** `auto`
 - **Accepts:** `auto` or a folder

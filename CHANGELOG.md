@@ -7,6 +7,13 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### The wallpapers folder cannot expose your files (2026-12-10)
+- **Security:** the dashboard served any file named by its path under the wallpapers folder to whoever could open it,
+  not only pictures (since the folder picker; top-level files before that). It now serves files that are pictures by
+  their contents, and nothing else. GIFs are listed too, and stay animated.
+- `OM_WALLPAPERS_DIR` refuses `/`, your home folder, a folder holding it, and hidden folders; a hand-edited value of
+  that kind is ignored (the default is used and `om core start` says so).
+
 ### An upgrade applies itself (2026-12-10)
 - After a new om is installed, the running core takes its settings on its own; only containers whose configuration
   changed are recreated. Before, a changed default needed `om core restart`.

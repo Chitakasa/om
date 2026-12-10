@@ -253,3 +253,27 @@ func TestHostAddrs(t *testing.T) {
 		t.Errorf("/24 has %d", len(got))
 	}
 }
+
+func TestWallpapersFolderNeverHoldsTheHomeOrHiddenFolders(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	os.MkdirAll(filepath.Join(home, "Pictures"), 0o755)
+	os.MkdirAll(filepath.Join(home, ".ssh"), 0o755)
+	_ = os.Symlink(home, filepath.Join(home, "Pictures", "back")) // not on every OS
+	for _, no := range []string{"/", home, "~", "~/", filepath.Dir(home), "~/.ssh", "~/.config/x", "~/Pictures/.."} {
+		if RefusedWallpapersDir(no) == "" {
+			t.Errorf("%q accepted", no)
+		}
+	}
+	if st, err := os.Lstat(filepath.Join(home, "Pictures", "back")); err == nil && st.Mode()&os.ModeSymlink != 0 {
+		if RefusedWallpapersDir("~/Pictures/back") == "" {
+			t.Error("a link to the home folder accepted")
+		}
+	}
+	for _, ok := range []string{"auto", "~/Pictures", "~/Pictures/walls", filepath.Join(t.TempDir(), "photos")} {
+		if why := RefusedWallpapersDir(ok); why != "" {
+			t.Errorf("%q refused: %s", ok, why)
+		}
+	}
+}

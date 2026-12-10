@@ -74,9 +74,9 @@ func TestNoTraversalSymlinkOrAbsolutePathReadsOutsideTheWallpaperFolders(t *test
 
 func TestAnSVGNamedPNGIsNeverServedAsAnImageType(t *testing.T) {
 	ts, _ := attackServer(t)
-	_, h, _ := do(t, ts, "GET", "/api/wallpaper/preview_host?path=evil.png", nil, nil)
-	if got := h.Get("Content-Type"); got != "application/octet-stream" {
-		t.Errorf("Content-Type %q", got)
+	code, h, _ := do(t, ts, "GET", "/api/wallpaper/preview_host?path=evil.png", nil, nil)
+	if got := h.Get("Content-Type"); code != 404 || strings.HasPrefix(got, "image/") {
+		t.Errorf("answered %d %q", code, got)
 	}
 }
 
