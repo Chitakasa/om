@@ -241,6 +241,9 @@ func RefusedWallpapersDir(dir string) string {
 		return p
 	}
 	p := real(expandUser(dir))
+	if filepath.Dir(p) == p { // on Windows also a drive the home folder is not on
+		return "it is a whole disk"
+	}
 	if rel, err := filepath.Rel(p, real(homeDir())); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "it holds your whole home folder"
 	}
