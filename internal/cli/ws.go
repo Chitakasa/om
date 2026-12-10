@@ -269,7 +269,7 @@ func orEmptyAny(m map[string]any, k string) any {
 }
 
 // startProject runs `compose up` for one folder with every override om adds (egress, lock, secrets, network, logging,
-// limits).
+// limits, restart).
 func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[string]any, build bool, proxyURLs map[string]string, pinned map[string]string, netOverride, subnet string) bool {
 	composeFile, _ := workspace.FindComposeFile(dir)
 	up := []string{"up", "-d"}
@@ -288,8 +288,12 @@ func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[st
 	egressOverride, _ := a.Egress.WriteOverride(wsID, dir, cfg, proxyURLs, subnet, nil)
 	lockOverride, _ := a.Lock.WriteOverride(wsID, dir, cfg, pinned)
 	nolog, _ := a.nologOverride(wsID, dir, cfg)
+	restartOverride, unknown, _ := a.restartOverride(wsID, dir, cfg)
+	for _, pr := range unknown {
+		a.p("    \033[33m⚠ %s — ignored\033[0m", pr)
+	}
 	var extra []string
-	for _, o := range []string{egressOverride, lockOverride, secretOverride, netOverride, nolog, limitsOverride} {
+	for _, o := range []string{egressOverride, lockOverride, secretOverride, netOverride, nolog, limitsOverride, restartOverride} {
 		if o != "" {
 			extra = append(extra, "-f", o)
 		}

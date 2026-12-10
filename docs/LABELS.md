@@ -81,6 +81,14 @@ For particular services; not in `om add`'s menu.
 | `om.backup.cmd` | `pg_dump -U app --clean --if-exists app` | run inside the running container at om backup: its output is the service's copy (a database dump); the service is not stopped and its volumes are not copied |
 | `om.backup.restore` | `psql -U app app` | at om restore, fed that dump on its stdin once the service runs (and is healthy) |
 
+## Start at boot or login (om boot enable)
+
+For particular services; not in `om add`'s menu.
+
+| Label | Example | What it does |
+| :--- | :--- | :--- |
+| `om.boot` | `login` | when it starts by itself, even after om stop: boot \| login \| manual (Linux) |
+
 ## Public domains (om public)
 
 For particular services; not in `om add`'s menu.

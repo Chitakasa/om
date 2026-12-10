@@ -545,6 +545,7 @@ func (a *App) cmdBoot(ns Namespace) error {
 	case "enable":
 		c := a.bootChoice()
 		login := ns.Str("at") == "login"
+		a.markStarted(bootPhase, loginPhase) // enabling starts nothing now: om.boot counts from the next boot or login
 		var ok bool
 		if login {
 			ok, _ = a.Sched.BootEnableAtLogin(rt)

@@ -174,6 +174,9 @@ func (a *App) coreHeal(rt string) error {
 		if done, err = a.Core.Heal(rt); err != nil {
 			return Die("%s", err)
 		}
+		if boot := a.startBootServices(rt); boot != "" {
+			done = strings.TrimPrefix(done+"; "+boot, "; ")
+		}
 	}
 	if followed != "" {
 		done = strings.TrimSuffix(followed+"; "+done, "; ")

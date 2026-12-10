@@ -8,6 +8,7 @@ certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has bee
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
 ### Start at login instead of at boot; `om boot disable` undoes enable (2026-12-10)
+- Per service: `om.boot=boot`, `login` or `manual` says when it starts by itself, even after `om stop` (Linux).
 - `om boot enable --at login` starts the containers when you log in, not when the machine boots (Linux: linger off).
 - `om boot disable` only removed om's own two jobs and left containers coming back at boot. It now also disables
   `podman-restart.service` (running containers keep running) and turns linger off if om turned it on.

@@ -11,7 +11,7 @@ import (
 func TestEveryLabelIsGuidedOrByHand(t *testing.T) {
 	byHand := []string{"om.route.aliases", "om.route.keep_prefix", "om.route.dashboard_paths", "om.tcp", "om.tcp.port",
 		"om.net.deny", "om.link", "om.link.allow", "om.network", "om.egress.learn_ttl", "om.egress.jvm", "om.pids",
-		"om.policy.allow", "om.backup.cmd", "om.backup.restore", "om.domain", "om.domain.tls", "dashboard.hide",
+		"om.policy.allow", "om.boot", "om.backup.cmd", "om.backup.restore", "om.domain", "om.domain.tls", "dashboard.hide",
 		"dashboard.path", "dashboard.url", "dashboard.search", "dashboard.search_url", "workspace.category"}
 	for _, g := range append(append([]scaffold.LabelGroup{}, scaffold.LabelMenu...), scaffold.MoreLabels...) {
 		for _, l := range g.Items {
