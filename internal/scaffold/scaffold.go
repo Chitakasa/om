@@ -59,7 +59,7 @@ var MoreLabels = []LabelGroup{
 		{"om.backup.restore", "psql -U app app", "at om restore, fed that dump on its stdin once the service runs (and is healthy)"},
 	}},
 	{"Start at boot or login (om boot enable)", []Label{
-		{"om.boot", "login", "when it starts by itself, even after om stop: boot | login | manual (Linux)"},
+		{"om.boot", "login", "when it runs by itself, even after om stop: boot | login | session (stops at logout) | manual (Linux)"},
 	}},
 	{"Public domains (om public)", []Label{
 		{"om.domain", "app.example.org", "serve this name on the internet, once public domains are on (om public enable)"},

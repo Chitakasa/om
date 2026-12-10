@@ -87,7 +87,7 @@ For particular services; not in `om add`'s menu.
 
 | Label | Example | What it does |
 | :--- | :--- | :--- |
-| `om.boot` | `login` | when it starts by itself, even after om stop: boot \| login \| manual (Linux) |
+| `om.boot` | `login` | when it runs by itself, even after om stop: boot \| login \| session (stops at logout) \| manual (Linux) |
 
 ## Public domains (om public)
 

@@ -299,6 +299,7 @@ func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[st
 		}
 	}
 	cmd := append(workspace.Compose(rt, composeFile, extra...), up...)
+	a.noteSessionServices(cfg)
 	res := a.RunIn(cmd, dir, env)
 	if res.Code != 0 {
 		a.p("    \033[31m❌ Failed to start %s:\033[0m\n%s", filepath.Base(dir), lastRunes(py.Strip(res.Stderr), 1500))
