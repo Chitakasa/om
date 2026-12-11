@@ -8,6 +8,8 @@ certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has bee
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
 ### Passwords and keys: om asks for them, and the AI rules are complete (2026-12-11)
+- A decrypted secret is mode 0644 (in folders only you can enter), so an image that drops from root to its own user can
+  read `/run/secrets/…`; before, such an app stopped with "permission denied".
 - An app that needs passwords or keys (a compose `secrets:` entry) no longer starts with an empty folder where the file
   should be, which made a database exit. `om add --from` and `om start` ask for each one: Enter makes a random password
   (shown once), or type your own. With no terminal, `om start` refuses and names `om secrets set <folder>/<name>`;

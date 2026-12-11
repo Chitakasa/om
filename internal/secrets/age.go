@@ -353,11 +353,14 @@ func (a *Age) WriteOverride(runtime, ws, projectDir string, cfg map[string]any, 
 		} else if plain, err = a.Decrypt(runtime, enc, ""); err != nil {
 			return "", err
 		}
+		// Readable by whoever runs inside the container: most images start as root and switch to their own user, and
+		// a 0600 file owned by the host user would be refused to it ("permission denied"). The folders above it are 0700,
+		// so nobody else on this machine gets in.
 		target := filepath.Join(out, name)
-		if err := os.WriteFile(target, plain, 0o600); err != nil {
+		if err := os.WriteFile(target, plain, 0o644); err != nil {
 			return "", err
 		}
-		if err := os.Chmod(target, 0o600); err != nil {
+		if err := os.Chmod(target, 0o644); err != nil {
 			return "", err
 		}
 		lines = append(lines, "  "+py.JSONString(name)+":", "    file: "+py.JSONString(filepath.ToSlash(target)))
