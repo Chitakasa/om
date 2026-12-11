@@ -67,3 +67,16 @@ func TestAnImportedFileCannotAllowItselfExceptions(t *testing.T) {
 		t.Fatalf("the user must be told: %v", changes)
 	}
 }
+
+func TestTheImportProofAcceptsTheRemovedWaiver(t *testing.T) {
+	svc := func(labels ...any) map[string]any {
+		return map[string]any{"image": "i", "container_name": "ws_app", "expose": []any{"80"}, "networks": map[string]any{"default": nil}, "labels": labels}
+	}
+	before := map[string]any{"services": map[string]any{"app": svc("om.policy.allow=mounts", "om.policy.seen=x", "dashboard.name=App")}}
+	after := map[string]any{"services": map[string]any{"app": svc("dashboard.name=App")}, "networks": map[string]any{"default": map[string]any{"external": true}}}
+	for _, bad := range verifyImport(before, after, nil, "app", "ws", "app") {
+		if strings.Contains(bad, "om.policy") {
+			t.Errorf("the removed waiver must not count as a loss: %s", bad)
+		}
+	}
+}

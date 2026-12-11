@@ -396,6 +396,9 @@ func verifyImport(before, after map[string]any, chosen []composefix.KV, main, ws
 		}
 		lb, la := cfgLabelMap(sb), cfgLabelMap(sa)
 		for k, v := range lb {
+			if k == policy.AllowLabel || k == policy.SeenLabel {
+				continue // removed on purpose: a file cannot allow itself exceptions
+			}
 			if got, ok := la[k]; !ok || (got != v && !rewrite[k]) {
 				bad = append(bad, fmt.Sprintf("%s: label %s was %q and is now %q", name2, k, v, got))
 			}

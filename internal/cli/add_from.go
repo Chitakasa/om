@@ -281,7 +281,7 @@ func (a *App) importPolicy(root, wsID, rt, file string) (cfg map[string]any, pro
 	v := policy.Check(res.cfg, res.err, wsID+"_net")
 	warns = v.Warn
 	for _, k := range v.Ask {
-		warns = append(warns, k.Msg+" (om.start asks you before it runs this)")
+		warns = append(warns, k.Msg)
 	}
 	return res.cfg, v.Refuse, warns, ""
 }
@@ -430,7 +430,7 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 		s.problems = problems
 		shown := append([]string{}, notes...)
 		for _, w := range warns {
-			shown = append(shown, "om will start it anyway, and it asks for more than a container gets by default: "+w)
+			shown = append(shown, "it asks for more than a container gets by default; om starts it only after you say yes: "+w)
 		}
 		if cfg1 != nil && s.cfg0 != nil {
 			if bad := verifyImport(s.cfg0, cfg1, chosen, s.main, wsID, s.name); len(bad) > 0 {
@@ -526,7 +526,7 @@ func (a *App) importSummary(wsID string, s *importSpec, final map[string]any, ar
 		for _, pr := range problems {
 			a.p("    - %s", pr)
 		}
-		a.p("    (fix the file; most rules can be waived for one service with the om.policy.allow label, but `privileged` and `ports` never can: `om docs labels`)")
+		a.p("    (fix the file: `privileged`, `ports`, `om_*` names and a mount of the engine socket or om's own folders can never be allowed; `om docs labels`)")
 	}
 	a.p("")
 }
