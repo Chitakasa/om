@@ -7,6 +7,10 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### A scheduled script that succeeds says so (2026-12-11)
+- A script scheduled with `om schedule` that exits 0 now ends with "finished" in its terminal window and sends no
+  "om scheduled script failed" notification: `om run` reported every exit code, 0 included, as an error.
+
 ### `om add --ai`: a chat AI writes the compose file, om checks it (2026-12-11)
 - `om add` (and `om add NAME` alone, on a terminal) asks first whether you add an app or your own code, then for an
   app whether a chat AI writes its compose file (the default) or you build it step by step. With the AI, or `om add NAME --ai`: om

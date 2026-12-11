@@ -190,7 +190,10 @@ func (a *App) cmdRun(root string, ns Namespace) error {
 	}
 	rel, _ := filepath.Rel(root, script)
 	a.p("\033[36m▶ Running %s\033[0m\n", rel)
-	return Exit(a.Passthrough(append(cmd, ns.List("args")...), root, env))
+	if code := a.Passthrough(append(cmd, ns.List("args")...), root, env); code != 0 {
+		return Exit(code)
+	}
+	return nil // Exit(0) is still an error: callers such as om schedule run read nil as success
 }
 
 func (a *App) cmdAdd(root string, ns Namespace) error {
