@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Chitakasa/om/internal/flow"
 	"io"
 	"net"
 	"net/http"
@@ -62,6 +63,10 @@ type Server struct {
 	Engine string // the container engine's command, for live CPU and memory and container events
 	Run    Runner
 	Ops    []Op // what the panel can run: the CLI's command table, classed
+	// Flows are the CLI's question flows (om add); FlowCheck and FlowSuggest are its checks and image suggestions.
+	Flows       []flow.Flow
+	FlowCheck   func(dir, check, value string, ans flow.Answers) string
+	FlowSuggest func(source, value string) (map[string]string, error)
 	// Idle ends the session after this long without a request while nothing is streaming (default 30 minutes).
 	Idle time.Duration
 
@@ -211,6 +216,7 @@ func (s *Server) Handler() http.Handler {
 	}))
 	mux.HandleFunc("GET /api/logs/{ws}/{svc}", s.api(s.logsOf))
 	mux.HandleFunc("POST /api/run", s.api(s.runOp))
+	s.flowRoutes(mux)
 	mux.HandleFunc("POST /api/console", s.api(s.consoleStart))
 	mux.HandleFunc("POST /api/console/{id}", s.api(s.consoleInput))
 	mux.HandleFunc("GET /api/inspect/{ws}/{svc}", s.api(s.inspect))
@@ -252,7 +258,7 @@ func (s *Server) guard(next http.Handler) http.Handler {
 // postPath: the only paths a POST may name (each takes JSON only).
 func postPath(p string) bool {
 	switch p {
-	case "/api/run", "/api/console", "/api/file", "/api/stage", "/api/machine":
+	case "/api/run", "/api/console", "/api/file", "/api/stage", "/api/machine", "/api/flow/check", "/api/flow/suggest", "/api/flow/args":
 		return true
 	}
 	return strings.HasPrefix(p, "/api/console/") && !strings.Contains(p[len("/api/console/"):], "/")

@@ -213,6 +213,8 @@ type AddArgs struct {
 	Health                          string   // a health check command run inside the container; "" for none
 	NonRoot                         bool     // the image runs as non-root from the start: drop every capability, add none
 	Caps                            []string // capabilities the image needs on top (NET_BIND_SERVICE for a server on port 80)
+	Build                           bool     // a project built from its own Dockerfile (build: .) instead of an image
+	Start                           string   // a project's start command: its code is mounted at /app and this runs there
 }
 
 // Plan is the validated `om add` request.
@@ -227,6 +229,8 @@ type Plan struct {
 	Health                                      string
 	NonRoot                                     bool
 	Caps                                        []string
+	Build                                       bool
+	Start                                       string
 }
 
 // MakePlan validates the request. The error text is what to show.
@@ -246,8 +250,22 @@ func MakePlan(a AddArgs, wsID, root string, exists func(string) bool) (Plan, err
 	if a.Image != "" && a.Port == 0 && !a.NoWeb {
 		return Plan{}, fmt.Errorf("Error: with --image, also pass --port (the port that image listens on inside the container).")
 	}
+	if (a.Build || a.Start != "") && !a.Project {
+		return Plan{}, fmt.Errorf("Error: --build and --start are for a project (--project)")
+	}
+	if a.Build && a.Image != "" {
+		return Plan{}, fmt.Errorf("Error: a project is built from its Dockerfile (--build) or runs an image (--image), not both")
+	}
+	if a.Start != "" && (!OneLine(a.Start) || !YAMLLabelSafe(a.Start)) {
+		return Plan{}, fmt.Errorf("Error: the start command must be one line, without quotes, backslashes or line breaks")
+	}
 	image, port := a.Image, a.Port
-	if a.Project {
+	if a.Build {
+		image = ""
+		if port == 0 {
+			port = 8080
+		}
+	} else if a.Project {
 		if image == "" {
 			image = DefaultProjectImage
 		}
@@ -321,7 +339,8 @@ func MakePlan(a AddArgs, wsID, root string, exists func(string) bool) (Plan, err
 		return Plan{}, fmt.Errorf("Error: the health check must not contain quotes, backslashes or line breaks")
 	}
 	return Plan{WSID: wsID, Name: name, Dest: dest, IsProject: a.Project, Image: image, Port: port, Domain: domain, Icon: icon, Desc: desc,
-		CustomImage: a.Image != "", Public: a.Public, NoWeb: a.NoWeb, Extra: a.Extra, Volumes: a.Volumes, Env: a.Env, Secrets: a.Secrets, Health: a.Health, NonRoot: a.NonRoot, Caps: a.Caps}, nil
+		CustomImage: a.Image != "" || a.Build, Public: a.Public, NoWeb: a.NoWeb, Extra: a.Extra, Volumes: a.Volumes, Env: a.Env, Secrets: a.Secrets, Health: a.Health, NonRoot: a.NonRoot, Caps: a.Caps,
+		Build: a.Build, Start: a.Start}, nil
 }
 
 var (
@@ -353,8 +372,13 @@ func runtimeBlocks(p Plan) (service, top string) {
 			service += "      - \"" + kv.Key + "=" + strings.ReplaceAll(kv.Value, "$", "$$") + "\"\n"
 		}
 	}
-	if len(p.Volumes) > 0 {
+	if p.Start != "" || len(p.Volumes) > 0 {
 		service += "    volumes:\n"
+	}
+	if p.Start != "" {
+		service += "      - ./:/app:Z\n" // the project's code, where its start command runs
+	}
+	if len(p.Volumes) > 0 {
 		top += "volumes:\n"
 		for _, v := range p.Volumes {
 			service += "      - " + v + "\n"
@@ -394,8 +418,12 @@ func KnownLabel(key string) bool {
 	return false
 }
 
-// ProjectFiles are the files written next to the compose file of a project that uses the default Node image.
+// ProjectFiles are the files written next to the compose file of a project: the Node starter for the default image, a
+// Dockerfile to edit for one built here.
 func ProjectFiles(p Plan) map[string]string {
+	if p.Build {
+		return map[string]string{"Dockerfile": DockerfileText(p.Name, p.Port)}
+	}
 	if !(p.IsProject && !p.CustomImage) {
 		return nil
 	}
@@ -462,7 +490,14 @@ func RenderCompose(p Plan) string {
 	for _, kv := range p.Extra {
 		extra += "      - \"" + kv.Key + "=" + kv.Value + "\"\n"
 	}
-	return "# priority: 50\nservices:\n  " + p.Name + ":\n    image: " + p.Image + "\n    container_name: ${WORKSPACE_ID:-" + p.WSID + "}_" + p.Name +
+	source := "    image: " + p.Image + "\n"
+	if p.Build {
+		source = "    build: .\n"
+	}
+	if p.Start != "" {
+		source += "    working_dir: /app\n    command: [\"sh\", \"-c\", \"" + p.Start + "\"]\n"
+	}
+	return "# priority: 50\nservices:\n  " + p.Name + ":\n" + source + "    container_name: ${WORKSPACE_ID:-" + p.WSID + "}_" + p.Name +
 		"\n    restart: unless-stopped\n" + project + rtService + "    security_opt:\n      - no-new-privileges:true\n" + hardening(p) +
 		"    labels:\n      - \"workspace.id=${WORKSPACE_ID:-" + p.WSID + "}\"\n      - \"dashboard.name=" + py.Title(p.Name) + "\"\n" +
 		"      - \"dashboard.icon=" + p.Icon + "\"\n      - \"dashboard.description=" + p.Desc + "\"\n      - \"dashboard.port=" + port + "\"\n" +

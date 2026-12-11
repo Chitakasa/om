@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"github.com/Chitakasa/om/internal/flow"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -201,7 +202,38 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 	if err != nil {
 		return err
 	}
+	given := givenArgs(ns)
+	onlyName := len(given) == 0 || len(given) == 1 && given["name"] != ""
+	if ns.Bool("interactive") || onlyName && a.Interactive {
+		if !a.Interactive {
+			return Die("Usage: om add <name> [options]   (run `om add` in a terminal to be asked instead)")
+		}
+		return a.addInteractive(root, wsID, ns)
+	}
+	if len(given) == 0 {
+		return Die("Usage: om add <name> [options]   (run `om add` in a terminal to be asked instead)")
+	}
+	return a.addNow(root, wsID, ns, false)
+}
+
+// addNow is `om add` with every answer given: as typed, or as the questions made it (asked).
+func (a *App) addNow(root, wsID string, ns Namespace, asked bool) error {
 	rt := a.Runtime()
+	if len(ns.List("script")) > 0 {
+		return a.addScripts(root, ns)
+	}
+	if ns.Str("folder") != "" {
+		return Die("--folder goes with --script")
+	}
+	if ns.Str("lang") != "" && !ns.Bool("host") {
+		return Die("--lang goes with --script or --host")
+	}
+	if ns.Bool("host") {
+		return a.addHostProject(root, ns)
+	}
+	if ns.Str("about") != "" && !ns.Bool("ai") {
+		return Die("--about goes with --ai")
+	}
 	var app *scaffold.App
 	if ns.Str("app") != "" {
 		x, err := fillFromApp(ns)
@@ -211,7 +243,7 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 		app = &x
 	}
 	args := scaffold.AddArgs{Name: ns.Str("name"), Image: ns.Str("image"), Domain: ns.Str("domain"), Icon: ns.Str("icon"), Desc: ns.Str("desc"),
-		Port: ns.Int("port"), Project: ns.Bool("project"), NoWeb: ns.Bool("no_web"), Public: ns.Bool("public")}
+		Port: ns.Int("port"), Project: ns.Bool("project"), NoWeb: ns.Bool("no_web"), Public: ns.Bool("public"), Build: ns.Bool("build"), Start: ns.Str("start")}
 	if err := a.addFlagArgs(&args, ns); err != nil {
 		return Die("%s", err)
 	}
@@ -224,8 +256,8 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 		}()
 	}
 	if ns.Bool("ai") {
-		if ns.Str("from") != "" || ns.Str("run") != "" || ns.Str("app") != "" || ns.Str("git") != "" || args.Image != "" || args.Project || args.NoWeb {
-			return Die("--ai lets a chat AI write the compose file: it does not go with --from, --run, --app, --git, --image, --project or --no-web")
+		if ns.Str("run") != "" || ns.Str("app") != "" || ns.Str("git") != "" || args.Image != "" || args.Project || args.NoWeb {
+			return Die("--ai lets a chat AI write the compose file: it does not go with --run, --app, --git, --image, --project or --no-web")
 		}
 		return a.cmdAddAI(root, wsID, ns, args)
 	}
@@ -266,29 +298,15 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 		}
 		return a.cmdAddFrom(root, wsID, ns, args, from)
 	}
-	onlyName := a.Interactive && !ns.Bool("yes") && !ns.Bool("public") && !ns.Bool("project") && !ns.Bool("no_web") && ns.Int("port") == 0
-	for _, k := range []string{"app", "image", "domain", "icon", "desc", "health", "label", "data", "env", "secret"} {
-		onlyName = onlyName && ns.Str(k) == "" && len(ns.List(k)) == 0
+	if args.Name == "" {
+		return Die("Usage: om add <name> [options]   (run `om add` in a terminal to be asked instead)")
 	}
-	if ns.Bool("interactive") || args.Name == "" || onlyName {
-		if !a.Interactive {
-			return Die("Usage: om add <name> [options]   (run `om add` in a terminal to be asked instead)")
-		}
-		if args, err = a.addWizard(root, wsID, args); err != nil {
-			if errors.Is(err, errUseAI) {
-				return a.cmdAddAI(root, wsID, ns, args)
-			}
-			if errors.Is(err, wizard.ErrCancelled) {
-				a.p("Cancelled: nothing was written.")
-				return Exit(1)
-			}
-			return Die("%s", err)
-		}
-	}
-	asked := ns.Bool("interactive") || ns.Str("name") == "" || onlyName
 	p, err := scaffold.MakePlan(args, wsID, root, func(s string) bool { _, e := os.Stat(s); return e == nil })
 	if err != nil {
 		return Die("%s", err)
+	}
+	if p.Health == "http" {
+		p.Health = healthHTTP(p.Port)
 	}
 	if err := os.MkdirAll(p.Dest, 0o755); err != nil {
 		return Die("%s", err)
@@ -323,13 +341,109 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 	for _, sec := range p.Secrets {
 		a.p("  • Secret:   set its value with  om secrets set %s/%s   (om secrets init, once per workspace)", p.Name, sec)
 	}
-	a.p("\n  Run '\033[1mom start %s\033[0m' to launch.", p.Name)
-	if asked {
-		a.p("  The same without questions:  %s", equivalentAdd(args))
+	if p.Build {
+		a.p("  • Build:    edit %s/Dockerfile; om start builds it", rel)
 	}
-	if !asked && !p.CustomImage && !p.IsProject && !p.NoWeb { // the nginx example: say how to get a real app instead
+	a.p("\n  Run '\033[1mom start %s\033[0m' to launch.", p.Name)
+	if !asked && !p.CustomImage && !p.IsProject && !p.NoWeb && app == nil { // the nginx example: say how to get a real app instead
 		a.p("  A full app instead? 'om remove %s', then 'om add %s --ai': a chat AI writes the compose file, om checks it.", p.Name, p.Name)
 	}
+	return nil
+}
+
+// addScripts is `om add --script NAME…`: a template per name in scripts/<folder>/, ready to fill in.
+func (a *App) addScripts(root string, ns Namespace) error {
+	for _, k := range []string{"name", "image", "port", "app", "from", "run", "git", "ai", "project", "host", "build", "start", "data", "env", "secret", "health", "label", "public", "no_web", "icon", "domain"} {
+		if _, ok := givenArgs(ns)[k]; ok {
+			return Die("--script writes scripts: it takes only --folder, --lang and --desc")
+		}
+	}
+	folder, lang, desc := strings.Trim(ns.Str("folder"), "/"), ns.Str("lang"), ns.Str("desc")
+	if lang == "" {
+		lang = scaffold.DefaultScriptLang(a.GOOS)
+	}
+	if !scaffold.ValidScriptFolder(folder) {
+		return Die("--folder %q: up to three folder names joined by /, each letters, digits, - and _", folder)
+	}
+	if !scaffold.OneLine(desc) {
+		return Die("--desc must be one line")
+	}
+	dir := filepath.Join(root, "scripts", filepath.FromSlash(folder))
+	check := a.flowCheck(root)
+	names := ns.List("script")
+	for i, n := range names {
+		if msg := check("script-name", n, flow.Answers{"folder": folder}); msg != "" {
+			return Die("--script %q: %s", n, msg)
+		}
+		for _, m := range names[:i] {
+			if m == n {
+				return Die("--script %q is named twice", n)
+			}
+		}
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return Die("%s", err)
+	}
+	rel := strings.TrimSuffix("scripts/"+folder, "/")
+	for _, n := range names {
+		file := filepath.Join(dir, n+scaffold.ScriptExt(lang))
+		if err := os.WriteFile(file, []byte(scaffold.ScriptText(lang, n, desc, "")), 0o755); err != nil {
+			return Die("%s", err)
+		}
+		a.p("\033[32m✓ Wrote %s/%s%s\033[0m", rel, n, scaffold.ScriptExt(lang))
+	}
+	target := strings.TrimPrefix(folder+"/", "/") + names[0]
+	a.p("\n  Fill it in, then run it:   \033[1mom run %s\033[0m", target)
+	a.p("  Run it on a schedule:      om schedule %s --help", target)
+	return nil
+}
+
+// addHostProject is `om add NAME --project --host --start CMD`: projects/NAME for the code and a start script that
+// runs CMD there, with no container (`om run projects/NAME`).
+func (a *App) addHostProject(root string, ns Namespace) error {
+	name := ns.Str("name")
+	if !ns.Bool("project") {
+		return Die("--host goes with --project: your own code, run on this machine")
+	}
+	for _, k := range []string{"image", "port", "app", "from", "run", "git", "ai", "build", "data", "env", "secret", "health", "label", "public", "no_web"} {
+		if _, ok := givenArgs(ns)[k]; ok {
+			return Die("--host runs the project on this machine: --%s is for a container", strings.ReplaceAll(k, "_", "-"))
+		}
+	}
+	start, lang := ns.Str("start"), ns.Str("lang")
+	if lang == "" {
+		lang = scaffold.DefaultScriptLang(a.GOOS)
+	}
+	if lang == "python" {
+		return Die("--host: the start script is a shell script (bash, sh or powershell)")
+	}
+	check := a.flowCheck(root)
+	switch {
+	case name == "":
+		return Die("Usage: om add <name> --project --host --start <command>")
+	case check("name", name, nil) != "":
+		return Die("%s: %s", name, check("name", name, nil))
+	case start == "" || !scaffold.OneLine(start):
+		return Die("--host needs --start: the one-line command that starts it, such as \"npm run dev\"")
+	case check("script-name", name, flow.Answers{"folder": "projects"}) != "":
+		return Die("%s", check("script-name", name, flow.Answers{"folder": "projects"}))
+	}
+	dest := filepath.Join(root, "projects", name)
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return Die("%s", err)
+	}
+	os.WriteFile(filepath.Join(dest, ".gitkeep"), nil, 0o644)
+	sdir := filepath.Join(root, "scripts", "projects")
+	if err := os.MkdirAll(sdir, 0o755); err != nil {
+		return Die("%s", err)
+	}
+	file := name + scaffold.ScriptExt(lang)
+	text := scaffold.ScriptText(lang, name, "Starts the "+name+" project on this machine", scaffold.HostStartBody(lang, name, start))
+	if err := os.WriteFile(filepath.Join(sdir, file), []byte(text), 0o755); err != nil {
+		return Die("%s", err)
+	}
+	a.p("\033[32m✓ Made projects/%s\033[0m for its code, and scripts/projects/%s to start it", name, file)
+	a.p("\n  Start it:   \033[1mom run projects/%s\033[0m   (it runs on this machine: reach it on the port it opens)", name)
 	return nil
 }
 

@@ -185,7 +185,7 @@ checks and proves it). One with only a Dockerfile (or Containerfile) is built he
 `build: ./src` and the port from `--port` or its `EXPOSE`. The copy has no `.git` of its own (your workspace's
 repository holds plain files) and `.om-source.json` records the address, ref and commit; `om update` replaces the copy
 when the ref moved (for a repository with its own compose file, yours, which om edited, is kept and a change to
-theirs is reported). The panel's **Add a service** has a **From a git repository** tab, and each workspace's ⋯ menu
+theirs is reported). The panel's **Add…** offers *A git repository*, and each workspace's ⋯ menu
 has **Previews** (`om preview`).
 
 Each catalog app is the image scaffold below with its settings filled in: an exact version with its registry, its
@@ -206,13 +206,28 @@ om add search --image docker.io/searxng/searxng:<version> --port 8080 [--public]
 om start                                  # starts everything (and the core if needed)
 om routes                                 # prints every URL, the dashboard's too
 ```
-**Or be asked.** `om add`, or `om add NAME` with no other option, on a terminal walks you through it: what you are adding
-(an app or service, or your own code to develop here), then for an app how its compose file is written (by a chat AI,
-see below, or step by step: a web app, a TCP server or a background service), the image and the port,
-then a summary with *Create it*, *Customise more* or *Cancel*. Customise covers who can reach it (and from which addresses), outbound traffic (nothing, learn, only
-these hosts, the internet), memory and CPU, updates, logging and the dashboard card. Enter takes the default, Ctrl-D
-cancels, bad answers are asked again, and nothing is written until you confirm. Each answer shows the label it writes
-(`om.egress=learn`, `om.mem=256m`, …), so you learn the labels by using them; flags you pass answer their own question.
+**Or be asked.** `om add`, or `om add NAME` with no other option, on a terminal walks you through it. First, what you
+are adding:
+
+- **An app or service** (containers), then how its compose file is written: by a chat AI (see below), from om's catalog,
+  step by step (a web app, a TCP server or a background service: the image, the port), from a compose file you have,
+  from a `docker run` line, or from a git repository.
+- **A script**: a folder in `scripts/` (`backups`, `tools/media`, …), one or more names, a language (bash, sh, Python,
+  PowerShell) and a one-line description; each becomes `scripts/<folder>/<name>.<ext>` from a template, executable, for
+  `om run <folder>/<name>` and `om schedule`. Without questions: `om add --script nightly --script weekly --folder backups --lang bash`.
+- **Your own code** in `projects/<name>/`: in a container (Node.js with live reload, a Dockerfile om writes and
+  builds (`--build`), or an image you pick with your code mounted at `/app` and a start command (`--image … --start …`)),
+  or on this machine (`--host`): the folder and a start script `scripts/projects/<name>.sh` that runs your start command
+  there, for `om run projects/<name>`.
+
+Then a summary with *Go ahead*, *Customise more* or *Cancel*. Customise covers who can reach it (and from which
+addresses), outbound traffic (nothing, learn, only these hosts, the internet), memory and CPU, updates, logging, the
+dashboard card and, for a container you describe, its data folders, settings, secrets and health check. Enter takes the
+default, Ctrl-D cancels, bad answers are asked again, and nothing is written until you confirm. Each answer shows the
+label it writes (`om.egress=learn`, `om.mem=256m`, …), each choice the flags it stands for (`same as: om add <name> --project …`),
+and the summary the whole command, so the next time needs no questions; flags you pass answer their own question.
+The panel's **Add…** asks the same questions: both are drawn from one description of `om add`, so a new option
+appears in both.
 
 **Let a chat AI write it.** For a real app (several containers, settings, folders), pick *Describe it, a chat AI writes it*,
 the first answer of `om add` for an app, or run `om add NAME --ai`. om asks what it should run (one line, or Enter to say it in
@@ -714,8 +729,8 @@ replaces what is there, and if the volume was lost, it fills the fresh empty dat
   - **Edit compose file**: an editor with line numbers, YAML colouring and indentation keys, with a diff of your changes (**Check and save** lights up while there are
     any, and leaving asks first); it is saved only when `om check` passes on the new text, then
     **Apply now** runs `om start`.
-- **Add a service:** from an image, a pasted compose file or a `docker run` line; **Check** shows what `om check`
-  says first.
+- **Add…:** the questions of `om add` (an app or service, a script, your own code), with a pasted compose file
+  instead of a path; the command it amounts to is shown as you answer.
 - **Resources:** the engine's images, volumes and networks; remove unused images (`om prune`).
 - **Security:** a score from `om doctor`'s live attack probes, failures first with their fixes; a map of who can reach
   each service (this machine, VPN, LAN, internet) with one click to make it private or public; what each service

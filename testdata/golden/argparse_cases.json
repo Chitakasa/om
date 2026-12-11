@@ -141,7 +141,7 @@
 ],
 "result": {
 "exit": 2,
-"stderr": "usage: om add [-h] [-i] [--from FROM] [--run RUN] [--ai] [-y] [--label LABEL] [--data DATA]\n              [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--port PORT]\n              [--app APP] [--git URL] [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN]\n              [--icon ICON] [--desc DESC] [--no-web]\n              [name]\nom add: error: argument --port: invalid int value: 'x'\n",
+"stderr": "usage: om add [-h] [-i] [--from FROM] [--run RUN] [--ai] [--about ABOUT] [-y] [--label LABEL]\n              [--data DATA] [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--build]\n              [--start START] [--host] [--script SCRIPT] [--folder FOLDER]\n              [--lang {bash,sh,python,powershell}] [--port PORT] [--app APP] [--git URL]\n              [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC]\n              [--no-web]\n              [name]\nom add: error: argument --port: invalid int value: 'x'\n",
 "stdout": ""
 }
 },
@@ -174,7 +174,7 @@
 ],
 "result": {
 "exit": 2,
-"stderr": "usage: om add [-h] [-i] [--from FROM] [--run RUN] [--ai] [-y] [--label LABEL] [--data DATA]\n              [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--port PORT]\n              [--app APP] [--git URL] [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN]\n              [--icon ICON] [--desc DESC] [--no-web]\n              [name]\nom add: error: ambiguous option: --p could match --project, --port, --public\n",
+"stderr": "usage: om add [-h] [-i] [--from FROM] [--run RUN] [--ai] [--about ABOUT] [-y] [--label LABEL]\n              [--data DATA] [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--build]\n              [--start START] [--host] [--script SCRIPT] [--folder FOLDER]\n              [--lang {bash,sh,python,powershell}] [--port PORT] [--app APP] [--git URL]\n              [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC]\n              [--no-web]\n              [name]\nom add: error: ambiguous option: --p could match --project, --port, --public\n",
 "stdout": ""
 }
 },

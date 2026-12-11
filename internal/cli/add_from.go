@@ -433,6 +433,9 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 			if !ns.Bool("yes") {
 				return nil, errors.New("nothing was added: run again with --yes to apply these changes (or without it on a terminal to be asked)")
 			}
+			if ns.Bool("ai") && len(problems) > 0 {
+				return s, errAskAI // the AI's answer is not kept while om would refuse it
+			}
 			done = true
 			return s, nil
 		}

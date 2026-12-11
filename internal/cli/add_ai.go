@@ -18,8 +18,7 @@ import (
 // untrusted text like any other compose file someone else wrote.
 
 var (
-	errUseAI = errors.New("a chat AI writes it") // the wizard's "a full app you describe"
-	errAskAI = errors.New("ask the AI")          // the import's "Ask the AI to change it"
+	errAskAI = errors.New("ask the AI") // the import's "Ask the AI to change it"
 )
 
 // rulesURL is where the rules of this om are published: at the commit it was built from, so the AI reads the labels
@@ -236,13 +235,17 @@ func (a *App) readAnswer(p *wizard.Prompter, sent string) (string, error) {
 // cmdAddAI is `om add --ai`, and the wizard's "a full app you describe".
 func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) error {
 	link := a.rulesURL()
+	about := ns.Str("about")
 	if !a.Interactive {
 		if args.Name == "" {
 			return Die("Usage: om add <name> --ai   (prints the request for a chat AI; in a terminal om guides you through it)")
 		}
-		a.print(aiRequest(link, args.Name, ""))
-		fmt.Fprintf(a.Err, "Paste this into a chat AI, describe the app at the end, save its answer as compose.yml, then: om add %s --from compose.yml\n", args.Name)
-		return nil
+		if ns.Str("from") == "" {
+			a.print(aiRequest(link, args.Name, about))
+			fmt.Fprintf(a.Err, "Paste this into a chat AI, then save its answer and run: om add %s --ai --from <the file> --yes\n", args.Name)
+			return nil
+		}
+		return a.addAIAnswer(root, wsID, ns, args, link)
 	}
 	cancelled := func() error { a.p("Cancelled: nothing was added."); return Exit(1) }
 	p := &wizard.Prompter{In: a.In, Out: a.Out}
@@ -254,12 +257,16 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 		}
 	}
 	a.p("\n\033[1mA chat AI writes the compose file\033[0m  (any free one: om sends nothing itself, and checks the answer before keeping it)")
-	about, err := p.Ask("\nWhat should it run? The app, its website, the folders it uses (Enter: describe it in the chat)", "", nil)
-	if err != nil {
-		return cancelled()
+	if about == "" && ns.Str("from") == "" {
+		if about, err = p.Ask("\nWhat should it run? The app, its website, the folders it uses (Enter: describe it in the chat)", "", nil); err != nil {
+			return cancelled()
+		}
 	}
 	sent := aiRequest(link, args.Name, about)
-	a.handOver(sent, true)
+	first := ns.Str("from") // an answer the user already has: read it first, ask the AI only to fix it
+	if first == "" {
+		a.handOver(sent, true)
+	}
 	tmp, err := os.MkdirTemp("", "om-ai-")
 	if err != nil {
 		return Die("%s", err)
@@ -268,7 +275,16 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 	file := filepath.Join(tmp, "compose.yml")
 	ns["ai"], ns["from_label"] = true, "the chat AI's answer"
 	for {
-		answer, err := a.readAnswer(p, sent)
+		var answer string
+		if first != "" {
+			b, rerr := os.ReadFile(expandUser(first))
+			if rerr != nil {
+				return Die("%s", rerr)
+			}
+			answer, first = extractCompose(string(b)), ""
+		} else {
+			answer, err = a.readAnswer(p, sent)
+		}
 		if errors.Is(err, errFullRules) {
 			rules, rerr := a.rulesText()
 			if rerr != nil {
@@ -313,4 +329,37 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 		sent = aiFixRequest(link, answer, problems, wish)
 		a.handOver(sent, false)
 	}
+}
+
+// addAIAnswer is `om add NAME --ai --from FILE` with no terminal (the control panel): the AI's answer, checked like any
+// compose file; kept with --yes when om has nothing to refuse, else what to tell the AI is printed and nothing is kept.
+func (a *App) addAIAnswer(root, wsID string, ns Namespace, args scaffold.AddArgs, link string) error {
+	b, err := os.ReadFile(expandUser(ns.Str("from")))
+	if err != nil {
+		return Die("%s", err)
+	}
+	answer := extractCompose(string(b))
+	tmp, err := os.MkdirTemp("", "om-ai-")
+	if err != nil {
+		return Die("%s", err)
+	}
+	defer os.RemoveAll(tmp)
+	file := filepath.Join(tmp, "compose.yml")
+	if err := os.WriteFile(file, []byte(answer), 0o600); err != nil {
+		return Die("%s", err)
+	}
+	ns["ai"], ns["from_label"] = true, "the chat AI's answer"
+	s, err := a.importCompose(root, wsID, ns, args, file)
+	var problems []string
+	switch {
+	case err == nil:
+		return a.keepImport(root, wsID, s)
+	case errors.Is(err, errAskAI):
+		problems = s.problems
+	default:
+		problems = []string{err.Error()}
+	}
+	a.p("\n\033[31mNothing was added.\033[0m Give the AI this, then try its new answer:\n")
+	a.print(aiFixRequest(link, answer, problems, ""))
+	return Exit(1)
 }

@@ -45,7 +45,7 @@ func (a *App) cmdUI(ns Namespace) error {
 	}
 	// Every view and button runs this same om as a child process, in the workspace's folder.
 	s := &localui.Server{Om: exe, Engine: a.Runtime(), Run: localui.Exec, Idle: time.Duration(idle) * time.Minute,
-		Ops: PanelOps(a.Parser.Commands, a.Parser.Groups), Machines: machines}
+		Ops: PanelOps(a.Parser.Commands, a.Parser.Groups), Machines: machines, Flows: a.Flows(), FlowCheck: a.FlowCheck, FlowSuggest: a.FlowSuggest}
 	remoteOm := ns.Str("remote_om")
 	s.Tunnel = func(ctx context.Context, m localui.Machine) (string, error) {
 		return a.machineTunnel(ctx, m.Host, remoteOm, idle)

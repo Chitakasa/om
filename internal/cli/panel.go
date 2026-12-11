@@ -69,7 +69,7 @@ var panelRules = map[string]panelRule{
 	"restart": {class: pChange, ws: "need"},
 	"update":  {class: pChange, ws: "need", hide: []string{"choose"}},
 	"check":   {class: pRead, ws: "may"},
-	"add":     {class: pChange, ws: "need", hide: []string{"interactive"}, need: []string{"name"}},
+	"add":     {class: pChange, ws: "need", hide: []string{"interactive"}},
 	"remove":  {class: pDanger, ws: "need", hide: []string{"yes"}, confirm: "@service", yes: "--yes"},
 	"disable": {class: pChange, ws: "need"},
 	"enable":  {class: pChange, ws: "need"},

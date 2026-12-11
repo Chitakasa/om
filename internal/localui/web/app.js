@@ -634,7 +634,7 @@
       sec.append(note(["This folder is gone. ", code("om list --prune"), " forgets it."]));
       return Promise.resolve();
     }
-    head.append(btn("Add a service", function () { openAdd(w.id); }, "primary sm", "plus"),
+    head.append(btn("Add…", function () { openFlow("add", w.id); }, "primary sm", "plus"),
       menu([["Start all", function () { call("start", w.id, {}, "Start " + w.id); }, "play"],
         ["Restart all", function () { call("restart", w.id, {}, "Restart " + w.id); }, "refresh"],
         ["Stop all", function () { call("stop", w.id, {}, "Stop " + w.id); }, "stop"], null,
@@ -652,7 +652,7 @@
       var services = (d.status && d.status.workspace && d.status.workspace.services) || [];
       known.services[w.id] = services;
       if (!services.length) {
-        grid.replaceChildren(el("div", { class: "empty card" }, ["No services yet. ", el("strong", { text: "Add a service" }), " brings one in from an image, a compose file or a docker run line."]));
+        grid.replaceChildren(el("div", { class: "empty card" }, ["Nothing here yet. ", el("strong", { text: "Add…" }), " asks what you are adding: an app or service, a script, or your own code."]));
         return;
       }
       var urls = {}, route = {};
@@ -1147,101 +1147,188 @@
   }
 
   // ---------- Add a service: from an image, a compose file or a docker run line ----------
-  function openAdd(ws) {
-    var mode = "image";
-    var name = el("input", { class: "wide", placeholder: "web", "aria-label": "Service name" });
-    var startNow = el("input", { type: "checkbox", checked: true });
-    var f = {
-      image: el("input", { class: "wide mono", placeholder: "nginxinc/nginx-unprivileged:1.27" }),
-      port: el("input", { class: "wide", type: "number", placeholder: "8080" }),
-      pub: el("input", { type: "checkbox" }),
-      data: el("textarea", { rows: 2, placeholder: "/data (one per line)" }),
-      env: el("textarea", { rows: 2, placeholder: "KEY=value (one per line)" }),
-      desc: el("input", { class: "wide", placeholder: "What it is, for the dashboard card" }),
-      compose: el("textarea", { class: "code", spellcheck: "false", placeholder: "services:\n  app:\n    image: …" }),
-      run: el("textarea", { rows: 4, class: "mono", spellcheck: "false", placeholder: "docker run -d -p 8080:80 -v data:/data nginx:1.27" }),
-      git: el("input", { class: "wide mono", placeholder: "https://codeberg.org/you/app.git" }),
-      ref: el("input", { class: "wide mono", placeholder: "main (default: its default branch)" }),
-      gport: el("input", { class: "wide", type: "number", placeholder: "from its Dockerfile's EXPOSE" }),
-    };
-    var staged = { text: null, path: null };
-    var result = el("div", { class: "result" });
-    function lines(t) { return t.value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean); }
-    function fieldOf(label, input, help) { return el("div", { class: "field" }, [el("label", { text: label }), input, help ? el("p", { class: "help", text: help }) : null]); }
-    var panes = {
-      image: el("div", { class: "steps" }, [fieldOf("Image", f.image, "A pinned version (name:1.2), never latest."), fieldOf("Port it listens on", f.port),
-        el("label", { class: "toggle" }, [f.pub, el("span", { text: "Also reachable from the LAN (public)" })]),
-        fieldOf("Data folders to keep", f.data, "Folders inside the container that hold data: each becomes a managed volume."),
-        fieldOf("Settings", f.env), fieldOf("Description", f.desc)]),
-      compose: el("div", { class: "steps" }, [fieldOf("Compose file", f.compose, "Paste a compose file: om turns ports into expose, adds its labels and checks it.")]),
-      run: el("div", { class: "steps" }, [fieldOf("docker run / podman run line", f.run, "The whole command: om translates it into a compose file, or says what it cannot.")]),
-      git: el("div", { class: "steps" }, [fieldOf("Git repository", f.git, "Its compose file is brought in like a pasted one; a repository with only a Dockerfile is built here. om update fetches it again."),
-        fieldOf("Branch or tag", f.ref), fieldOf("Port (Dockerfile repositories)", f.gport, "Only when its Dockerfile has no EXPOSE.")]),
-    };
-    var tabBtns = {};
-    var tabs = el("div", { class: "tabs", role: "tablist" }, [["image", "From an image"], ["compose", "Paste a compose file"], ["run", "From a docker run line"], ["git", "From a git repository"]].map(function (t) {
-      tabBtns[t[0]] = el("button", { type: "button", role: "tab", "aria-selected": t[0] === mode ? "true" : "false", text: t[1], on: { click: function () { setMode(t[0]); } } });
-      return tabBtns[t[0]];
-    }));
-    tabs.append(el("button", { type: "button", role: "tab", text: "From the catalog →", on: { click: function () { catalogWs = ws; sheet.box.hidden = true; show("catalog"); } } }));
-    var paneBox = el("div");
-    function setMode(m) {
-      mode = m;
-      Object.keys(tabBtns).forEach(function (k) { tabBtns[k].setAttribute("aria-selected", k === m ? "true" : "false"); });
-      paneBox.replaceChildren(panes[m]);
-      checkBtn.hidden = m === "image" || m === "git";
-      result.replaceChildren();
-    }
-    function stagePath() {
-      if (staged.text === f.compose.value && staged.path) return Promise.resolve(staged.path);
-      return api("/api/stage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content: f.compose.value }) })
-        .then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error(t || r.statusText); }); })
-        .then(function (d) { staged.text = f.compose.value; staged.path = d.path; return d.path; });
-    }
-    function check() {
-      result.replaceChildren(el("p", { class: "muted", text: "Checking…" }));
-      var p = mode === "compose" ? stagePath().then(function (path) { return capture("check", ws, { path: path }); }) : capture("check", ws, { run: f.run.value.trim() });
-      p.then(function (x) {
-        result.replaceChildren(el("div", { class: "row mb" }, [badge(x.code === 0 ? "passes om check" : "om check found problems", x.code === 0 ? "ok" : "bad")]), el("pre", { class: "cmd", text: x.body.trim() }));
-      }).catch(function (e) { fail(result, e); });
-    }
-    function add() {
-      var n = name.value.trim(), args = {};
-      if (n) args.name = n;
-      if (mode === "image") {
-        if (!n) { result.replaceChildren(el("p", { class: "req hot", text: "A name is needed." })); return; }
-        args.image = f.image.value.trim(); args.port = f.port.value.trim();
-        if (f.pub.checked) args.public = true;
-        if (lines(f.data).length) args.data = lines(f.data);
-        if (lines(f.env).length) args.env = lines(f.env);
-        if (f.desc.value.trim()) args.desc = f.desc.value.trim();
-        go(args);
-      } else if (mode === "compose") {
-        stagePath().then(function (path) { args.from = path; args.yes = true; go(args); }).catch(function (e) { fail(result, e); });
-      } else if (mode === "git") {
-        args.git = f.git.value.trim(); args.yes = true;
-        if (f.ref.value.trim()) args.ref = f.ref.value.trim();
-        if (f.gport.value.trim()) args.port = f.gport.value.trim();
-        go(args);
-      } else {
-        args.run = f.run.value.trim(); args.yes = true;
-        go(args);
+  // ---------- flows: the CLI's questions (om add …), drawn from /api/flows ----------
+  // The page knows no question of its own: each step's kind says how to draw it, its checks and suggestions run in the
+  // CLI, and the answers become the run request the CLI makes of them. The line under the form is the command they
+  // make so far: the same command typed in a terminal skips the questions.
+  var flowsP = null;
+  function loadFlows() {
+    if (!flowsP) flowsP = api("/api/flows").then(bodyOf).then(JSON.parse).catch(function (e) { flowsP = null; throw e; });
+    return flowsP;
+  }
+  function flowPost(path, body) {
+    return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(bodyOf).then(JSON.parse);
+  }
+  function openFlow(key, ws, preset) {
+    return loadFlows().then(function (list) {
+      var f = list.filter(function (x) { return x.key === key; })[0];
+      if (!f) throw new Error("om has no questions named " + key);
+      var ans = Object.assign({}, preset || {}), pasted = {}, msgs = {}, opened = {}, seq = 0;
+      var form = el("div", { class: "steps flow" }), result = el("div", { class: "result" });
+      var line = el("pre", { class: "cmd flow-line" }), rows = el("dl", { class: "kv flow-sum" });
+      function subst(t) { return (t || "").replace(/\{([^}]*)\}/g, function (m, k) { return ans[k] || ""; }); }
+      function value(s) {
+        if (Object.prototype.hasOwnProperty.call(ans, s.id)) return ans[s.id];
+        if (s.suggest && ans["suggest." + s.suggest]) return ans["suggest." + s.suggest];
+        return subst(s.default);
       }
-    }
-    function go(args) {
-      call("add", ws, args, "Add " + (args.name || "a service") + " to " + ws).then(function (ok) {
-        if (ok && startNow.checked && args.name) call("start", ws, { target: args.name }, "Start " + ws + " / " + args.name);
-        if (ok) sheet.box.hidden = true;
-      });
-    }
-    var checkBtn = el("button", { type: "button", class: "btn", on: { click: check } }, [icon("shield"), "Check"]);
-    openSheet("Add a service · " + ws, [el("div", { class: "steps" }, [
-      tabs, fieldOf("Name", name, "Lowercase letters, digits and -. It becomes the folder services/<name>."), paneBox,
-      el("label", { class: "toggle" }, [startNow, el("span", { text: "Start it once it is added" })]),
-      el("div", { class: "op-actions" }, [checkBtn, el("button", { type: "button", class: "btn primary", "data-act": "1", on: { click: add } }, [icon("plus"), "Add"])]),
-      result])]);
-    setMode("image");
-    name.focus();
+      function holds(cs) {
+        return (cs || []).every(function (c) {
+          var v = ans[c.id] || "";
+          if (c.set !== undefined && (v !== "") !== c.set) return false;
+          return !c.in || c.in.indexOf(v) >= 0;
+        });
+      }
+      function chosen(s) { var v = value(s); return s.options.filter(function (o) { return o.value === v; })[0] || s.options[0]; }
+      function label(s) {
+        return el("label", { for: "f-" + s.id }, [s.ask, s.required ? el("span", { class: "req", text: " needed" }) : null,
+          s.label ? el("code", { class: "muted", text: s.label }) : null]);
+      }
+      function help(s, extra) {
+        var t = [s.help, s.example ? "for example " + s.example : "", extra].filter(Boolean).join(" · ");
+        return el("p", { class: "help" + (msgs[s.id] ? " hot" : ""), text: msgs[s.id] || t });
+      }
+      function check(s, v) {
+        if (!s.check || !v) { delete msgs[s.id]; return Promise.resolve(); }
+        var parts = s.kind === "list" ? v.split("\n").filter(Boolean) : [v];
+        return Promise.all(parts.map(function (x) {
+          return flowPost("/api/flow/check", { flow: f.key, workspace: ws, check: s.check, value: x, answers: ans });
+        })).then(function (r) {
+          var m = r.map(function (x) { return x.message; }).filter(Boolean)[0];
+          if (m) msgs[s.id] = m; else delete msgs[s.id];
+        });
+      }
+      function changed(s, v, redraw) {
+        ans[s.id] = v;
+        check(s, v).then(function () { if (redraw) draw(); else { var h = form.querySelector('[data-help="' + s.id + '"]'); if (h) h.replaceWith(withKey(help(s), s.id)); } refresh(); });
+      }
+      function withKey(e, id) { e.setAttribute("data-help", id); return e; }
+      function step(s, box) {
+        if (!holds(s.when)) return;
+        if (s.kind === "choice") {
+          var cur = chosen(s);
+          ans[s.id] = cur.value; // a default answers too: what follows depends on it
+          var opts = el("div", { class: "choices", role: "radiogroup", "aria-label": s.ask }, s.options.map(function (o) {
+            return el("button", { type: "button", role: "radio", class: "choice", "aria-checked": o.value === cur.value ? "true" : "false",
+              on: { click: function () { ans[s.id] = o.value; draw(); refresh(); } } }, [el("strong", { text: o.label }), o.hint ? el("span", { class: "muted", text: o.hint }) : null]);
+          }));
+          box.append(el("div", { class: "field" }, [el("label", { text: s.ask }), opts]));
+          (cur.then || []).forEach(function (t) { step(t, box); });
+          return;
+        }
+        if (s.kind === "section") {
+          var d = el("details", { class: "flow-section" });
+          if (opened[s.id]) d.open = true;
+          d.addEventListener("toggle", function () { opened[s.id] = d.open; });
+          var inner = el("div", { class: "steps" });
+          (s.steps || []).forEach(function (t) { step(t, inner); });
+          d.append(el("summary", null, [el("strong", { text: s.ask }), s.help ? el("span", { class: "muted", text: " — " + s.help }) : null]), inner);
+          box.append(d);
+          return;
+        }
+        if (s.kind === "suggest") {
+          var target = ans[s.from] || "";
+          box.append(el("div", { class: "field" }, [btn(s.ask, function () {
+            result.replaceChildren(el("p", { class: "muted", text: "Looking inside " + target + "…" }));
+            flowPost("/api/flow/suggest", { flow: f.key, source: s.source, value: target }).then(function (found) {
+              Object.keys(found).forEach(function (k) { ans["suggest." + k] = found[k]; });
+              result.replaceChildren(el("p", { class: "muted", text: Object.keys(found).length ? "Filled in what " + target + " declares." : target + " declares nothing om can use." }));
+              draw(); refresh();
+            }).catch(function (e) { fail(result, e); });
+          }, "sm", "search"), el("p", { class: "help", text: s.help || "" })]));
+          return;
+        }
+        var v = value(s), input;
+        if (s.kind === "bool") {
+          input = el("input", { type: "checkbox", id: "f-" + s.id, checked: v === "yes", on: { change: function () { changed(s, input.checked ? "yes" : "", false); } } });
+          box.append(el("label", { class: "toggle" }, [input, el("span", { text: s.ask })]));
+          return;
+        }
+        if (s.kind === "file") {
+          input = el("textarea", { id: "f-" + s.id, class: "code", rows: 6, spellcheck: "false", placeholder: "Paste it here" });
+          input.value = pasted[s.id] || "";
+          input.addEventListener("input", function () { pasted[s.id] = input.value; if (!input.value) delete ans[s.id]; refresh(); });
+          box.append(el("div", { class: "field" }, [label(s), input, help(s, "paste the file's text")]));
+          return;
+        }
+        if (s.kind === "list") {
+          input = el("textarea", { id: "f-" + s.id, rows: 3, spellcheck: "false", placeholder: (s.example || "") + "  (one per line)" });
+        } else {
+          input = el("input", { id: "f-" + s.id, class: "wide", placeholder: s.example || subst(s.default) || "" });
+        }
+        input.value = Object.prototype.hasOwnProperty.call(ans, s.id) || s.suggest ? v : "";
+        input.addEventListener("input", function () { ans[s.id] = s.kind === "list" ? input.value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean).join("\n") : input.value.trim(); refresh(); });
+        input.addEventListener("change", function () { changed(s, ans[s.id] || "", s.kind === "text" && f.steps && dependsOn(s.id)); });
+        box.append(el("div", { class: "field" }, [label(s), input, withKey(help(s), s.id)]));
+      }
+      // dependsOn: whether another step's conditions read this answer, so the form is drawn again when it changes.
+      function dependsOn(id) {
+        var hit = false;
+        (function walk(list) {
+          (list || []).forEach(function (s) {
+            (s.when || []).forEach(function (c) { hit = hit || c.id === id; });
+            if (s.from === id) hit = true;
+            walk(s.steps); (s.options || []).forEach(function (o) { walk(o.then); });
+          });
+        })(f.steps);
+        return hit;
+      }
+      function draw() {
+        var keep = document.activeElement && document.activeElement.id;
+        form.replaceChildren();
+        f.steps.forEach(function (s) { step(s, form); });
+        if (keep && document.getElementById(keep)) document.getElementById(keep).focus();
+      }
+      // refresh shows the answers in words and the command they make (debounced; the CLI computes both).
+      var timer = null;
+      function refresh() {
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          var n = ++seq, a = Object.assign({}, ans);
+          Object.keys(pasted).forEach(function (k) { if (pasted[k]) a[k] = "<pasted>"; });
+          flowPost("/api/flow/args", { flow: f.key, answers: a }).then(function (d) {
+            if (n !== seq) return;
+            line.textContent = d.command;
+            rows.replaceChildren.apply(rows, (d.summary || []).reduce(function (out, r) {
+              return out.concat([el("dt", { text: r.ask.replace(/\?$/, "") }), el("dd", null, [r.answer, r.label ? el("code", { class: "muted", text: "  " + r.label }) : null])]);
+            }, []));
+          }).catch(function () {});
+        }, 150);
+      }
+      function stageAll() {
+        return Promise.all(Object.keys(pasted).filter(function (k) { return pasted[k]; }).map(function (k) {
+          return flowPost("/api/stage", { content: pasted[k] }).then(function (d) { ans[k] = d.path; });
+        }));
+      }
+      function go() {
+        var missing = [];
+        (function walk(list) {
+          (list || []).forEach(function (s) {
+            if (!holds(s.when)) return;
+            var v = s.kind === "file" ? pasted[s.id] : value(s);
+            if (s.required && !v) missing.push(s.ask);
+            if (s.kind === "choice") walk(chosen(s).then); else if (s.kind === "section") walk(s.steps);
+          });
+        })(f.steps);
+        var bad = Object.keys(msgs);
+        if (missing.length || bad.length) {
+          result.replaceChildren(el("p", { class: "req hot", text: missing.length ? "Still needed: " + missing.join(", ") + "." : "Fix the answers marked above first." }));
+          return;
+        }
+        stageAll().then(loadOps).then(function () { return flowPost("/api/flow/args", { flow: f.key, answers: ans }); }).then(function (d) {
+          var o = opsByKey[d.op];
+          if (o && o.params.some(function (p) { return p.name === "yes"; })) d.args.yes = true; // the panel has no terminal: Go is the yes
+          return call(d.op, ws, d.args, f.title + (d.args.name ? " " + d.args.name : "") + (ws ? " · " + ws : ""));
+        }).then(function (ok) { if (ok) closeSheet(); }).catch(function (e) { fail(result, e); });
+      }
+      openSheet(f.title + (ws ? " · " + ws : ""), [el("div", { class: "steps" }, [
+        f.intro ? el("p", { class: "muted", text: f.intro.charAt(0).toUpperCase() + f.intro.slice(1) + "." }) : null, form,
+        el("div", { class: "field" }, [el("label", { text: "The same, typed in a terminal" }), line, rows]),
+        el("div", { class: "op-actions" }, [el("button", { type: "button", class: "btn primary", "data-act": "1", on: { click: go } }, [icon("play"), "Go ahead"])]),
+        result])]);
+      draw();
+      refresh();
+    }).catch(function (e) { toast(String(e.message || e)); });
   }
 
   // ---------- Catalog: apps om adds in one step, least-privileged and pinned ----------

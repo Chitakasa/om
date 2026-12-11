@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/Chitakasa/om/internal/scaffold"
 	"github.com/Chitakasa/om/internal/state"
-	"github.com/Chitakasa/om/internal/wizard"
 )
 
 // wizardApp is an App whose terminal is the script: the state folders are throw-away, nothing touches an engine.
@@ -39,144 +37,138 @@ func plan(t *testing.T, args scaffold.AddArgs, root string) (scaffold.Plan, stri
 	return p, scaffold.RenderCompose(p)
 }
 
-func TestTheQuickPathIsThreeAnswersAndAConfirmation(t *testing.T) {
-	// name, a web app, an image, its port, create
-	a, out, root := wizardApp(t, "blog\n1\n2\n1\ndocker.io/library/ghost:5\n2368\n1\n")
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
+// addTest is wizardApp in a workspace "ws": `om add` with this terminal script, and what it wrote.
+func addTest(t *testing.T, script string) (*App, *bytes.Buffer, string) {
+	t.Helper()
+	t.Setenv("OM_RUNTIME", "/nonexistent/podman")
+	a, out, root := wizardApp(t, script)
+	os.MkdirAll(filepath.Join(root, ".om"), 0o755)
+	os.WriteFile(filepath.Join(root, ".om", "config.json"), []byte(`{"workspace_id":"ws"}`), 0o644)
+	return a, out, root
+}
+
+func read(t *testing.T, path ...string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(path...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if args.Name != "blog" || args.Image != "docker.io/library/ghost:5" || args.Port != 2368 || args.NoWeb || len(args.Extra) != 0 {
-		t.Fatalf("args: %+v", args)
-	}
-	for _, want := range []string{"About to create", "services/blog", "http://ws.blog.localhost", "this machine and your VPN devices", "dashboard.scope=private", "nothing (it cannot reach the internet)"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("summary lacks %q:\n%s", want, out)
+	return string(b)
+}
+
+func wantIn(t *testing.T, text string, wants ...string) {
+	t.Helper()
+	for _, w := range wants {
+		if !strings.Contains(text, w) {
+			t.Errorf("lacks %q:\n%s", w, text)
 		}
 	}
 }
 
-func TestPressingEnterEverywhereMakesTheNginxExample(t *testing.T) {
-	a, _, root := wizardApp(t, "demo\n\n2\n\n\n\n")
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
-	if err != nil || args.Image != "" || args.Port != 0 {
-		t.Fatalf("%+v %v", args, err)
+func TestTheQuickPathIsWhatHowNameImagePortAndGo(t *testing.T) {
+	// an app, step by step, its name, a web app, an image, its port, go ahead
+	a, out, root := addTest(t, "1\n3\nblog\n1\ndocker.io/library/ghost:5\n2368\n1\n")
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
 	}
-	_, text := plan(t, args, root)
-	if !strings.Contains(text, "docker.io/nginxinc/nginx-unprivileged") {
-		t.Fatalf("not the default image:\n%s", text)
+	wantIn(t, read(t, root, "services", "blog", "compose.yml"), "image: docker.io/library/ghost:5", `- "2368"`, "dashboard.scope=private")
+	// each choice says the command it makes, and the summary says the whole line: the next time needs no questions
+	wantIn(t, out.String(), "About to run", "The same without questions", "om add blog --port 2368 --image docker.io/library/ghost:5", "Scaffolded service at services/blog")
+	if strings.Contains(out.String(), "A full app instead?") {
+		t.Error("the hint for a typed name is shown after the questions")
+	}
+}
+
+func TestPressingEnterAfterStepByStepMakesTheNginxExample(t *testing.T) {
+	a, out, root := addTest(t, "\n3\n\n\n\n")
+	if err := a.cmdAdd(root, Namespace{"name": "demo"}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	wantIn(t, read(t, root, "services", "demo", "compose.yml"), "docker.io/nginxinc/nginx-unprivileged")
+	if strings.Contains(out.String(), "Name (") {
+		t.Errorf("asked the name it was given:\n%s", out)
 	}
 }
 
 func TestCustomisingWritesTheLabelsAndShowsThem(t *testing.T) {
 	script := strings.Join([]string{
-		"db", "1", "2", "2", "docker.io/library/redis:7", "6379", // a TCP server
+		"1", "3", "db", "2", "docker.io/library/redis:7", "6379", // an app, step by step: a TCP server
 		"2",                  // customise more
 		"1", "2", "10.0.0.5", // who can reach it: also the LAN, only from one address
 		"2", "3", "*.example.org, API.example.org", // outbound: only these hosts
 		"3", "512M", "1.5", // limits
 		"4", "3", // updates: automatic
 		"5", "2", // logging off
-		"6", "🗄", "a cache", // card
+		"6", "🗄", "a cache", "", // card
 		"10", // done
-		"1",  // create
+		"1",  // go ahead
 	}, "\n") + "\n"
-	a, out, root := wizardApp(t, script)
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
-	if err != nil {
+	a, out, root := addTest(t, script)
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	got := map[string]string{}
-	for _, kv := range args.Extra {
-		got[kv.Key] = kv.Value
-	}
-	want := map[string]string{"om.tcp": "6379", "om.net.allow": "10.0.0.5", "om.egress": "*.example.org,api.example.org", "om.mem": "512m", "om.cpus": "1.5", "om.update": "auto", "om.log": "off"}
-	for k, v := range want {
-		if got[k] != v {
-			t.Errorf("%s = %q, want %q", k, got[k], v)
-		}
-	}
-	if !args.Public || !args.NoWeb || args.Icon != "🗄" || args.Desc != "a cache" {
-		t.Fatalf("args: %+v", args)
-	}
-	_, text := plan(t, args, root)
-	for _, line := range []string{`"om.tcp=6379"`, `"dashboard.scope=public"`, `"dashboard.web=false"`, `"om.update=auto"`} {
-		if !strings.Contains(text, line) {
-			t.Errorf("compose lacks %s", line)
-		}
-	}
-	if !strings.Contains(out.String(), "om.egress=*.example.org,api.example.org") {
-		t.Errorf("the summary should show the label it writes:\n%s", out)
-	}
+	text := read(t, root, "services", "db", "compose.yml")
+	wantIn(t, text, `"om.tcp=6379"`, `"dashboard.scope=public"`, `"dashboard.web=false"`, `"om.update=auto"`, `"om.net.allow=10.0.0.5"`,
+		`"om.mem=512M"`, `"om.cpus=1.5"`, `"om.log=off"`, `"dashboard.icon=🗄"`, `"dashboard.description=a cache"`)
+	wantIn(t, out.String(), "om.egress=*.example.org, API.example.org") // the summary shows the label each answer writes
 }
 
 func TestBadAnswersAreAskedAgainAndNeverReachTheFile(t *testing.T) {
 	script := strings.Join([]string{
-		"Bad Name!", "dup", "x", // the name: refused, taken, fine
-		"1", "2", "1", "has space", "docker.io/library/nginx:1", "99999", "80", // a web app: a bad image, a bad port
+		"1", "3", "Bad Name!", "dup", "x", // the name: refused, taken, fine
+		"1", "has space", "docker.io/library/nginx:1", "99999", "80", // a web app: a bad image, a bad port
 		"2",                                      // customise more
 		"2", "3", "not a host", "ok.example.org", // outbound: only these hosts, one bad
 		"3", "lots", "256m", "-1", "0.5", // limits: a bad memory and a bad CPU
-		"10", "1", // done, create
+		"10", "1", // done, go ahead
 	}, "\n") + "\n"
-	a, out, root := wizardApp(t, script)
+	a, out, root := addTest(t, script)
 	os.MkdirAll(filepath.Join(root, "services", "dup"), 0o755)
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
-	if err != nil {
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if args.Name != "x" || args.Image != "docker.io/library/nginx:1" || args.Port != 80 {
-		t.Fatalf("args: %+v", args)
+	wantIn(t, read(t, root, "services", "x", "compose.yml"), "image: docker.io/library/nginx:1", `"om.egress=ok.example.org"`, `"om.cpus=0.5"`)
+	wantIn(t, out.String(), "lowercase letters, digits and - only", "dup already exists here", "no spaces, quotes", "port number from 1 to 65535", "is not a host name", "number with k, m or g", "number above 0")
+}
+
+func TestFlagsAnswerTheirQuestionsAndCancelChangesNothing(t *testing.T) {
+	a, out, root := addTest(t, "1\n1\n")
+	if err := a.cmdAdd(root, Namespace{"name": "api", "interactive": true, "image": "docker.io/library/nginx:1", "port": 80, "public": true}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, msg := range []string{"lowercase letters, digits and - only", "dup already exists here", "no spaces, quotes", "port number from 1 to 65535", "is not a host name", "number with k, m or g", "number above 0"} {
-		if !strings.Contains(out.String(), msg) {
-			t.Errorf("never said %q", msg)
+	wantIn(t, read(t, root, "services", "api", "compose.yml"), "dashboard.scope=public", "image: docker.io/library/nginx:1")
+	if strings.Contains(out.String(), "Name (") || strings.Contains(out.String(), "What are you adding?") || strings.Contains(out.String(), "Image (") {
+		t.Errorf("asked what the flags already said:\n%s", out)
+	}
+	for _, script := range []string{"1\n3\napi\n1\ndocker.io/library/nginx:1\n80\n3\n", "1\n3\napi\n"} { // Cancel; the input ends mid-way
+		a, out, root = addTest(t, script)
+		if err := a.cmdAdd(root, Namespace{}); err == nil || !strings.Contains(out.String(), "Cancelled: nothing was written.") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if _, err := os.Stat(filepath.Join(root, "services")); err == nil {
+			t.Fatal("a cancelled add wrote services/")
 		}
 	}
 }
 
-func TestFlagsAnswerTheirQuestionsAndCancelChangesNothing(t *testing.T) {
-	a, out, root := wizardApp(t, "1\n")
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{Name: "api", Image: "docker.io/library/nginx:1", Port: 80, Public: true})
-	if err != nil || args.Name != "api" || !args.Public {
-		t.Fatalf("%+v %v", args, err)
-	}
-	if strings.Contains(out.String(), "Name (") || strings.Contains(out.String(), "What are you adding?") || strings.Contains(out.String(), "Image") {
-		t.Errorf("asked what the flags already said:\n%s", out)
-	}
-	a, _, root = wizardApp(t, "api\n1\n2\n1\ndocker.io/library/nginx:1\n80\n3\n") // 3 = Cancel
-	if _, err := a.addWizard(root, "ws", scaffold.AddArgs{}); !errors.Is(err, wizard.ErrCancelled) {
-		t.Fatalf("cancel: %v", err)
-	}
-	a, _, root = wizardApp(t, "api\n") // the input ends mid-way
-	if _, err := a.addWizard(root, "ws", scaffold.AddArgs{}); !errors.Is(err, wizard.ErrCancelled) {
-		t.Fatalf("end of input: %v", err)
-	}
-	if entries, _ := os.ReadDir(root); len(entries) != 0 {
-		t.Fatalf("the wizard wrote %v", entries)
-	}
-}
-
 func TestTheImageSuggestsItsPortAndDataFolders(t *testing.T) {
-	a, out, root := wizardApp(t, "db\n1\n2\n2\ndocker.io/library/postgres:16\n\ny\n1\n") // name, TCP, image, Enter takes the port, yes to volumes, create
+	a, out, root := addTest(t, "1\n3\ndb\n2\ndocker.io/library/postgres:16\n\n\n1\n") // TCP; Enter takes the port and the folders
 	a.RunIn = func(cmd []string, dir string, env []string) state.Result {
 		return state.Result{Stdout: `{"ExposedPorts":{"5432/tcp":{}},"Volumes":{"/var/lib/postgresql/data":{}},"User":"postgres"}`}
 	}
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
-	if err != nil {
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if args.Port != 5432 || len(args.Volumes) != 1 || args.Volumes[0] != "db-data:/var/lib/postgresql/data" {
-		t.Fatalf("%+v\n%s", args, out)
-	}
-	if !strings.Contains(out.String(), "db-data:/var/lib/postgresql/data") || !strings.Contains(out.String(), "managed volumes") {
-		t.Errorf("summary:\n%s", out)
-	}
+	wantIn(t, read(t, root, "services", "db", "compose.yml"), `- "5432"`, "db-data:/var/lib/postgresql/data", `"om.tcp=5432"`)
 }
 
 func TestAnImageNotHereIsOnlyDownloadedWhenYouSayYes(t *testing.T) {
 	var pulled bool
+	var out *bytes.Buffer
 	run := func(cmd []string, dir string, env []string) state.Result {
+		if strings.Contains(out.String(), "About to run") {
+			return state.Result{Code: 127} // what om add does after the questions (the lock) is not the suggestion
+		}
 		switch {
 		case len(cmd) > 2 && cmd[1] == "image":
 			if pulled {
@@ -185,85 +177,115 @@ func TestAnImageNotHereIsOnlyDownloadedWhenYouSayYes(t *testing.T) {
 			return state.Result{Code: 125}
 		case len(cmd) > 1 && cmd[1] == "pull":
 			pulled = true
+			return state.Result{}
 		}
-		return state.Result{}
+		return state.Result{Code: 127}
 	}
-	a, _, root := wizardApp(t, "blog\n1\n2\n1\ndocker.io/library/ghost:5\nn\n2368\n1\n") // no to the download: no suggestions
+	a, o, root := addTest(t, "1\n3\nblog\n1\ndocker.io/library/ghost:5\nn\n2368\n1\n") // no to the download: no suggestions
+	out = o
 	a.RunIn = run
-	if _, err := a.addWizard(root, "ws", scaffold.AddArgs{}); err != nil || pulled {
-		t.Fatalf("pulled without being asked: %v %v", pulled, err)
+	if err := a.cmdAdd(root, Namespace{}); err != nil || pulled {
+		t.Fatalf("pulled without being asked: %v %v\n%s", pulled, err, out)
 	}
-	a, out, root := wizardApp(t, "blog\n1\n2\n1\ndocker.io/library/ghost:5\ny\n\n1\n")
+	a, out, root = addTest(t, "1\n3\nblog\n1\ndocker.io/library/ghost:5\ny\n\n1\n")
 	a.RunIn = run
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
-	if err != nil || !pulled || args.Port != 2368 {
-		t.Fatalf("%v %v %+v\n%s", pulled, err, args, out)
+	if err := a.cmdAdd(root, Namespace{}); err != nil || !pulled {
+		t.Fatalf("%v %v\n%s", pulled, err, out)
 	}
+	wantIn(t, read(t, root, "services", "blog", "compose.yml"), `- "2368"`)
 }
 
 func TestDataSettingsSecretsAndAHealthCheckEndUpInTheCompose(t *testing.T) {
-	script := strings.Join([]string{
-		"app", "1", "2", "1", "docker.io/library/ghost:5", "2368",
-		"2",                             // customise more
-		"7", "1", "/var/lib/ghost", "2", // data: add one, done (the list now has a Remove entry, so Done is 3)
-	}, "\n")
-	_ = script
-	a, out, root := wizardApp(t, strings.Join([]string{
-		"app", "1", "2", "1", "docker.io/library/ghost:5", "2368",
-		"2",
-		"7", "1", "/var/lib/ghost", "3", // data
-		"8", "1", "url=http://x", // settings: a bad one is refused ...
-		"1", "URL=http://x", //   ... a good one
-		"1", "DB_PASSWORD=hunter2", "y", //   a password goes to a secret
-		"2", "api_token", "API_TOKEN_FILE", //   a secret by name
-		"4",                  // done
+	a, out, root := addTest(t, strings.Join([]string{
+		"1", "3", "app", "1", "docker.io/library/ghost:5", "2368",
+		"2",                       // customise more
+		"7", "/var/lib/ghost", "", // data
+		"8", "url=http://x", "DB_PASSWORD=hunter2", "URL=http://x", "", // settings: a bad name and a password are refused
+		"db_password=DB_PASSWORD_FILE", "api_token", "", //   secrets
 		"9", "3", "ls /data", // health: a command
 		"10", // done
 		"1",
 	}, "\n")+"\n")
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
-	if err != nil {
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if len(args.Volumes) != 1 || args.Health != "ls /data" || len(args.Secrets) != 2 {
-		t.Fatalf("%+v\n%s", args, out)
-	}
-	_, compose := plan(t, args, root)
-	for _, want := range []string{"app-data:/var/lib/ghost", `"URL=http://x"`, `"DB_PASSWORD_FILE=/run/secrets/db_password"`, `"API_TOKEN_FILE=/run/secrets/api_token"`,
-		"- db_password", "file: ./secrets/api_token", `["CMD-SHELL", "ls /data"]`, "volumes:\n  app-data:"} {
-		if !strings.Contains(compose, want) {
-			t.Errorf("compose lacks %q:\n%s", want, compose)
-		}
-	}
+	compose := read(t, root, "services", "app", "compose.yml")
+	wantIn(t, compose, "app-data:/var/lib/ghost", `"URL=http://x"`, `"DB_PASSWORD_FILE=/run/secrets/db_password"`,
+		"- api_token", "file: ./secrets/db_password", `["CMD-SHELL", "ls /data"]`, "volumes:\n  app-data:")
 	if strings.Contains(compose, "hunter2") {
 		t.Error("the password reached the compose file")
 	}
-	if !strings.Contains(out.String(), "om secrets set app/db_password") {
-		t.Errorf("no hint to set the secret:\n%s", out)
-	}
+	wantIn(t, out.String(), "DB_PASSWORD looks like a secret", "om secrets set app/db_password")
 }
 
 func TestKeepingDataAndReachingTheInternetNeedsTheWaiverAndSaysSo(t *testing.T) {
-	a, out, root := wizardApp(t, strings.Join([]string{"app", "1", "2", "1", "docker.io/library/ghost:5", "2368", "2", "7", "1", "/data", "3", "2", "2", "10", "1"}, "\n")+"\n")
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
-	if err != nil {
+	a, out, root := addTest(t, strings.Join([]string{"1", "3", "app", "1", "docker.io/library/ghost:5", "2368", "2", "7", "/data", "", "2", "2", "10", "1"}, "\n")+"\n")
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	found := false
-	for _, kv := range args.Extra {
-		found = found || kv.Key == "om.policy.allow" && kv.Value == "egress"
+	wantIn(t, read(t, root, "services", "app", "compose.yml"), `"om.policy.allow=egress"`, `"om.egress=learn"`)
+	wantIn(t, out.String(), "--label om.policy.allow=egress")
+}
+
+func TestAScriptIsAFolderAndNamesWithATemplateEach(t *testing.T) {
+	a, out, root := addTest(t, "2\nbackups\nnightly\nweekly\n\n1\nCopies the photos away\n1\n")
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
 	}
-	if !found || !strings.Contains(out.String(), "Waiver") {
-		t.Fatalf("%+v\n%s", args.Extra, out)
+	for _, n := range []string{"nightly", "weekly"} {
+		text := read(t, root, "scripts", "backups", n+".sh")
+		wantIn(t, text, "#!/usr/bin/env bash\n# Copies the photos away\n", "set -euo pipefail")
+		if st, _ := os.Stat(filepath.Join(root, "scripts", "backups", n+".sh")); st.Mode()&0o100 == 0 {
+			t.Errorf("%s is not executable", n)
+		}
+	}
+	wantIn(t, out.String(), "same as: om add --script", "om add --script nightly --script weekly --folder backups --lang bash --desc 'Copies the photos away'", "om run backups/nightly")
+	// the same without questions, in other languages; a name taken in that folder is refused
+	b, bout, _ := addTest(t, "")
+	b.Interactive = false
+	if err := b.cmdAdd(root, Namespace{"script": []string{"tidy"}, "folder": "backups", "lang": "python"}); err != nil {
+		t.Fatalf("%v\n%s", err, bout)
+	}
+	wantIn(t, read(t, root, "scripts", "backups", "tidy.py"), "#!/usr/bin/env python3\n\"\"\"tidy: say what it does", "sys.exit(main())")
+	if err := b.cmdAdd(root, Namespace{"script": []string{"nightly"}, "folder": "backups", "lang": "powershell"}); err == nil {
+		t.Fatal("a name already in that folder was written again")
+	}
+	if err := b.cmdAdd(root, Namespace{"script": []string{"x"}, "folder": "../out"}); err == nil {
+		t.Fatal("a folder outside scripts/ was accepted")
 	}
 }
 
-func TestEquivalentCommandRebuildsTheSameService(t *testing.T) {
-	args := scaffold.AddArgs{Name: "app", Image: "docker.io/library/ghost:5", Port: 2368, Public: true, Volumes: []string{"app-data:/var/lib/ghost"},
-		Env: []scaffold.KV{{Key: "URL", Value: "http://x y"}, {Key: "TOKEN_FILE", Value: "/run/secrets/token"}}, Secrets: []string{"token"}, Health: "ls /data",
-		Extra: []scaffold.KV{{Key: "om.mem", Value: "256m"}}}
-	want := "om add app --image docker.io/library/ghost:5 --port 2368 --public --data /var/lib/ghost --env 'URL=http://x y' --secret token --health 'ls /data' --label om.mem=256m"
-	if got := equivalentAdd(args); got != want {
-		t.Fatalf("got  %s\nwant %s", got, want)
+func TestAProjectRunsInAContainerOrOnThisMachine(t *testing.T) {
+	// on this machine: its folder, and a start script that runs the command there
+	a, out, root := addTest(t, "3\nsite\n2\nnpm run dev\n1\n1\n")
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
 	}
+	if st, err := os.Stat(filepath.Join(root, "projects", "site")); err != nil || !st.IsDir() {
+		t.Fatal("no projects/site")
+	}
+	wantIn(t, read(t, root, "scripts", "projects", "site.sh"), `cd "${WORKSPACE_ROOT:?run it with om run}/projects/site"`, "exec npm run dev")
+	wantIn(t, out.String(), "om add site --project --start 'npm run dev' --host --lang bash", "om run projects/site")
+	// in a container, built from its own Dockerfile
+	a, out, root = addTest(t, "3\napi\n1\n2\n9000\n1\n")
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	wantIn(t, read(t, root, "projects", "api", "compose.yml"), "    build: .\n", `- "9000"`, "cap_drop:")
+	wantIn(t, read(t, root, "projects", "api", "Dockerfile"), "FROM "+scaffold.DockerfileBase, "EXPOSE 9000")
+	// in a container, an image you pick with the code mounted
+	a, out, root = addTest(t, "3\nweb\n1\n3\ndocker.io/library/node:24-alpine\n3000\nnpm run dev\n1\n")
+	if err := a.cmdAdd(root, Namespace{}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	wantIn(t, read(t, root, "projects", "web", "compose.yml"), "working_dir: /app", `command: ["sh", "-c", "npm run dev"]`, "- ./:/app:Z")
+}
+
+func TestSecretsNameTheirSettingAndHealthHTTPUsesThePort(t *testing.T) {
+	a, out, root := addTest(t, "")
+	a.Interactive = false
+	if err := a.cmdAdd(root, Namespace{"name": "db", "image": "docker.io/library/postgres:16", "port": 5432, "secret": []string{"pw=POSTGRES_PASSWORD_FILE"}, "health": "http"}); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	wantIn(t, read(t, root, "services", "db", "compose.yml"), `"POSTGRES_PASSWORD_FILE=/run/secrets/pw"`, "- pw", "http://127.0.0.1:5432/")
 }

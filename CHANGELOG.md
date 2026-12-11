@@ -7,6 +7,21 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### `om add`: an app, a script or your own code, in the terminal and the panel alike (2026-12-11)
+- `om add` asks first what you are adding. **An app or service**: by a chat AI, from the catalog, step by step, from a
+  compose file, a `docker run` line or a git repository. **A script**: a folder in `scripts/`, one or more names, a
+  language and a description, each written from a template (`--script NAME`, repeatable, `--folder`, `--lang
+  bash|sh|python|powershell`). **Your own code**: in a container (Node.js, a Dockerfile om builds with `--build`, or an
+  image with your code mounted and `--start` as its command) or on this machine (`--host`: the folder and a start
+  script).
+- Each choice says the flags it stands for and the summary says the whole command, so the questions teach the
+  command. Customise more now also covers data folders, settings, secrets and the health check.
+- The questions are one description (`internal/flow`) that the terminal and the panel both draw: the panel's
+  **Add a service** sheet is replaced by **Add…**, with every option of the command. A test fails when an `om add`
+  option has no question, so the panel follows the command.
+- `--secret name=SETTING` also sets the setting to the secret's file; `--health http` checks the service's web page;
+  `--ai --about TEXT` and `--ai --from FILE` let a script ask for the request and hand the answer back.
+
 ### A scheduled script that succeeds says so (2026-12-11)
 - A script scheduled with `om schedule` that exits 0 now ends with "finished" in its terminal window and sends no
   "om scheduled script failed" notification: `om run` reported every exit code, 0 included, as an error.

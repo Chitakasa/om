@@ -70,11 +70,29 @@ func TestTheRequestEndsWithWhatItRuns(t *testing.T) {
 	}
 }
 
-func TestTheWizardHandsAFullAppToTheAI(t *testing.T) {
-	a, _, root := wizardApp(t, "photos\n1\n1\n")
-	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
-	if !errors.Is(err, errUseAI) || args.Name != "photos" {
-		t.Fatalf("%v %+v", err, args)
+func TestTheAIPathTakesADescriptionAndLaterTheAnswer(t *testing.T) {
+	a, out, root := addTest(t, "")
+	a.Interactive, a.D.Home = false, "../.."
+	// first the request, with what the app is; then the AI's answer as a file, refused while om would refuse it
+	if err := a.cmdAdd(root, Namespace{"name": "photos", "ai": true, "about": "Immich, for ~/Pictures"}); err != nil {
+		t.Fatal(err)
+	}
+	wantIn(t, out.String(), "Write a compose.yml for om", "Its name in om: photos", "Immich, for ~/Pictures")
+	answer := filepath.Join(t.TempDir(), "answer.md")
+	os.WriteFile(answer, []byte("Sure:\n```yaml\nservices:\n  app:\n    image: docker.io/x/app:1.0\n    privileged: true\n```\n"), 0o644)
+	a.RunIn = func(cmd []string, dir string, env []string) state.Result {
+		if len(cmd) > 2 && cmd[len(cmd)-2] == "--format" || strings.Contains(strings.Join(cmd, " "), "config") {
+			return state.Result{Stdout: `{"services":{"app":{"image":"docker.io/x/app:1.0","privileged":true}}}`}
+		}
+		return state.Result{Code: 127}
+	}
+	out.Reset()
+	if err := a.cmdAdd(root, Namespace{"name": "photos", "ai": true, "from": answer, "yes": true}); err == nil {
+		t.Fatalf("a privileged answer was kept:\n%s", out)
+	}
+	wantIn(t, out.String(), "Nothing was added", "om would not take the compose.yml you wrote")
+	if _, err := os.Stat(filepath.Join(root, "services", "photos")); err == nil {
+		t.Fatal("the refused answer was left in services/")
 	}
 }
 
@@ -220,7 +238,7 @@ func TestAIIsNotMixedWithOtherSources(t *testing.T) {
 	a, _, root := wizardApp(t, "")
 	os.MkdirAll(filepath.Join(root, ".om"), 0o755)
 	os.WriteFile(filepath.Join(root, ".om", "config.json"), []byte(`{"workspace_id":"ws"}`), 0o644)
-	err := a.cmdAdd(root, Namespace{"name": "x", "ai": true, "from": "y"})
+	err := a.cmdAdd(root, Namespace{"name": "x", "ai": true, "run": "docker run nginx"})
 	if err == nil || !strings.Contains(err.Error(), "--ai lets a chat AI") {
 		t.Fatalf("%v", err)
 	}
