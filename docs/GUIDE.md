@@ -220,26 +220,24 @@ are adding:
   or on this machine (`--host`): the folder and a start script `scripts/projects/<name>.sh` that runs your start command
   there, for `om run projects/<name>`.
 
-Then a summary with *Go ahead*, *Customise more* or *Cancel*. Customise covers who can reach it (and from which
+Then the command it amounts to, with *Go ahead*, *Customise more* or *Cancel* (a chat AI, a compose file, a `docker run`
+line and a git repository go straight on and show what they change instead). Customise covers who can reach it (and from which
 addresses), outbound traffic (nothing, learn, only these hosts, the internet), memory and CPU, updates, logging, the
 dashboard card and, for a container you describe, its data folders, settings, secrets and health check. Enter takes the
-default, Ctrl-D cancels, bad answers are asked again, and nothing is written until you confirm. Each answer shows the
-label it writes (`om.egress=learn`, `om.mem=256m`, …), each choice the flags it stands for (`same as: om add <name> --project …`),
-and the summary the whole command, so the next time needs no questions; flags you pass answer their own question.
+default, Ctrl-D cancels, bad answers are asked again, and nothing is written until you confirm. Each choice shows the
+flags it stands for (`same as: om add <name> --project …`) and the end the whole command, labels included, so the next
+time needs no questions; flags you pass answer their own question.
 The panel's **Add…** asks the same questions: both are drawn from one description of `om add`, so a new option
 appears in both.
 
 **Let a chat AI write it.** For a real app (several containers, settings, folders), pick *Describe it, a chat AI writes it*,
-the first answer of `om add` for an app, or run `om add NAME --ai`. om asks what it should run (one line, or Enter to say it in
-the chat), then copies a short request to the clipboard: a link to om's rules and a template with every om label
-already in it, commented out (`om docs compose-rules`, at the commit your om was built from), and your description at
-the end. For an AI that cannot open links, `r` copies the rules themselves instead. Paste it into any chat AI, click
-*Copy* on its answer and press Enter: om reads the answer from the clipboard (or type the path of a file you saved),
-then checks and shows it like `--from` below. If om would refuse it, or you want something changed, *Ask the AI to change it* copies what om said and your
-wishes for the AI; paste, copy the new answer, Enter. The AI's file has the same layout as one `om add` writes, so you
-can finish it by hand later by uncommenting lines. om sends nothing anywhere itself; keep passwords and keys out of the
-chat. Without a terminal, `om add NAME --ai` prints the request. Copying needs wl-clipboard, xclip or xsel on Linux
-(macOS and Windows have their own); without one, om prints the request and asks the terminal to copy it.
+the first answer of `om add` for an app, or run `om add NAME --ai`. om copies a short request to the clipboard (a link to
+om's rules and a template with every om label commented out, at the commit your om was built from, and the app's name).
+Paste it into any chat AI, say what the app is, save the compose.yml it writes and give om its path (a saved chat answer
+works too). om checks and shows it like `--from` below. If om would refuse it, the request to fix it is copied: paste it
+into the same chat, save the new file and give its path. om sends nothing anywhere itself; keep passwords and keys out of
+the chat. Without a terminal, `om add NAME --ai` prints the request and `--ai --from FILE` takes the answer. Copying needs
+wl-clipboard, xclip or xsel on Linux (macOS and Windows have their own); without one, om prints the request.
 
 **Bring in what you already have.** `om add --from ./myapp` (a folder with a compose file, or the file itself) copies it to
 `services/<name>` and makes only the edits om needs, shown line by line before anything is kept:

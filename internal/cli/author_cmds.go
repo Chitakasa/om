@@ -231,9 +231,6 @@ func (a *App) addNow(root, wsID string, ns Namespace, asked bool) error {
 	if ns.Bool("host") {
 		return a.addHostProject(root, ns)
 	}
-	if ns.Str("about") != "" && !ns.Bool("ai") {
-		return Die("--about goes with --ai")
-	}
 	var app *scaffold.App
 	if ns.Str("app") != "" {
 		x, err := fillFromApp(ns)

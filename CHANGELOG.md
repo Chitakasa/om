@@ -14,26 +14,25 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   bash|sh|python|powershell`). **Your own code**: in a container (Node.js, a Dockerfile om builds with `--build`, or an
   image with your code mounted and `--start` as its command) or on this machine (`--host`: the folder and a start
   script).
-- Each choice says the flags it stands for and the summary says the whole command, so the questions teach the
+- Each choice says the flags it stands for and the end shows the whole command, so the questions teach the
   command. Customise more now also covers data folders, settings, secrets and the health check.
 - The questions are one description (`internal/flow`) that the terminal and the panel both draw: the panel's
   **Add a service** sheet is replaced by **Add…**, with every option of the command. A test fails when an `om add`
   option has no question, so the panel follows the command.
 - `--secret name=SETTING` also sets the setting to the secret's file; `--health http` checks the service's web page;
-  `--ai --about TEXT` and `--ai --from FILE` let a script ask for the request and hand the answer back.
+  `--ai` and `--ai --from FILE` let a script ask for the request and hand the answer back.
+- The chat AI path is short: om copies the request, asks for the path of the compose.yml the AI wrote and shows what it
+  changes. It no longer asks what the app is, prints the request, reads the clipboard or asks what to change.
 
 ### A scheduled script that succeeds says so (2026-12-11)
 - A script scheduled with `om schedule` that exits 0 now ends with "finished" in its terminal window and sends no
   "om scheduled script failed" notification: `om run` reported every exit code, 0 included, as an error.
 
 ### `om add --ai`: a chat AI writes the compose file, om checks it (2026-12-11)
-- `om add` (and `om add NAME` alone, on a terminal) asks first whether you add an app or your own code, then for an
-  app whether a chat AI writes its compose file (the default) or you build it step by step. With the AI, or `om add NAME --ai`: om
-  asks what the app is, copies a short request for any chat AI (a link to om's rules and template at the commit om was
-  built from, and your description; `r` copies the rules themselves, for an AI that cannot open links), reads the
-  answer back from the clipboard or a file, and checks and shows it like `om add --from`. *Ask the AI to change it* copies what om would refuse, and your
-  wishes, for the AI. om calls no AI itself. Without a terminal, `--ai` prints the request. `om add NAME` alone, which
-  makes the small nginx example, ends with a line saying how to get a full app instead.
+- `om add NAME --ai`, or the first answer for an app in `om add`: om copies a short request for any chat AI (a link to
+  om's rules and template at the commit om was built from, and the app's name), takes the file the AI wrote, and checks
+  and shows it like `om add --from`. A file om would refuse gets a request to fix it, copied for the AI. om calls no AI
+  itself. `om add NAME` alone, which makes the small nginx example, ends with a line saying how to get a full app instead.
 - `docs/COMPOSE-RULES.md` now holds a template in the same layout and label form as the file `om add` writes, with
   every om label commented out, so a file from the AI can be finished by hand by uncommenting lines. In an app with
   several containers the label menu is written once, in the first service.

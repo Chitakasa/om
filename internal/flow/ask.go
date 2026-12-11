@@ -43,7 +43,7 @@ func (k Asker) Walk(steps []Step, ans Answers, fixed map[string]bool) error {
 		if !Holds(s.When, ans) || s.Kind == Section {
 			continue
 		}
-		if !fixed[s.ID] {
+		if !fixed[s.ID] && !s.Panel {
 			if err := k.ask(s, ans); err != nil {
 				return err
 			}

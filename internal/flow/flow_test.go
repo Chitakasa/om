@@ -61,20 +61,6 @@ func TestPrefillPicksTheBranchTheFlagsBelongTo(t *testing.T) {
 	}
 }
 
-func TestSummarySaysUnopenedSectionsNothing(t *testing.T) {
-	f := sample()
-	rows := f.Summary(Answers{"what": "app", "name": "x", "kind": "web"})
-	for _, r := range rows {
-		if r.Ask == "Out" {
-			t.Fatalf("an unopened section was summarised: %+v", rows)
-		}
-	}
-	rows = f.Summary(Answers{"what": "app", "name": "x", "kind": "web", "egress": "learn"})
-	if r := rows[len(rows)-1]; r.Ask != "Out" || r.Label != "om.egress=learn" {
-		t.Fatalf("%+v", rows)
-	}
-}
-
 func TestTheTerminalWalksChoicesListsAndSections(t *testing.T) {
 	f := sample()
 	var out bytes.Buffer
@@ -88,6 +74,7 @@ func TestTheTerminalWalksChoicesListsAndSections(t *testing.T) {
 		},
 		Command: func(a Answers) string { return "om add …" }}
 	f.Steps[0].Options[0].Then[0].Check = "x"
+	f.Steps = append(f.Steps, Step{ID: "pasted", Kind: File, Ask: "Panel only", Panel: true})
 	ans := Answers{}
 	if err := k.Walk(f.Steps, ans, nil); err != nil {
 		t.Fatal(err)
@@ -97,6 +84,9 @@ func TestTheTerminalWalksChoicesListsAndSections(t *testing.T) {
 	}
 	if err := k.Customise(Sections(f.Steps, ans), ans); err != nil { // More: Out = None, data /d, cleared, /e; Done
 		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if strings.Contains(out.String(), "Panel only") {
+		t.Error("a panel-only step was asked on the terminal")
 	}
 	if ans["data"] != "/e" || !strings.Contains(out.String(), "not that") || !strings.Contains(out.String(), "same as: om add …") {
 		t.Fatalf("%v\n%s", ans, out.String())

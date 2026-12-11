@@ -323,4 +323,3 @@ details>summary{cursor:pointer;padding:10px 0}
 .flow-section[open] summary{margin-bottom:10px}
 .help.hot{color:var(--bad)}
 .flow-line{white-space:pre-wrap;overflow-wrap:anywhere}
-.flow-sum{margin-top:8px}

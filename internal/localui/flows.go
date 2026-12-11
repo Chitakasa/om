@@ -94,14 +94,14 @@ func (s *Server) flowRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, found)
 	}))
-	// args: the answers as the command's run request, with the summary in words and the command line so far.
+	// args: the answers as the command's run request, with the command line so far.
 	mux.HandleFunc("POST /api/flow/args", s.api(func(w http.ResponseWriter, r *http.Request) {
 		req, f, ok := s.readFlow(w, r)
 		if !ok {
 			return
 		}
 		args := f.Args(req.Answers)
-		writeJSON(w, map[string]any{"op": f.Command, "args": args, "summary": f.Summary(req.Answers), "command": s.lineOf(f.Command, args)})
+		writeJSON(w, map[string]any{"op": f.Command, "args": args, "command": s.lineOf(f.Command, args)})
 	}))
 }
 

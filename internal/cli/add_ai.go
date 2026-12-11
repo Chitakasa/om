@@ -12,14 +12,12 @@ import (
 	"github.com/Chitakasa/om/internal/wizard"
 )
 
-// `om add --ai`: om has no AI of its own. It hands the user a request for any chat AI (om's rules for a compose file,
-// as this om knows them, and what the app is), reads the AI's answer back from the clipboard or a file, and brings it
-// in like `om add --from`: staged, edited, checked against the policy and shown before anything is kept. The answer is
-// untrusted text like any other compose file someone else wrote.
+// `om add --ai`: om has no AI of its own. It copies a request for any chat AI (where om's rules for a compose file are,
+// and the app's name), asks for the file the AI wrote, and brings it in like `om add --from`: staged, edited, checked
+// against the policy and shown before anything is kept. The answer is untrusted text like any other compose file
+// someone else wrote.
 
-var (
-	errAskAI = errors.New("ask the AI") // the import's "Ask the AI to change it"
-)
+var errAskAI = errors.New("ask the AI") // the import: om would refuse the AI's file
 
 // rulesURL is where the rules of this om are published: at the commit it was built from, so the AI reads the labels
 // this version knows; at main for a build with local changes or none recorded.
@@ -31,54 +29,24 @@ func (a *App) rulesURL() string {
 	return "https://raw.githubusercontent.com/Chitakasa/om/" + ref + "/docs/COMPOSE-RULES.md"
 }
 
-// errFullRules: the user asked for the rules themselves, for an AI that cannot open links.
-var errFullRules = errors.New("the full rules")
-
-// aboutPlaceholder stands under "What it runs" when the user describes the app in the chat instead.
+// aboutPlaceholder ends the request: the user says what the app is in the chat.
 const aboutPlaceholder = "(Describe the app here: what it is, its website or image if you know it, which of your folders it uses, and whether it needs the internet.)"
 
-// rulesText is docs/COMPOSE-RULES.md of this om, so the AI writes only labels this version knows.
-func (a *App) rulesText() (string, error) {
-	for _, d := range a.docFiles() {
-		if d.name == "compose-rules" {
-			b, err := os.ReadFile(d.path)
-			return string(b), err
-		}
-	}
-	return "", errors.New("om's rules for a chat AI (docs/COMPOSE-RULES.md) are missing from this install: run `om upgrade`")
+// aiRequest is what the user pastes into a chat AI: where the rules and the template are, then what to write.
+func aiRequest(link, name string) string {
+	return "Write a compose.yml for om. First read its rules and the template to fill in: " + link + "\n" +
+		"Follow them exactly: return the whole template with every commented line kept, and reply with only the\n" +
+		"finished file, in one code block. If you cannot open the link, say so and stop: do not guess the rules.\n" +
+		"\n## What it runs\n\nIts name in om: " + name + "\n\n" + aboutPlaceholder + "\n"
 }
 
-// aiRequest is what the user pastes into a chat AI: where the rules and the template are (or, for an AI that cannot
-// open links, the rules themselves), then what to write, last so the user can add to it.
-func aiRequest(rules, name, about string) string {
-	if about = strings.TrimSpace(about); about == "" {
-		about = aboutPlaceholder
-	}
-	if strings.HasPrefix(rules, "https://") {
-		rules = "Write a compose.yml for om. First read its rules and the template to fill in: " + rules + "\n" +
-			"Follow them exactly: return the whole template with every commented line kept, and reply with only the\n" +
-			"finished file, in one code block. If you cannot open the link, say so and stop: do not guess the rules."
-	}
-	return strings.TrimRight(rules, "\n") + "\n\n## What it runs\n\nIts name in om: " + name + "\n\n" + about + "\n"
-}
-
-// aiFixRequest asks the AI for a new version of its file: what om would refuse, and what the user wants changed.
-func aiFixRequest(link, file string, problems []string, wish string) string {
+// aiFixRequest asks the AI for a new version of its file: what om would refuse.
+func aiFixRequest(link, file string, problems []string) string {
 	var b strings.Builder
-	if len(problems) > 0 {
-		b.WriteString("om would not take the compose.yml you wrote as it is.")
-	} else {
-		b.WriteString("The user wants a change to the compose.yml you wrote.")
-	}
-	b.WriteString(" Change only that, keep the rest, follow the same rules (" + link + "), and reply with the whole file in one code block.\n")
-	if len(problems) > 0 {
-		b.WriteString("\nom said:\n")
-		for _, p := range problems {
-			b.WriteString("- " + p + "\n")
-		}
-	}
-	if wish = strings.TrimSpace(wish); wish != "" {
-		b.WriteString("\nThe user wants: " + wish + "\n")
+	b.WriteString("om would not take the compose.yml you wrote as it is. Change only that, keep the rest, follow the same rules (" +
+		link + "), and reply with the whole file in one code block.\n\nom said:\n")
+	for _, p := range problems {
+		b.WriteString("- " + p + "\n")
 	}
 	b.WriteString("\nYour file was:\n\n```yaml\n" + strings.TrimRight(file, "\n") + "\n```\n")
 	return b.String()
@@ -122,126 +90,86 @@ func extractCompose(text string) string {
 	return ""
 }
 
-// clipboard is a program pair that copies text to the desktop's clipboard and reads it back.
-type clipboard struct{ copy, paste []string }
-
-func (a *App) clipboards() []clipboard {
+// copyCommands are the programs that put their input on the desktop's clipboard, best first.
+func (a *App) copyCommands() [][]string {
 	have := func(n string) bool { _, err := a.LookPath(n); return err == nil }
-	var c []clipboard
+	var c [][]string
 	switch a.GOOS {
 	case "darwin":
 		if have("pbcopy") {
-			c = append(c, clipboard{[]string{"pbcopy"}, []string{"pbpaste"}})
+			c = append(c, []string{"pbcopy"})
 		}
 	case "windows":
 		if have("powershell") {
-			ps := []string{"powershell", "-NoProfile", "-NonInteractive", "-Command"}
-			c = append(c, clipboard{
-				append(ps[:4:4], "[Console]::InputEncoding=[Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())"),
-				append(ps[:4:4], "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw"),
-			})
+			c = append(c, []string{"powershell", "-NoProfile", "-NonInteractive", "-Command",
+				"[Console]::InputEncoding=[Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())"})
 		}
 	default:
-		if a.Getenv("WAYLAND_DISPLAY") != "" && have("wl-copy") && have("wl-paste") {
-			c = append(c, clipboard{[]string{"wl-copy"}, []string{"wl-paste", "--no-newline"}})
+		if a.Getenv("WAYLAND_DISPLAY") != "" && have("wl-copy") {
+			c = append(c, []string{"wl-copy"})
 		}
 		if a.Getenv("DISPLAY") != "" && have("xclip") {
-			c = append(c, clipboard{[]string{"xclip", "-selection", "clipboard"}, []string{"xclip", "-selection", "clipboard", "-o"}})
+			c = append(c, []string{"xclip", "-selection", "clipboard"})
 		}
 		if a.Getenv("DISPLAY") != "" && have("xsel") {
-			c = append(c, clipboard{[]string{"xsel", "--clipboard", "--input"}, []string{"xsel", "--clipboard", "--output"}})
+			c = append(c, []string{"xsel", "--clipboard", "--input"})
 		}
 	}
 	return c
 }
 
 func (a *App) copyText(s string) bool {
-	for _, c := range a.clipboards() {
-		if a.Feed(c.copy, s) == 0 {
+	for _, c := range a.copyCommands() {
+		if a.Feed(c, s) == 0 {
 			return true
 		}
 	}
 	return false
 }
 
-func (a *App) pasteText() (string, bool) {
-	for _, c := range a.clipboards() {
-		if r := a.Run(c.paste); r.Code == 0 {
-			return r.Stdout, true
-		}
+// handOver puts a request for the AI on the clipboard; with no clipboard program it prints it and asks the terminal to
+// copy it (OSC 52, which many terminals honour).
+func (a *App) handOver(text, then string) {
+	if a.copyText(text) {
+		a.p("\n  \033[32m✓ Request copied.\033[0m %s", then)
+		return
 	}
-	return "", false
-}
-
-// handOver puts a request for the AI on the clipboard, and prints it when show is set (a short one) or when there is
-// no clipboard program; then it asks the terminal to copy it (OSC 52, which many terminals honour).
-func (a *App) handOver(text string, show bool) {
 	rule := strings.Repeat("─", 78)
-	copied := a.copyText(text)
-	if show || !copied {
-		a.p("\n%s\n%s%s", rule, strings.TrimRight(text, "\n"), "\n"+rule)
+	a.p("\n%s\n%s\n%s", rule, strings.TrimRight(text, "\n"), rule)
+	if _, plain := a.Out.(ansiStripper); !plain { // a terminal: no escape sequences otherwise
+		fmt.Fprintf(a.Out, "\033]52;c;%s\a", base64.StdEncoding.EncodeToString([]byte(text)))
 	}
-	if copied {
-		a.p("\n  \033[32m✓ Copied the request for the AI.\033[0m Paste it into any chat AI (ChatGPT, Claude, Gemini, …) and send it.")
-		return
-	}
-	if _, plain := a.Out.(ansiStripper); plain { // not a terminal (or NO_COLOR): no escape sequences
-		a.p("  No clipboard program found (on Linux: wl-clipboard, xclip or xsel): copy the text between the lines,\n" +
-			"  paste it into any chat AI and send it.")
-		return
-	}
-	fmt.Fprintf(a.Out, "\033]52;c;%s\a", base64.StdEncoding.EncodeToString([]byte(text)))
-	a.p("  No clipboard program found (on Linux: wl-clipboard, xclip or xsel). om asked your terminal to copy the text\n" +
-		"  between the lines; if pasting gives nothing, select it and copy it. Paste it into any chat AI and send it.")
+	a.p("  No clipboard program found (on Linux: wl-clipboard, xclip or xsel): copy the text between the lines. %s", then)
 }
 
-// readAnswer waits for the AI's answer: Enter reads the clipboard, or the user types the path of a saved file.
-func (a *App) readAnswer(p *wizard.Prompter, sent string) (string, error) {
+// askAnswer asks for the file the AI wrote (a saved chat answer will do).
+func askAnswer(p *wizard.Prompter) (string, error) {
 	var got string
-	full := false
-	_, err := p.Ask("\nCopy the AI's answer, then press Enter  (or type a file's path; r: the full rules, for an AI that cannot open links)", "", func(s string) string {
-		var text string
-		if s = strings.Trim(s, `"'`); s == "r" || s == "R" {
-			full = true
-			return ""
-		} else if s == "" {
-			t, ok := a.pasteText()
-			switch {
-			case !ok:
-				return "om cannot read the clipboard here: save the answer as a file and type its path."
-			case strings.TrimSpace(t) == strings.TrimSpace(sent):
-				return "The clipboard still holds om's request: copy the AI's answer first, then press Enter."
-			}
-			text = t
-		} else {
-			b, err := os.ReadFile(expandUser(s))
-			if err != nil {
-				return s + ": om cannot read it."
-			}
-			text = string(b)
+	_, err := p.Ask("\nPath of that compose.yml", "", func(s string) string {
+		if s = strings.Trim(s, `"'`); s == "" {
+			return "Type the path of the file (Ctrl-D cancels)."
 		}
-		if got = extractCompose(text); got == "" {
-			return pick(s == "", "The clipboard holds no compose file (no services: line): copy the AI's answer, then press Enter.",
-				"That file holds no compose file (no services: line).")
+		b, err := os.ReadFile(expandUser(s))
+		if err != nil {
+			return s + ": om cannot read it."
+		}
+		if got = extractCompose(string(b)); got == "" {
+			return "That file holds no compose file (no services: line)."
 		}
 		return ""
 	})
-	if err == nil && full {
-		return "", errFullRules
-	}
 	return got, err
 }
 
 // cmdAddAI is `om add --ai`, and the wizard's "a full app you describe".
 func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) error {
 	link := a.rulesURL()
-	about := ns.Str("about")
 	if !a.Interactive {
 		if args.Name == "" {
 			return Die("Usage: om add <name> --ai   (prints the request for a chat AI; in a terminal om guides you through it)")
 		}
 		if ns.Str("from") == "" {
-			a.print(aiRequest(link, args.Name, about))
+			a.print(aiRequest(link, args.Name))
 			fmt.Fprintf(a.Err, "Paste this into a chat AI, then save its answer and run: om add %s --ai --from <the file> --yes\n", args.Name)
 			return nil
 		}
@@ -251,21 +179,9 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 	p := &wizard.Prompter{In: a.In, Out: a.Out}
 	var err error
 	if args.Name == "" {
-		a.p("\033[1mAdd a service\033[0m  (Enter takes the [default]; Ctrl-D cancels; nothing is written until you confirm)\n")
 		if args.Name, err = askServiceName(p, root); err != nil {
 			return cancelled()
 		}
-	}
-	a.p("\n\033[1mA chat AI writes the compose file\033[0m  (any free one: om sends nothing itself, and checks the answer before keeping it)")
-	if about == "" && ns.Str("from") == "" {
-		if about, err = p.Ask("\nWhat should it run? The app, its website, the folders it uses (Enter: describe it in the chat)", "", nil); err != nil {
-			return cancelled()
-		}
-	}
-	sent := aiRequest(link, args.Name, about)
-	first := ns.Str("from") // an answer the user already has: read it first, ask the AI only to fix it
-	if first == "" {
-		a.handOver(sent, true)
 	}
 	tmp, err := os.MkdirTemp("", "om-ai-")
 	if err != nil {
@@ -274,27 +190,19 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 	defer os.RemoveAll(tmp)
 	file := filepath.Join(tmp, "compose.yml")
 	ns["ai"], ns["from_label"] = true, "the chat AI's answer"
+	next := ns.Str("from") // a file the user already has: read it first, ask the AI only to fix it
+	if next == "" {
+		a.handOver(aiRequest(link, args.Name), "Paste it into a chat AI, say what the app is, and save the compose.yml it writes.")
+	}
 	for {
 		var answer string
-		if first != "" {
-			b, rerr := os.ReadFile(expandUser(first))
+		if next != "" {
+			b, rerr := os.ReadFile(expandUser(next))
 			if rerr != nil {
 				return Die("%s", rerr)
 			}
-			answer, first = extractCompose(string(b)), ""
-		} else {
-			answer, err = a.readAnswer(p, sent)
-		}
-		if errors.Is(err, errFullRules) {
-			rules, rerr := a.rulesText()
-			if rerr != nil {
-				return Die("%s", rerr)
-			}
-			sent = aiRequest(rules, args.Name, about)
-			a.handOver(sent, false)
-			continue
-		}
-		if err != nil {
+			answer, next = extractCompose(string(b)), ""
+		} else if answer, err = askAnswer(p); err != nil {
 			return cancelled()
 		}
 		if err := os.WriteFile(file, []byte(answer), 0o600); err != nil {
@@ -310,24 +218,10 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 		case errors.Is(err, errAskAI):
 			problems = s.problems
 		default:
-			a.p("\n  \033[31mom cannot use this answer:\033[0m %s\n", err)
-			i, cerr := p.Choose("What next?", []wizard.Option{{Label: "Ask the AI to fix it", Hint: "copies what om said, for the AI"}, {Label: "Cancel"}}, 0)
-			if cerr != nil || i == 1 {
-				return cancelled()
-			}
+			a.p("\n  \033[31mom cannot use this file:\033[0m %s", err)
 			problems = []string{err.Error()}
 		}
-		wish, err := p.Ask(pick(len(problems) > 0, "\nAnything else to change? (Enter: only what om said)", "\nWhat should change?"), "", func(s string) string {
-			if s == "" && len(problems) == 0 {
-				return "Say what the AI should change."
-			}
-			return ""
-		})
-		if err != nil {
-			return cancelled()
-		}
-		sent = aiFixRequest(link, answer, problems, wish)
-		a.handOver(sent, false)
+		a.handOver(aiFixRequest(link, answer, problems), "Paste it into the same chat and save the new compose.yml.")
 	}
 }
 
@@ -360,6 +254,6 @@ func (a *App) addAIAnswer(root, wsID string, ns Namespace, args scaffold.AddArgs
 		problems = []string{err.Error()}
 	}
 	a.p("\n\033[31mNothing was added.\033[0m Give the AI this, then try its new answer:\n")
-	a.print(aiFixRequest(link, answer, problems, ""))
+	a.print(aiFixRequest(link, answer, problems))
 	return Exit(1)
 }

@@ -35,7 +35,7 @@ func serviceSections(own bool) []flow.Step {
 			choice("public", "Who can reach it?",
 				flow.Option{Label: "This machine and your VPN devices", Hint: "private (dashboard.scope=private)", Value: "private"},
 				flow.Option{Label: "Also your local network", Hint: "public (dashboard.scope=public)", Value: "public", Set: map[string]string{"public": "true"}}),
-			flow.Step{ID: "allow", Kind: flow.Text, Ask: "Only from these addresses", Help: "vpn, or addresses and ranges like 10.0.0.5, 192.168.1.0/24; empty: no restriction", Label: "om.net.allow", Check: "net"},
+			flow.Step{ID: "allow", Kind: flow.Text, Ask: "Only from these addresses", Help: "vpn, or addresses and ranges like 10.0.0.5, 192.168.1.0/24; leave blank for no restriction", Label: "om.net.allow", Check: "net"},
 			flow.Step{ID: "auth", Kind: flow.Choice, Ask: "om's login", Label: "om.auth", When: []flow.Cond{flow.Is("kind", "web", "")}, Options: []flow.Option{
 				{Label: "Ask for it", Hint: "the default", Value: ""},
 				{Label: "Skip it here", Hint: "om.auth=off: only for an app with accounts of its own", Value: "off"}}}),
@@ -48,8 +48,8 @@ func serviceSections(own bool) []flow.Step {
 				{Label: "Anything on the internet", Hint: "om.egress=internet; only for services that hold no secrets", Value: "internet"},
 				{Label: "Anything, and om records it", Hint: "om.egress=audit", Value: "audit"}}}),
 		sec("limits", "Limits", "memory and CPU",
-			flow.Step{ID: "mem", Kind: flow.Text, Ask: "Memory limit", Help: "for example 256m or 2g; empty: none", Label: "om.mem", Check: "mem"},
-			flow.Step{ID: "cpus", Kind: flow.Text, Ask: "CPU limit", Help: "for example 0.5 or 2; empty: none", Label: "om.cpus", Check: "cpus"}),
+			flow.Step{ID: "mem", Kind: flow.Text, Ask: "Memory limit", Help: "for example 256m or 2g; leave blank for none", Label: "om.mem", Check: "mem"},
+			flow.Step{ID: "cpus", Kind: flow.Text, Ask: "CPU limit", Help: "for example 0.5 or 2; leave blank for none", Label: "om.cpus", Check: "cpus"}),
 		sec("updates", "Updates", "",
 			flow.Step{ID: "update", Kind: flow.Choice, Ask: "Updates", Label: "om.update", Options: []flow.Option{
 				{Label: "Keep the default", Hint: "you run `om update` when you want", Value: ""},
@@ -62,7 +62,7 @@ func serviceSections(own bool) []flow.Step {
 		sec("card", "Dashboard card", "icon, description and the address it shows",
 			flow.Step{ID: "icon", Kind: flow.Text, Ask: "Icon", Help: "an emoji", Arg: "icon", Check: "card"},
 			flow.Step{ID: "desc", Kind: flow.Text, Ask: "Description", Arg: "desc", Check: "card"},
-			flow.Step{ID: "domain", Kind: flow.Text, Ask: "Address shown on the card", Help: "informational; empty: <workspace>.<name>.localhost", Arg: "domain", Check: "domain"}),
+			flow.Step{ID: "domain", Kind: flow.Text, Ask: "Address shown on the card", Help: "informational; leave blank for <workspace>.<name>.localhost", Arg: "domain", Check: "domain"}),
 	}
 	if own {
 		out = append(out,
@@ -84,11 +84,11 @@ func serviceSections(own bool) []flow.Step {
 // addFlow is `om add` as questions.
 func (a *App) addFlow() flow.Flow {
 	name := flow.Step{ID: "name", Kind: flow.Text, Ask: "Name", Help: "lowercase letters, digits and -", Arg: "name", Required: true, Check: "name"}
-	ownName := flow.Step{ID: "name", Kind: flow.Text, Ask: "Name", Help: "empty: the one it brings", Arg: "name", Check: "name"}
+	ownName := flow.Step{ID: "name", Kind: flow.Text, Ask: "Name", Help: "leave blank for the one it brings", Arg: "name", Check: "name"}
 	image := func(required bool, when ...flow.Cond) flow.Step {
 		s := flow.Step{ID: "image", Kind: flow.Text, Ask: "Image", Example: "docker.io/library/redis:7", Arg: "image", Required: required, Check: "image", When: when}
 		if !required {
-			s.Help = "empty: a small nginx to try"
+			s.Help = "leave blank for a small nginx to try"
 		}
 		return s
 	}
@@ -113,8 +113,7 @@ func (a *App) addFlow() flow.Flow {
 		choice("how", "How should its compose file be written?",
 			flow.Option{Label: "Describe it, a chat AI writes it", Hint: "any free chat AI; om copies the request and checks the answer", Value: "ai", Set: map[string]string{"ai": "true"}, Then: []flow.Step{
 				name,
-				{ID: "about", Kind: flow.Text, Ask: "What should it run?", Help: "the app, its website, the folders it uses; empty: say it in the chat", Arg: "about", Check: "card"},
-				{ID: "answer", Kind: flow.File, Ask: "The AI's answer, if you already have it", Help: "empty: om copies the request first and reads the answer from the clipboard", Arg: "from", Check: "file"}}},
+				{ID: "answer", Kind: flow.File, Ask: "The compose.yml the AI wrote", Help: "leave blank to get the request to give a chat AI first", Arg: "from", Check: "file", Panel: true}}},
 			flow.Option{Label: "From om's catalog", Hint: "apps om adds in one step, least-privileged and pinned", Value: "catalog", Then: append([]flow.Step{
 				{ID: "app", Kind: flow.Choice, Ask: "Which app?", Arg: "app", Options: apps},
 				{ID: "name", Kind: flow.Text, Ask: "Name", Help: "lowercase letters, digits and -", Arg: "name", Default: "{app}", Required: true, Check: "name"}},
@@ -134,15 +133,15 @@ func (a *App) addFlow() flow.Flow {
 				{ID: "run", Kind: flow.Text, Ask: "The docker run or podman run command", Example: "docker run -d -p 8080:80 nginx:1.27", Arg: "run", Required: true, Check: "run"}, ownName}},
 			flow.Option{Label: "A git repository", Hint: "its compose file, or its Dockerfile built here; om update fetches it again", Value: "git", Then: []flow.Step{
 				{ID: "git", Kind: flow.Text, Ask: "Repository address", Example: "https://codeberg.org/you/app.git", Arg: "git", Required: true, Check: "git"},
-				{ID: "ref", Kind: flow.Text, Ask: "Branch or tag", Help: "empty: its default branch", Arg: "ref", Check: "ref"},
-				{ID: "gport", Kind: flow.Text, Ask: "Port", Help: "only for a Dockerfile without EXPOSE; empty: from its Dockerfile", Arg: "port", Check: "port"},
+				{ID: "ref", Kind: flow.Text, Ask: "Branch or tag", Help: "leave blank for its default branch", Arg: "ref", Check: "ref"},
+				{ID: "gport", Kind: flow.Text, Ask: "Port", Help: "only for a Dockerfile without EXPOSE; leave blank to take it from its Dockerfile", Arg: "port", Check: "port"},
 				ownName}}),
 	}}
 	script := flow.Option{Label: "A script", Hint: "in scripts/<folder>/: templates to fill in, run with om run, scheduled with om schedule", Value: "script", Then: []flow.Step{
-		{ID: "folder", Kind: flow.Text, Ask: "Folder below scripts/", Help: "empty: scripts/ itself", Example: "backups", Arg: "folder", Check: "script-folder"},
+		{ID: "folder", Kind: flow.Text, Ask: "Folder below scripts/", Help: "leave blank for scripts/ itself", Example: "backups", Arg: "folder", Check: "script-folder"},
 		{ID: "script", Kind: flow.List, Ask: "Script names", Example: "nightly", Arg: "script", Required: true, Check: "script-name"},
 		langs(scaffold.ScriptLangs, "lang"),
-		{ID: "sdesc", Kind: flow.Text, Ask: "What they do, in one line", Help: "om scripts shows it; empty: fill it in later", Arg: "desc", Check: "card"},
+		{ID: "sdesc", Kind: flow.Text, Ask: "What they do, in one line", Help: "om scripts shows it; leave blank to fill it in later", Arg: "desc", Check: "card"},
 	}}
 	project := flow.Option{Label: "A project: your own code", Hint: "in projects/<name>/: in a container, or on this machine", Value: "project", Set: map[string]string{"project": "true"}, Then: []flow.Step{
 		name,
@@ -405,7 +404,7 @@ func commandLine(cmd *Command, args map[string]any) string {
 	return strings.Join(parts, " ")
 }
 
-// addInteractive is `om add` on a terminal: the flow's questions, a summary, then the command they make.
+// addInteractive is `om add` on a terminal: the flow's questions, then the command they make.
 func (a *App) addInteractive(root, wsID string, ns Namespace) error {
 	f := a.addFlow()
 	p := &wizard.Prompter{In: a.In, Out: a.Out}
@@ -431,11 +430,11 @@ func (a *App) addInteractive(root, wsID string, ns Namespace) error {
 	}
 	for {
 		args := f.Args(ans)
-		a.p("\n\033[1mAbout to run\033[0m")
-		for _, r := range f.Summary(ans) {
-			a.p("  \033[2m%s:\033[0m %s%s", strings.TrimSuffix(r.Ask, "?"), r.Answer, pick(r.Label != "", "   \033[2m["+r.Label+"]\033[0m", ""))
+		out := flowNamespace(args)
+		if out.Bool("ai") || out.Str("from") != "" || out.Str("run") != "" || out.Str("git") != "" {
+			return a.addNow(root, wsID, out, false) // these ask what they need and show what they change
 		}
-		a.p("\n  The same without questions:\n    \033[1m%s\033[0m\n", commandLine(addCommand(), args))
+		a.p("\n  \033[1m%s\033[0m", commandLine(addCommand(), args))
 		sections := flow.Sections(f.Steps, ans)
 		opts := []wizard.Option{{Label: "Go ahead"}}
 		if len(sections) > 0 {
@@ -447,10 +446,6 @@ func (a *App) addInteractive(root, wsID string, ns Namespace) error {
 			return cancelled()
 		}
 		if i == 0 {
-			out := flowNamespace(args)
-			if out.Bool("ai") || out.Str("from") != "" || out.Str("run") != "" || out.Str("git") != "" {
-				return a.addNow(root, wsID, out, false) // these show what they change and ask again
-			}
 			return a.addNow(root, wsID, out, true)
 		}
 		if err := k.Customise(sections, ans); err != nil {

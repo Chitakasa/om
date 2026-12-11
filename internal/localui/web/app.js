@@ -1165,7 +1165,7 @@
       if (!f) throw new Error("om has no questions named " + key);
       var ans = Object.assign({}, preset || {}), pasted = {}, msgs = {}, opened = {}, seq = 0;
       var form = el("div", { class: "steps flow" }), result = el("div", { class: "result" });
-      var line = el("pre", { class: "cmd flow-line" }), rows = el("dl", { class: "kv flow-sum" });
+      var line = el("pre", { class: "cmd flow-line" });
       function subst(t) { return (t || "").replace(/\{([^}]*)\}/g, function (m, k) { return ans[k] || ""; }); }
       function value(s) {
         if (Object.prototype.hasOwnProperty.call(ans, s.id)) return ans[s.id];
@@ -1279,7 +1279,7 @@
         f.steps.forEach(function (s) { step(s, form); });
         if (keep && document.getElementById(keep)) document.getElementById(keep).focus();
       }
-      // refresh shows the answers in words and the command they make (debounced; the CLI computes both).
+      // refresh shows the command the answers make (debounced; the CLI computes it).
       var timer = null;
       function refresh() {
         clearTimeout(timer);
@@ -1289,9 +1289,6 @@
           flowPost("/api/flow/args", { flow: f.key, answers: a }).then(function (d) {
             if (n !== seq) return;
             line.textContent = d.command;
-            rows.replaceChildren.apply(rows, (d.summary || []).reduce(function (out, r) {
-              return out.concat([el("dt", { text: r.ask.replace(/\?$/, "") }), el("dd", null, [r.answer, r.label ? el("code", { class: "muted", text: "  " + r.label }) : null])]);
-            }, []));
           }).catch(function () {});
         }, 150);
       }
@@ -1323,7 +1320,7 @@
       }
       openSheet(f.title + (ws ? " · " + ws : ""), [el("div", { class: "steps" }, [
         f.intro ? el("p", { class: "muted", text: f.intro.charAt(0).toUpperCase() + f.intro.slice(1) + "." }) : null, form,
-        el("div", { class: "field" }, [el("label", { text: "The same, typed in a terminal" }), line, rows]),
+        el("div", { class: "field" }, [el("label", { text: "The same, typed in a terminal" }), line]),
         el("div", { class: "op-actions" }, [el("button", { type: "button", class: "btn primary", "data-act": "1", on: { click: go } }, [icon("play"), "Go ahead"])]),
         result])]);
       draw();

@@ -439,6 +439,9 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 			done = true
 			return s, nil
 		}
+		if ns.Bool("ai") && len(problems) > 0 {
+			return s, errAskAI
+		}
 		opts := []wizard.Option{
 			{Label: "Add it"},
 			{Label: "Customise more", Hint: "who can reach it, outbound traffic, limits, updates, logging, the dashboard card"},
@@ -446,15 +449,8 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 		if len(s.services) > 1 {
 			opts = append(opts, wizard.Option{Label: "Customise another service", Hint: "limits, outbound traffic, updates and logging are per container"})
 		}
-		ai, def := ns.Bool("ai"), 0
-		if ai {
-			opts = append(opts, wizard.Option{Label: "Ask the AI to change it", Hint: pick(len(problems) > 0, "copies what om would refuse, and your wishes, for the AI", "copies your wishes for the AI")})
-			if len(problems) > 0 {
-				def = len(opts) - 1
-			}
-		}
 		opts = append(opts, wizard.Option{Label: "Cancel"})
-		i, err := p.Choose("What next?", opts, def)
+		i, err := p.Choose("What next?", opts, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -464,8 +460,6 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 			return s, nil
 		case i == len(opts)-1:
 			return nil, wizard.ErrCancelled
-		case ai && i == len(opts)-2:
-			return s, errAskAI
 		case i == 1:
 			if err := a.addCustomise(p, &args, &w, false); err != nil {
 				return nil, err

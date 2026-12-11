@@ -50,6 +50,7 @@ type Step struct {
 	When     []Cond   `json:"when,omitempty"`   // asked only when every condition holds
 	Steps    []Step   `json:"steps,omitempty"`  // a Section's questions
 	Source   string   `json:"source,omitempty"` // Suggest: what it looks inside ("image")
+	Panel    bool     `json:"panel,omitempty"`  // asked only by the panel: on a terminal the command asks it itself
 	From     string   `json:"from,omitempty"`   // Suggest: the step whose answer names it
 }
 
@@ -254,64 +255,6 @@ func (f Flow) Args(ans Answers) map[string]any {
 		out["label"] = l
 	}
 	return out
-}
-
-// Row is one line of a summary: the question, the answer in words, and the label it writes.
-type Row struct {
-	Ask    string `json:"ask"`
-	Answer string `json:"answer"`
-	Label  string `json:"label,omitempty"`
-}
-
-// Summary is every answer the flow will use, in words, with the label each writes. A section's questions show only
-// once answered: an unopened section keeps its defaults and says nothing.
-func (f Flow) Summary(ans Answers) []Row {
-	var rows []Row
-	var walk func(steps []Step, inSection bool)
-	walk = func(steps []Step, inSection bool) {
-		for _, s := range steps {
-			if !Holds(s.When, ans) {
-				continue
-			}
-			if s.Kind == Section {
-				walk(s.Steps, true)
-				continue
-			}
-			_, answered := ans[s.ID]
-			v := strings.TrimSpace(s.Value(ans))
-			r := Row{Ask: s.Ask}
-			switch s.Kind {
-			case Choice:
-				o := s.Chosen(ans)
-				if answered || !inSection {
-					r.Answer = o.Label
-					if s.Label != "" && o.Value != "" && !gives(o.Then, s.Target()) {
-						r.Label = s.Label + "=" + o.Value
-					}
-					rows = append(rows, r)
-				}
-				walk(o.Then, inSection)
-				continue
-			case Bool:
-				r.Answer = map[bool]string{true: "yes", false: "no"}[v == "yes"]
-			case Text, File, List:
-				if v == "" {
-					continue
-				}
-				r.Answer = strings.ReplaceAll(v, "\n", ", ")
-				if s.Label != "" {
-					r.Label = s.Label + "=" + v
-				}
-			default:
-				continue
-			}
-			if answered || !inSection {
-				rows = append(rows, r)
-			}
-		}
-	}
-	walk(f.Steps, false)
-	return rows
 }
 
 // Targets lists every argument the flow can give (labels as "label:KEY"), for the tests that hold a flow to its command.

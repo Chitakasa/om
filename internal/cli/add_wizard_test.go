@@ -73,8 +73,8 @@ func TestTheQuickPathIsWhatHowNameImagePortAndGo(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	wantIn(t, read(t, root, "services", "blog", "compose.yml"), "image: docker.io/library/ghost:5", `- "2368"`, "dashboard.scope=private")
-	// each choice says the command it makes, and the summary says the whole line: the next time needs no questions
-	wantIn(t, out.String(), "About to run", "The same without questions", "om add blog --port 2368 --image docker.io/library/ghost:5", "Scaffolded service at "+filepath.Join("services", "blog"))
+	// the whole command is shown before Go ahead, and no list of the answers just given
+	wantIn(t, out.String(), "om add blog --port 2368 --image docker.io/library/ghost:5", "Scaffolded service at "+filepath.Join("services", "blog"))
 	if strings.Contains(out.String(), "A full app instead?") {
 		t.Error("the hint for a typed name is shown after the questions")
 	}
@@ -111,7 +111,7 @@ func TestCustomisingWritesTheLabelsAndShowsThem(t *testing.T) {
 	text := read(t, root, "services", "db", "compose.yml")
 	wantIn(t, text, `"om.tcp=6379"`, `"dashboard.scope=public"`, `"dashboard.web=false"`, `"om.update=auto"`, `"om.net.allow=10.0.0.5"`,
 		`"om.mem=512M"`, `"om.cpus=1.5"`, `"om.log=off"`, `"dashboard.icon=🗄"`, `"dashboard.description=a cache"`)
-	wantIn(t, out.String(), "om.egress=*.example.org, API.example.org") // the summary shows the label each answer writes
+	wantIn(t, out.String(), "om.egress=*.example.org, API.example.org") // the command shows the labels
 }
 
 func TestBadAnswersAreAskedAgainAndNeverReachTheFile(t *testing.T) {
@@ -167,7 +167,7 @@ func TestAnImageNotHereIsOnlyDownloadedWhenYouSayYes(t *testing.T) {
 	var pulled bool
 	var out *bytes.Buffer
 	run := func(cmd []string, dir string, env []string) state.Result {
-		if strings.Contains(out.String(), "About to run") {
+		if strings.Contains(out.String(), "What next?") {
 			return state.Result{Code: 127} // what om add does after the questions (the lock) is not the suggestion
 		}
 		switch {

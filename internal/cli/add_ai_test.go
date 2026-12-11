@@ -51,33 +51,27 @@ func TestTheComposeFileIsFoundInAChatAnswer(t *testing.T) {
 	}
 }
 
-func TestTheRequestEndsWithWhatItRuns(t *testing.T) {
-	r := aiRequest("# Rules\n\nrule\n", "photos", "")
-	if !strings.HasSuffix(r, "## What it runs\n\nIts name in om: photos\n\n"+aboutPlaceholder+"\n") || !strings.HasPrefix(r, "# Rules") {
+func TestTheRequestNamesTheAppAndPointsAtTheRules(t *testing.T) {
+	r := aiRequest("https://rules", "photos")
+	if !strings.Contains(r, "template to fill in: https://rules\n") || !strings.HasSuffix(r, "Its name in om: photos\n\n"+aboutPlaceholder+"\n") {
 		t.Fatalf("%q", r)
 	}
-	if r := aiRequest("# Rules\n", "photos", " Immich for ~/Pictures "); !strings.HasSuffix(r, "\n\nImmich for ~/Pictures\n") {
-		t.Fatalf("%q", r)
-	}
-	fix := aiFixRequest("https://rules", "services: {}\n", []string{"app: privileged"}, "use postgres 17")
-	for _, want := range []string{"would not take", "- app: privileged", "The user wants: use postgres 17", "```yaml\nservices: {}\n```", "(https://rules)"} {
+	fix := aiFixRequest("https://rules", "services: {}\n", []string{"app: privileged"})
+	for _, want := range []string{"would not take", "- app: privileged", "```yaml\nservices: {}\n```", "(https://rules)"} {
 		if !strings.Contains(fix, want) {
 			t.Errorf("fix request lacks %q:\n%s", want, fix)
 		}
 	}
-	if fix := aiFixRequest("https://rules", "x\n", nil, "add redis"); !strings.HasPrefix(fix, "The user wants a change") {
-		t.Errorf("%s", fix)
-	}
 }
 
-func TestTheAIPathTakesADescriptionAndLaterTheAnswer(t *testing.T) {
+func TestTheAIPathPrintsTheRequestAndLaterTakesTheFile(t *testing.T) {
 	a, out, root := addTest(t, "")
 	a.Interactive, a.D.Home = false, "../.."
-	// first the request, with what the app is; then the AI's answer as a file, refused while om would refuse it
-	if err := a.cmdAdd(root, Namespace{"name": "photos", "ai": true, "about": "Immich, for ~/Pictures"}); err != nil {
+	// first the request; then the AI's answer as a file, refused while om would refuse it
+	if err := a.cmdAdd(root, Namespace{"name": "photos", "ai": true}); err != nil {
 		t.Fatal(err)
 	}
-	wantIn(t, out.String(), "Write a compose.yml for om", "Its name in om: photos", "Immich, for ~/Pictures")
+	wantIn(t, out.String(), "Write a compose.yml for om", "Its name in om: photos")
 	answer := filepath.Join(t.TempDir(), "answer.md")
 	os.WriteFile(answer, []byte("Sure:\n```yaml\nservices:\n  app:\n    image: docker.io/x/app:1.0\n    privileged: true\n```\n"), 0o644)
 	a.RunIn = func(cmd []string, dir string, env []string) state.Result {
@@ -96,8 +90,8 @@ func TestTheAIPathTakesADescriptionAndLaterTheAnswer(t *testing.T) {
 	}
 }
 
-// aiApp is an importApp with a fake Wayland clipboard: copies land in *clip, pastes read it.
-func aiApp(t *testing.T, script string, configs ...string) (*App, *bytes.Buffer, string, *string, *[]string) {
+// aiApp is an importApp with a fake Wayland clipboard that records every copy.
+func aiApp(t *testing.T, script string, configs ...string) (*App, *bytes.Buffer, string, *[]string) {
 	t.Helper()
 	a, out, root := importApp(t, script, configs[0])
 	a.D.Home = "../.."
@@ -113,7 +107,7 @@ func aiApp(t *testing.T, script string, configs ...string) (*App, *bytes.Buffer,
 		}
 		return state.Result{Code: 127}
 	}
-	clip, copied := new(string), new([]string)
+	copied := new([]string)
 	a.GOOS = "linux"
 	a.Getenv = func(k string) string {
 		if k == "WAYLAND_DISPLAY" {
@@ -125,15 +119,8 @@ func aiApp(t *testing.T, script string, configs ...string) (*App, *bytes.Buffer,
 		return os.Getenv(k)
 	}
 	a.LookPath = func(n string) (string, error) { return "/usr/bin/" + n, nil }
-	a.Feed = func(cmd []string, in string) int { *clip = in; *copied = append(*copied, in); return 0 }
-	run := a.Run
-	a.Run = func(cmd []string) state.Result {
-		if cmd[0] == "wl-paste" {
-			return state.Result{Stdout: *clip}
-		}
-		return run(cmd)
-	}
-	return a, out, root, clip, copied
+	a.Feed = func(cmd []string, in string) int { *copied = append(*copied, in); return 0 }
+	return a, out, root, copied
 }
 
 func TestTheRulesLinkIsThisBuildsCommit(t *testing.T) {
@@ -146,62 +133,33 @@ func TestTheRulesLinkIsThisBuildsCommit(t *testing.T) {
 	}
 }
 
-func TestTheAILoopCopiesReadsBackAndAsksForAFix(t *testing.T) {
-	answer := "Here you go:\n```yaml\nservices:\n  app:\n    image: docker.io/x/app:1.0\n    privileged: true\n    expose:\n      - \"8080\"\n```\n"
+func TestTheAILoopCopiesAsksForTheFileAndAsksForAFix(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "compose.yml")
+	os.WriteFile(file, []byte("services:\n  app:\n    image: docker.io/x/app:1.0\n    privileged: true\n    expose:\n      - \"8080\"\n"), 0o644)
 	bad := `{"services":{"app":{"image":"w","privileged":true,"expose":["8080"]}}}`
-	script := strings.Join([]string{
-		"Immich for ~/Pictures", // what it runs
-		"r",                     // this AI cannot open links: copy the rules themselves
-		"",                      // Enter too early: the clipboard still holds om's request
-		"",                      // now the answer
-		"",                      // What next? Enter: the default is asking the AI, since om would refuse it
-		"keep it small",         // the wish
-		"",                      // the new answer (the test leaves the same one)
-		"4",                     // Cancel
-	}, "\n") + "\n"
-	a, out, root, clip, copied := aiApp(t, script, bad)
+	// Enter too early, a file that is not there, the AI's file (refused: the fix request is copied), then the input ends
+	a, out, root, copied := aiApp(t, "\n/nonexistent\n"+file+"\n", bad)
 	a.Build = "b7fa808"
-	pasted := 0
-	run := a.Run
-	a.Run = func(cmd []string) state.Result {
-		if cmd[0] == "wl-paste" {
-			pasted++
-			if pasted >= 2 { // the user copied the AI's answer
-				*clip = answer
-			}
-		}
-		return run(cmd)
-	}
 	err := a.cmdAddAI(root, "ws", Namespace{}, scaffold.AddArgs{Name: "photos"})
 	if e, ok := err.(*ExitError); !ok || e.Code != 1 {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if len(*copied) != 3 {
+	if len(*copied) != 2 {
 		t.Fatalf("copied %d times\n%s", len(*copied), out.String())
 	}
-	short, full, second := (*copied)[0], (*copied)[1], (*copied)[2]
-	want := "Write a compose.yml for om. First read its rules and the template to fill in: https://raw.githubusercontent.com/Chitakasa/om/b7fa808/docs/COMPOSE-RULES.md\n" +
-		"Follow them exactly: return the whole template with every commented line kept, and reply with only the\n" +
-		"finished file, in one code block. If you cannot open the link, say so and stop: do not guess the rules.\n\n## What it runs\n\nIts name in om: photos\n\nImmich for ~/Pictures\n"
-	if short != want {
-		t.Errorf("the request:\n%s", short)
+	if (*copied)[0] != aiRequest(a.rulesURL(), "photos") {
+		t.Errorf("the request:\n%s", (*copied)[0])
 	}
-	if !strings.Contains(full, scaffold.AITemplate()) || !strings.HasSuffix(full, "Its name in om: photos\n\nImmich for ~/Pictures\n") {
-		t.Errorf("the full request:\n%s", full)
+	if fix := (*copied)[1]; !strings.Contains(fix, "privileged") || !strings.Contains(fix, "image: docker.io/x/app:1.0") || !strings.Contains(fix, "/b7fa808/docs/COMPOSE-RULES.md") {
+		t.Errorf("the fix request:\n%s", fix)
 	}
-	if !strings.Contains(second, "(https://raw.githubusercontent.com/Chitakasa/om/b7fa808/docs/COMPOSE-RULES.md)") {
-		t.Errorf("the fix request does not point at this om's rules:\n%s", second)
-	}
-	if !strings.Contains(second, "privileged") || !strings.Contains(second, "The user wants: keep it small") || !strings.Contains(second, "image: docker.io/x/app:1.0") {
-		t.Errorf("the fix request:\n%s", second)
-	}
-	if !strings.Contains(out.String(), strings.TrimRight(short, "\n")) || strings.Contains(out.String(), "## Template") {
-		t.Errorf("the short request is not shown, or the long one is:\n%s", out)
-	}
-	for _, want := range []string{"Copied the request for the AI", "still holds om's request", "From         the chat AI's answer", "Ask the AI to change it", "om start would refuse this", "Cancelled: nothing was added."} {
+	for _, want := range []string{"Request copied", "Path of that compose.yml", "Type the path of the file", "om cannot read it", "om start would refuse this", "Cancelled: nothing was added."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
+	}
+	if strings.Contains(out.String(), "First read its rules") || strings.Contains(out.String(), "What next?") {
+		t.Errorf("the request is printed, or a refused file still gets a menu:\n%s", out)
 	}
 	if _, e := os.Stat(filepath.Join(root, "services", "photos")); e == nil {
 		t.Error("a cancelled import left its folder")
@@ -211,13 +169,13 @@ func TestTheAILoopCopiesReadsBackAndAsksForAFix(t *testing.T) {
 func TestWithoutAClipboardTheRequestIsPrintedAndWithoutATerminalOnlyPrinted(t *testing.T) {
 	a, out, root := wizardApp(t, "")
 	a.LookPath = func(string) (string, error) { return "", errors.New("none") }
-	a.handOver("REQUEST", false)
-	if s := out.String(); !strings.Contains(s, "REQUEST") || strings.Contains(s, "]52;") || !strings.Contains(s, "copy the text between the lines") {
+	a.handOver("REQUEST", "Then.")
+	if s := out.String(); !strings.Contains(s, "REQUEST") || strings.Contains(s, "]52;") || !strings.Contains(s, "copy the text between the lines. Then.") {
 		t.Fatalf("%q", s)
 	}
 	var term bytes.Buffer
 	a.Out = &term // a terminal: om also asks it to copy the text
-	a.handOver("REQUEST", false)
+	a.handOver("REQUEST", "Then.")
 	if !strings.Contains(term.String(), "\033]52;c;UkVRVUVTVA==\a") {
 		t.Fatalf("%q", term.String())
 	}
