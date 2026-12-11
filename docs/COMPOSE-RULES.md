@@ -17,8 +17,11 @@ code block**. If you must assume something (a folder, a version), say so in a YA
 3. **Never use `ports:`.** Use `expose:` with the port the app listens on inside the container; om routes to it. For a
    service with no web page, set `dashboard.web=false` and leave out `expose:`.
 4. **Do not write `networks:`, `container_name:` or a reverse proxy.** om adds the first two and is the third.
-5. **Full image names with an exact version tag**, such as `docker.io/library/postgres:17.2`, never `latest`. Use only
-   images, versions and settings you know exist.
+5. **Search before you write; never answer from memory.** For every image, search the web: the app's releases page and
+   the image's tag list. Use the newest stable release (no release candidate, nightly or canary tag) as a full image
+   name with that exact tag, such as `docker.io/library/postgres:17.2`, never `latest`. Take the port, data folders,
+   environment variables and the user it runs as from the current documentation of that release. If you cannot search,
+   say so in a YAML comment on the `image:` line.
 6. **Never use:** `privileged`, `network_mode: host`, `pid`, `ipc` or `userns_mode`, `devices`, any `cap_add` beyond
    the five in the template, unconfined `security_opt`, or `volumes_from`. Keep `cap_drop: ALL` and
    `no-new-privileges`.
@@ -41,7 +44,8 @@ code block**. If you must assume something (a folder, a version), say so in a YA
    If an image only takes a password in a plain variable, write `change-me` and a comment saying so.
 10. **Labels:** set `dashboard.name`, `dashboard.icon` (one emoji) and `dashboard.description`; uncomment others only
     when the app needs them. Never uncomment `om.policy.allow` (waiving a rule is the user's decision), and use
-    `om.auth=off` only for an app with accounts of its own.
+    `om.auth=off` only for an app with accounts of its own. `dashboard.scope=private` already means this machine and the
+    user's VPN: do not set `om.net.allow` for that, only when the user names addresses or listed VPN devices.
 
 ## Template
 

@@ -37,6 +37,7 @@ func aiRequest(name string) string {
 	return "Write a compose.yml for om. Follow the rules and fill in the template in the attached file, COMPOSE-RULES.md:\n" +
 		"return the whole template with every commented line kept, and reply with only the finished file, in one\n" +
 		"code block. If no file is attached, say so and stop: do not guess the rules.\n" +
+		"First search the web for the newest stable release, its image tag and its current setup: not from memory.\n" +
 		"\n## What it runs\n\nIts name in om: " + name + "\n\n" + aboutPlaceholder + "\n"
 }
 

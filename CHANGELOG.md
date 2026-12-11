@@ -33,6 +33,8 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   template, to attach to any chat AI: no link, many cannot open one), copies a short request with the app's name, takes the file the AI wrote, and checks
   and shows it like `om add --from`. A file om would refuse gets a request to fix it, copied for the AI. om calls no AI
   itself. `om add NAME` alone, which makes the small nginx example, ends with a line saying how to get a full app instead.
+- The request and the rules tell the AI to search for the newest stable release instead of answering from memory, and
+  not to add `om.net.allow` just to keep a service to this machine and the VPN.
 - `docs/COMPOSE-RULES.md` now holds a template in the same layout and label form as the file `om add` writes, with
   every om label commented out, so a file from the AI can be finished by hand by uncommenting lines. In an app with
   several containers the label menu is written once, in the first service.
