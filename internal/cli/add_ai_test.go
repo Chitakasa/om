@@ -71,7 +71,7 @@ func TestTheRequestEndsWithWhatItRuns(t *testing.T) {
 }
 
 func TestTheWizardHandsAFullAppToTheAI(t *testing.T) {
-	a, _, root := wizardApp(t, "photos\n1\n")
+	a, _, root := wizardApp(t, "photos\n1\n1\n")
 	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
 	if !errors.Is(err, errUseAI) || args.Name != "photos" {
 		t.Fatalf("%v %+v", err, args)
@@ -223,5 +223,17 @@ func TestAIIsNotMixedWithOtherSources(t *testing.T) {
 	err := a.cmdAdd(root, Namespace{"name": "x", "ai": true, "from": "y"})
 	if err == nil || !strings.Contains(err.Error(), "--ai lets a chat AI") {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestANameAloneOnATerminalOpensTheMenu(t *testing.T) {
+	a, out, root := wizardApp(t, "") // the input ends at the first question
+	os.MkdirAll(filepath.Join(root, ".om"), 0o755)
+	os.WriteFile(filepath.Join(root, ".om", "config.json"), []byte(`{"workspace_id":"ws"}`), 0o644)
+	if err := a.cmdAdd(root, Namespace{"name": "x"}); err == nil || !strings.Contains(out.String(), "What are you adding?") {
+		t.Fatalf("%v %s", err, out.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, "services", "x")); err == nil {
+		t.Fatal("a cancelled menu wrote the service")
 	}
 }

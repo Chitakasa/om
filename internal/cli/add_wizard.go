@@ -94,19 +94,33 @@ func (a *App) addWizard(root, wsID string, args scaffold.AddArgs) (scaffold.AddA
 		w.kind = "web"
 	default:
 		i, err := p.Choose("\nWhat are you adding?", []wizard.Option{
-			{Label: "A full app you describe", Hint: "several containers or settings: a chat AI writes the compose file, om checks it"},
-			{Label: "A web app or site", Hint: "reached in the browser; a small nginx to try, or an image you pick"},
-			{Label: "A TCP server", Hint: "a game server or database that other devices connect to"},
-			{Label: "A background service", Hint: "runs on its own, with no network address"},
-			{Label: "A Node.js project to develop here", Hint: "live reload, in projects/"},
-		}, 1)
+			{Label: "An app or service", Hint: "runs in containers: a web app, a database, a game server, …"},
+			{Label: "Your own code to develop here", Hint: "a Node.js project with live reload, in projects/"},
+		}, 0)
 		if err != nil {
+			return args, err
+		}
+		if i == 1 {
+			w.kind = "project"
+			break
+		}
+		if i, err = p.Choose("\nHow should its compose file be written?", []wizard.Option{
+			{Label: "Describe it, a chat AI writes it", Hint: "any free chat AI; om copies the request and checks the answer"},
+			{Label: "Step by step here", Hint: "a few questions: one container, from a small nginx to an image you pick"},
+		}, 0); err != nil {
 			return args, err
 		}
 		if i == 0 {
 			return args, errUseAI
 		}
-		w.kind = []string{"web", "tcp", "worker", "project"}[i-1]
+		if i, err = p.Choose("\nWhat kind?", []wizard.Option{
+			{Label: "A web app or site", Hint: "reached in the browser; a small nginx to try, or an image you pick"},
+			{Label: "A TCP server", Hint: "a game server or database that other devices connect to"},
+			{Label: "A background service", Hint: "runs on its own, with no network address"},
+		}, 0); err != nil {
+			return args, err
+		}
+		w.kind = []string{"web", "tcp", "worker"}[i]
 	}
 
 	if w.kind != "project" && args.Image == "" {

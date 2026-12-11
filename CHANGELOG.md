@@ -8,7 +8,8 @@ certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has bee
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
 ### `om add --ai`: a chat AI writes the compose file, om checks it (2026-12-11)
-- *A full app you describe*, the first choice of `om add` (Enter still takes a web app), or `om add NAME --ai`: om
+- `om add` (and `om add NAME` alone, on a terminal) asks first whether you add an app or your own code, then for an
+  app whether a chat AI writes its compose file (the default) or you build it step by step. With the AI, or `om add NAME --ai`: om
   asks what the app is, copies a short request for any chat AI (a link to om's rules and template at the commit om was
   built from, and your description; `r` copies the rules themselves, for an AI that cannot open links), reads the
   answer back from the clipboard or a file, and checks and shows it like `om add --from`. *Ask the AI to change it* copies what om would refuse, and your

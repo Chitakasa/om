@@ -206,15 +206,16 @@ om add search --image docker.io/searxng/searxng:<version> --port 8080 [--public]
 om start                                  # starts everything (and the core if needed)
 om routes                                 # prints every URL, the dashboard's too
 ```
-**Or be asked.** `om add` with no name (or `om add -i`) walks you through it: what you are adding (a full app that a
-chat AI writes, see below; a web app, a TCP server, a background service or a Node.js project), the image and the port,
+**Or be asked.** `om add`, or `om add NAME` with no other option, on a terminal walks you through it: what you are adding
+(an app or service, or your own code to develop here), then for an app how its compose file is written (by a chat AI,
+see below, or step by step: a web app, a TCP server or a background service), the image and the port,
 then a summary with *Create it*, *Customise more* or *Cancel*. Customise covers who can reach it (and from which addresses), outbound traffic (nothing, learn, only
 these hosts, the internet), memory and CPU, updates, logging and the dashboard card. Enter takes the default, Ctrl-D
 cancels, bad answers are asked again, and nothing is written until you confirm. Each answer shows the label it writes
 (`om.egress=learn`, `om.mem=256m`, …), so you learn the labels by using them; flags you pass answer their own question.
 
-**Let a chat AI write it.** For a real app (several containers, settings, folders), pick *A full app you describe*,
-the first choice of `om add`, or run `om add NAME --ai`. om asks what it should run (one line, or Enter to say it in
+**Let a chat AI write it.** For a real app (several containers, settings, folders), pick *Describe it, a chat AI writes it*,
+the first answer of `om add` for an app, or run `om add NAME --ai`. om asks what it should run (one line, or Enter to say it in
 the chat), then copies a short request to the clipboard: a link to om's rules and a template with every om label
 already in it, commented out (`om docs compose-rules`, at the commit your om was built from), and your description at
 the end. For an AI that cannot open links, `r` copies the rules themselves instead. Paste it into any chat AI, click

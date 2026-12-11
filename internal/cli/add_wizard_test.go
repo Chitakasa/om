@@ -41,7 +41,7 @@ func plan(t *testing.T, args scaffold.AddArgs, root string) (scaffold.Plan, stri
 
 func TestTheQuickPathIsThreeAnswersAndAConfirmation(t *testing.T) {
 	// name, a web app, an image, its port, create
-	a, out, root := wizardApp(t, "blog\n2\ndocker.io/library/ghost:5\n2368\n1\n")
+	a, out, root := wizardApp(t, "blog\n1\n2\n1\ndocker.io/library/ghost:5\n2368\n1\n")
 	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestTheQuickPathIsThreeAnswersAndAConfirmation(t *testing.T) {
 }
 
 func TestPressingEnterEverywhereMakesTheNginxExample(t *testing.T) {
-	a, _, root := wizardApp(t, "demo\n\n\n\n")
+	a, _, root := wizardApp(t, "demo\n\n2\n\n\n\n")
 	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
 	if err != nil || args.Image != "" || args.Port != 0 {
 		t.Fatalf("%+v %v", args, err)
@@ -70,7 +70,7 @@ func TestPressingEnterEverywhereMakesTheNginxExample(t *testing.T) {
 
 func TestCustomisingWritesTheLabelsAndShowsThem(t *testing.T) {
 	script := strings.Join([]string{
-		"db", "3", "docker.io/library/redis:7", "6379", // a TCP server
+		"db", "1", "2", "2", "docker.io/library/redis:7", "6379", // a TCP server
 		"2",                  // customise more
 		"1", "2", "10.0.0.5", // who can reach it: also the LAN, only from one address
 		"2", "3", "*.example.org, API.example.org", // outbound: only these hosts
@@ -113,7 +113,7 @@ func TestCustomisingWritesTheLabelsAndShowsThem(t *testing.T) {
 func TestBadAnswersAreAskedAgainAndNeverReachTheFile(t *testing.T) {
 	script := strings.Join([]string{
 		"Bad Name!", "dup", "x", // the name: refused, taken, fine
-		"2", "has space", "docker.io/library/nginx:1", "99999", "80", // a web app: a bad image, a bad port
+		"1", "2", "1", "has space", "docker.io/library/nginx:1", "99999", "80", // a web app: a bad image, a bad port
 		"2",                                      // customise more
 		"2", "3", "not a host", "ok.example.org", // outbound: only these hosts, one bad
 		"3", "lots", "256m", "-1", "0.5", // limits: a bad memory and a bad CPU
@@ -144,7 +144,7 @@ func TestFlagsAnswerTheirQuestionsAndCancelChangesNothing(t *testing.T) {
 	if strings.Contains(out.String(), "Name (") || strings.Contains(out.String(), "What are you adding?") || strings.Contains(out.String(), "Image") {
 		t.Errorf("asked what the flags already said:\n%s", out)
 	}
-	a, _, root = wizardApp(t, "api\n2\ndocker.io/library/nginx:1\n80\n3\n") // 3 = Cancel
+	a, _, root = wizardApp(t, "api\n1\n2\n1\ndocker.io/library/nginx:1\n80\n3\n") // 3 = Cancel
 	if _, err := a.addWizard(root, "ws", scaffold.AddArgs{}); !errors.Is(err, wizard.ErrCancelled) {
 		t.Fatalf("cancel: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestFlagsAnswerTheirQuestionsAndCancelChangesNothing(t *testing.T) {
 }
 
 func TestTheImageSuggestsItsPortAndDataFolders(t *testing.T) {
-	a, out, root := wizardApp(t, "db\n3\ndocker.io/library/postgres:16\n\ny\n1\n") // name, TCP, image, Enter takes the port, yes to volumes, create
+	a, out, root := wizardApp(t, "db\n1\n2\n2\ndocker.io/library/postgres:16\n\ny\n1\n") // name, TCP, image, Enter takes the port, yes to volumes, create
 	a.RunIn = func(cmd []string, dir string, env []string) state.Result {
 		return state.Result{Stdout: `{"ExposedPorts":{"5432/tcp":{}},"Volumes":{"/var/lib/postgresql/data":{}},"User":"postgres"}`}
 	}
@@ -188,12 +188,12 @@ func TestAnImageNotHereIsOnlyDownloadedWhenYouSayYes(t *testing.T) {
 		}
 		return state.Result{}
 	}
-	a, _, root := wizardApp(t, "blog\n2\ndocker.io/library/ghost:5\nn\n2368\n1\n") // no to the download: no suggestions
+	a, _, root := wizardApp(t, "blog\n1\n2\n1\ndocker.io/library/ghost:5\nn\n2368\n1\n") // no to the download: no suggestions
 	a.RunIn = run
 	if _, err := a.addWizard(root, "ws", scaffold.AddArgs{}); err != nil || pulled {
 		t.Fatalf("pulled without being asked: %v %v", pulled, err)
 	}
-	a, out, root := wizardApp(t, "blog\n2\ndocker.io/library/ghost:5\ny\n\n1\n")
+	a, out, root := wizardApp(t, "blog\n1\n2\n1\ndocker.io/library/ghost:5\ny\n\n1\n")
 	a.RunIn = run
 	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
 	if err != nil || !pulled || args.Port != 2368 {
@@ -203,13 +203,13 @@ func TestAnImageNotHereIsOnlyDownloadedWhenYouSayYes(t *testing.T) {
 
 func TestDataSettingsSecretsAndAHealthCheckEndUpInTheCompose(t *testing.T) {
 	script := strings.Join([]string{
-		"app", "2", "docker.io/library/ghost:5", "2368",
+		"app", "1", "2", "1", "docker.io/library/ghost:5", "2368",
 		"2",                             // customise more
 		"7", "1", "/var/lib/ghost", "2", // data: add one, done (the list now has a Remove entry, so Done is 3)
 	}, "\n")
 	_ = script
 	a, out, root := wizardApp(t, strings.Join([]string{
-		"app", "2", "docker.io/library/ghost:5", "2368",
+		"app", "1", "2", "1", "docker.io/library/ghost:5", "2368",
 		"2",
 		"7", "1", "/var/lib/ghost", "3", // data
 		"8", "1", "url=http://x", // settings: a bad one is refused ...
@@ -244,7 +244,7 @@ func TestDataSettingsSecretsAndAHealthCheckEndUpInTheCompose(t *testing.T) {
 }
 
 func TestKeepingDataAndReachingTheInternetNeedsTheWaiverAndSaysSo(t *testing.T) {
-	a, out, root := wizardApp(t, strings.Join([]string{"app", "2", "docker.io/library/ghost:5", "2368", "2", "7", "1", "/data", "3", "2", "2", "10", "1"}, "\n")+"\n")
+	a, out, root := wizardApp(t, strings.Join([]string{"app", "1", "2", "1", "docker.io/library/ghost:5", "2368", "2", "7", "1", "/data", "3", "2", "2", "10", "1"}, "\n")+"\n")
 	args, err := a.addWizard(root, "ws", scaffold.AddArgs{})
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)

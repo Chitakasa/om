@@ -263,7 +263,11 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 		}
 		return a.cmdAddFrom(root, wsID, ns, args, from)
 	}
-	if ns.Bool("interactive") || args.Name == "" {
+	onlyName := a.Interactive && !ns.Bool("yes") && !ns.Bool("public") && !ns.Bool("project") && !ns.Bool("no_web") && ns.Int("port") == 0
+	for _, k := range []string{"app", "image", "domain", "icon", "desc", "health", "label", "data", "env", "secret"} {
+		onlyName = onlyName && ns.Str(k) == "" && len(ns.List(k)) == 0
+	}
+	if ns.Bool("interactive") || args.Name == "" || onlyName {
 		if !a.Interactive {
 			return Die("Usage: om add <name> [options]   (run `om add` in a terminal to be asked instead)")
 		}
@@ -278,7 +282,7 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 			return Die("%s", err)
 		}
 	}
-	asked := ns.Bool("interactive") || ns.Str("name") == ""
+	asked := ns.Bool("interactive") || ns.Str("name") == "" || onlyName
 	p, err := scaffold.MakePlan(args, wsID, root, func(s string) bool { _, e := os.Stat(s); return e == nil })
 	if err != nil {
 		return Die("%s", err)
