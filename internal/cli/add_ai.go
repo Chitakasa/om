@@ -127,15 +127,17 @@ func (a *App) copyText(s string) bool {
 	return false
 }
 
-// handOver puts a request for the AI on the clipboard; with no clipboard program it prints it and asks the terminal to
-// copy it (OSC 52, which many terminals honour).
-func (a *App) handOver(text, then string) {
-	if a.copyText(text) {
+// handOver puts a request for the AI on the clipboard, and prints it when show is set (the short first one) or when
+// there is no clipboard program; then it asks the terminal to copy it (OSC 52, which many terminals honour).
+func (a *App) handOver(text, then string, show bool) {
+	copied, rule := a.copyText(text), strings.Repeat("─", 78)
+	if show || !copied {
+		a.p("\n%s\n%s\n%s", rule, strings.TrimRight(text, "\n"), rule)
+	}
+	if copied {
 		a.p("\n  \033[32m✓ Request copied.\033[0m %s", then)
 		return
 	}
-	rule := strings.Repeat("─", 78)
-	a.p("\n%s\n%s\n%s", rule, strings.TrimRight(text, "\n"), rule)
 	if _, plain := a.Out.(ansiStripper); !plain { // a terminal: no escape sequences otherwise
 		fmt.Fprintf(a.Out, "\033]52;c;%s\a", base64.StdEncoding.EncodeToString([]byte(text)))
 	}
@@ -192,7 +194,7 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 	ns["ai"], ns["from_label"] = true, "the chat AI's answer"
 	next := ns.Str("from") // a file the user already has: read it first, ask the AI only to fix it
 	if next == "" {
-		a.handOver(aiRequest(link, args.Name), "Paste it into a chat AI, say what the app is, and save the compose.yml it writes.")
+		a.handOver(aiRequest(link, args.Name), "Paste it into a chat AI, say what the app is, and save the compose.yml it writes.", true)
 	}
 	for {
 		var answer string
@@ -221,7 +223,7 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 			a.p("\n  \033[31mom cannot use this file:\033[0m %s", err)
 			problems = []string{err.Error()}
 		}
-		a.handOver(aiFixRequest(link, answer, problems), "Paste it into the same chat and save the new compose.yml.")
+		a.handOver(aiFixRequest(link, answer, problems), "Paste it into the same chat and save the new compose.yml.", false)
 	}
 }
 

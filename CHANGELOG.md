@@ -22,7 +22,7 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 - `--secret name=SETTING` also sets the setting to the secret's file; `--health http` checks the service's web page;
   `--ai` and `--ai --from FILE` let a script ask for the request and hand the answer back.
 - The chat AI path is short: om copies the request, asks for the path of the compose.yml the AI wrote and shows what it
-  changes. It no longer asks what the app is, prints the request, reads the clipboard or asks what to change.
+  changes. It no longer asks what the app is, reads the clipboard or asks what to change.
 
 ### A scheduled script that succeeds says so (2026-12-11)
 - A script scheduled with `om schedule` that exits 0 now ends with "finished" in its terminal window and sends no

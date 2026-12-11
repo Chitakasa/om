@@ -158,8 +158,8 @@ func TestTheAILoopCopiesAsksForTheFileAndAsksForAFix(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
 	}
-	if strings.Contains(out.String(), "First read its rules") || strings.Contains(out.String(), "What next?") {
-		t.Errorf("the request is printed, or a refused file still gets a menu:\n%s", out)
+	if strings.Count(out.String(), "First read its rules") != 1 || strings.Contains(out.String(), "Your file was") || strings.Contains(out.String(), "What next?") {
+		t.Errorf("the first request is not shown, the long fix request is, or a refused file still gets a menu:\n%s", out)
 	}
 	if _, e := os.Stat(filepath.Join(root, "services", "photos")); e == nil {
 		t.Error("a cancelled import left its folder")
@@ -169,13 +169,13 @@ func TestTheAILoopCopiesAsksForTheFileAndAsksForAFix(t *testing.T) {
 func TestWithoutAClipboardTheRequestIsPrintedAndWithoutATerminalOnlyPrinted(t *testing.T) {
 	a, out, root := wizardApp(t, "")
 	a.LookPath = func(string) (string, error) { return "", errors.New("none") }
-	a.handOver("REQUEST", "Then.")
+	a.handOver("REQUEST", "Then.", false)
 	if s := out.String(); !strings.Contains(s, "REQUEST") || strings.Contains(s, "]52;") || !strings.Contains(s, "copy the text between the lines. Then.") {
 		t.Fatalf("%q", s)
 	}
 	var term bytes.Buffer
 	a.Out = &term // a terminal: om also asks it to copy the text
-	a.handOver("REQUEST", "Then.")
+	a.handOver("REQUEST", "Then.", false)
 	if !strings.Contains(term.String(), "\033]52;c;UkVRVUVTVA==\a") {
 		t.Fatalf("%q", term.String())
 	}
