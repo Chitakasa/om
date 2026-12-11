@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### The formula (2026-12-12)
+- `docs/DESIGN.md` states what om is as one formula, Gate → Derive → Deliver → Verify, with a boundary that does not date: om
+  owns the envelope and never an app's inner state (`docs/adr/0010-the-formula.md`). Two tests hold it: every command
+  names its stage, and om's code names no product outside an example or the catalog.
+
 ### Passwords and keys: om asks for them, and the AI rules are complete (2026-12-11)
 - A decrypted secret is mode 0644 (in folders only you can enter), so an image that drops from root to its own user can
   read `/run/secrets/…`; before, such an app stopped with "permission denied".

@@ -213,6 +213,26 @@ No setting overrides these.
 - **The same on Linux, macOS and Windows.**
 - **Runs on your daily computer;** no dedicated server required.
 
+## The formula
+
+**om(declaration) = Gate → Derive → Deliver → Verify.** Everything om does is one of these on what the user declared
+(compose files and labels), or acts on the host only when asked, or is about om itself. `internal/cli/stages.go` tags
+every command with its stage and a test fails for one that has none; decision: `docs/adr/0010-the-formula.md`.
+
+- **Declare.** The compose file and its labels are the only source of facts about an app. om holds no knowledge of any
+  product (a test fails if its code names one outside an example or the catalog).
+- **Gate.** A few laws about om's own boundary are refused, whatever the file says. Everything else dangerous is
+  consent: asked once, written into the file, tied to what was seen, logged.
+- **Derive.** What the declaration implies but does not spell out (pins, networks, routes, secret values) is worked out
+  by om, by one ladder: stored, else built from other values, else generated. Nobody types what a machine can make.
+- **Deliver.** Each resource reaches the app in a generic form (a file, a network, a route) that the app can use.
+- **Verify.** After delivery om reads the engine's own facts (state, exit code, health, listening ports) and explains a
+  failure from that evidence.
+
+**The boundary that does not date:** om owns the envelope (isolation, routing, delivery, evidence) and never the app's
+inner state (the data inside a database, an app's own password rules, how it reads a setting). Whatever needs that
+knowledge is not om's job: om reports the evidence and stops. This holds until the idea of what om handles changes.
+
 ## What om is not
 
 Not Kubernetes (one machine, no cluster). Not a hosting platform (no tenants, no anonymous public
