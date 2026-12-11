@@ -7,6 +7,12 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### A compose file written by a chat AI (2026-12-11)
+- `docs/COMPOSE-RULES.md` (also `om docs compose-rules`): give it to any chat AI with a request, then bring the
+  answer in with `om add --from`.
+- The preview of `om add --from` now shows what the file's own labels set. Before, it said `Outbound: nothing` and
+  `Reached by: this machine and your VPN devices` even when the file's labels said otherwise.
+
 ### Start at login keeps running after logout (2026-12-11)
 - `om boot enable --at login` now waits for the first login after a boot and then keeps the containers running when
   you log out (Linux with Podman: linger on, Podman's restart unit off). Before, it turned linger off, so a logout

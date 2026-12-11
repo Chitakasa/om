@@ -217,6 +217,23 @@ func afterEdit(configJSON, folder string) string {
 	return string(b)
 }
 
+func TestThePreviewShowsTheLabelsTheFileAlreadyHas(t *testing.T) {
+	const own = `{"name":"x","services":{"wordpress":{"image":"w","expose":["80"],"labels":{"dashboard.scope":"public","om.auth":"off","om.egress":"api.example.com"}},"db":{"image":"m","labels":{"om.egress":"internet"}}}}`
+	a, out, root := importApp(t, "", own)
+	a.Interactive = false
+	if _, err := a.importCompose(root, "ws", Namespace{"yes": true}, scaffold.AddArgs{}, sourceFolder(t)); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"your local network", "only api.example.com", "the app's own accounts", "db:", "anything on the internet"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out.String(), "nothing (it cannot reach the internet)") {
+		t.Errorf("claims no outbound traffic:\n%s", out)
+	}
+}
+
 func TestCopyLeavesOutWhatItCannotRead(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs POSIX permissions and a non-root user")

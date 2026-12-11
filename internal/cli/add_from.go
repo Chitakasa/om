@@ -428,7 +428,7 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 				return nil, fmt.Errorf("the compose engine reads the edited file differently from yours, so nothing was added:\n    - %s\n  Bring it in by hand: change `ports:` to `expose:` and add the labels from `om docs labels`", strings.Join(bad, "\n    - "))
 			}
 		}
-		a.importSummary(wsID, s, args, w, changes, advice, append(notes, s.proj.notes...), problems, skipped, texts)
+		a.importSummary(wsID, s, cfg1, args, w, changes, advice, append(notes, s.proj.notes...), problems, skipped, texts)
 		if !a.Interactive {
 			if !ns.Bool("yes") {
 				return nil, errors.New("nothing was added: run again with --yes to apply these changes (or without it on a terminal to be asked)")
@@ -466,7 +466,7 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 	}
 }
 
-func (a *App) importSummary(wsID string, s *importSpec, args scaffold.AddArgs, w addAnswers, changes, advice, notes, problems []string, skipped string, texts map[string]string) {
+func (a *App) importSummary(wsID string, s *importSpec, final map[string]any, args scaffold.AddArgs, w addAnswers, changes, advice, notes, problems []string, skipped string, texts map[string]string) {
 	a.p("\n\033[1mAbout to add\033[0m")
 	a.summaryRow("From", pick(s.label != "", s.label, s.from), "")
 	a.summaryRow("Folder", "services/"+s.name+pick(s.files > 1, fmt.Sprintf("  (%d files copied)", s.files), ""), "")
@@ -477,13 +477,7 @@ func (a *App) importSummary(wsID string, s *importSpec, args scaffold.AddArgs, w
 	} else {
 		a.summaryRow("Web page", "none (runs in the background)", "dashboard.web=false")
 	}
-	a.summaryChoices(args, w)
-	for _, svc := range s.services {
-		if ow, ok := s.others[svc]; ok && len(ow.labels()) > 0 {
-			a.p("  %s:", svc)
-			a.summaryChoices(scaffold.AddArgs{}, ow)
-		}
-	}
+	a.importChoices(s, final, args, w)
 	if len(changes) > 0 {
 		a.p("\n  Changed in your compose file so om can route to it:")
 		for _, c := range changes {

@@ -213,6 +213,11 @@ these hosts, the internet), memory and CPU, updates, logging and the dashboard c
 cancels, bad answers are asked again, and nothing is written until you confirm. Each answer shows the label it writes
 (`om.egress=learn`, `om.mem=256m`, …), so you learn the labels by using them; flags you pass answer their own question.
 
+**Let a chat AI write it.** Ask any chat AI to read
+`https://raw.githubusercontent.com/Chitakasa/om/main/docs/COMPOSE-RULES.md` (or paste that file) and to write a compose
+file for what you want. Save the reply as `compose.yml`, read it, then bring it in as below. Keep passwords and keys out
+of the chat.
+
 **Bring in what you already have.** `om add --from ./myapp` (a folder with a compose file, or the file itself) copies it to
 `services/<name>` and makes only the edits om needs, shown line by line before anything is kept:
 

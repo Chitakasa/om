@@ -233,6 +233,8 @@ func (a *App) summaryChoices(args scaffold.AddArgs, w addAnswers) {
 		out = "om records what it uses, then you allow it"
 	case "internet":
 		out = "anything on the internet"
+	case "audit":
+		out = "anything on the internet, and om records it"
 	default:
 		out = "only " + w.egress
 	}

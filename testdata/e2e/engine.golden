@@ -176,6 +176,7 @@ $ om docs
 om docs  (om docs <name>)
   architecture om — Architecture
   commands     Commands
+  compose-rules Writing a compose file for om (rules for a chat AI)
   design       om — Design
   doctor       What `om doctor` checks
   glossary     Glossary
