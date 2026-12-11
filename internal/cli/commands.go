@@ -461,7 +461,7 @@ var commands = []*Command{
 		Name: "secrets",
 		Help: "Service secrets (age): init, set <project>/<name>, list, rekey; decrypt / migrate <file> <project>/<name> read and move old om-v2 files",
 		Args: []Arg{
-			{Dest: "action", Choices: []string{"init", "set", "list", "rekey", "decrypt", "migrate"}, Help: "init, set, list, rekey, decrypt or migrate"},
+			{Dest: "action", Choices: []string{"init", "set", "show", "list", "rekey", "decrypt", "migrate"}, Help: "init, set, show, list, rekey, decrypt or migrate"},
 			{Dest: "file", Nargs: "?", Help: "decrypt / migrate: the old secret file"},
 			{Dest: "destination", Nargs: "?", Help: "migrate: <project>/<name> to store the secret under (age)"},
 			{Flags: []string{"-o", "--output"}, Dest: "output", Help: "decrypt: write the plain text to this file instead of printing it"},

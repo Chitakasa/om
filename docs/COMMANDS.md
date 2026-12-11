@@ -406,7 +406,7 @@ om secrets <action> [file] [destination] [--output OUTPUT] [--allow-unauthentica
 
 | Argument | Meaning |
 | :--- | :--- |
-| `action` | init, set, list, rekey, decrypt or migrate One of: init, set, list, rekey, decrypt, migrate. |
+| `action` | init, set, show, list, rekey, decrypt or migrate One of: init, set, show, list, rekey, decrypt, migrate. |
 | `file` | decrypt / migrate: the old secret file |
 | `destination` | migrate: <project>/<name> to store the secret under (age) |
 | `-o, --output OUTPUT` | decrypt: write the plain text to this file instead of printing it |

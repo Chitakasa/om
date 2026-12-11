@@ -566,7 +566,7 @@ func (a *App) keepImport(root, wsID string, s *importSpec) error {
 			a.lockWorkspace(root, s.name, false, nil) // pinned from the start; commit .om/lock.json with the service
 		}
 	}
-	if m := secrets.Missing(s.cfg0); len(m) > 0 && !a.askPasswords(root, rt, s.dest, m) {
+	if m := secrets.Missing(s.cfg0); len(m) > 0 && !a.makePasswords(root, rt, s.dest, m) {
 		a.p("\n  It needs passwords or keys. Give each one a value before om start:")
 		a.passwordHint(s.name, m)
 	}

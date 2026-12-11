@@ -11,9 +11,9 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 - A decrypted secret is mode 0644 (in folders only you can enter), so an image that drops from root to its own user can
   read `/run/secrets/…`; before, such an app stopped with "permission denied".
 - An app that needs passwords or keys (a compose `secrets:` entry) no longer starts with an empty folder where the file
-  should be, which made a database exit. `om add --from` and `om start` ask for each one: Enter makes a random password
-  (shown once), or type your own. With no terminal, `om start` refuses and names `om secrets set <folder>/<name>`;
-  `om secrets set --generate` makes a random one.
+  should be, which made a database exit. `om add --from` and `om start` make a strong random password for each one, keep
+  it encrypted and show it once (no questions: a typed password is often too short for the app). `om secrets show
+  <folder>/<name>` prints one again in a terminal; `om secrets set` still stores one you type, `--generate` makes one.
 - A secret built from others (a database URL holding the database password) says so with a `om.template` label on the
   secret (`labels: {om.template: "postgres://app:{db_password}@db/app"}`); om builds it when the service starts, so nobody types it.
 - The deploy gate refuses only what breaks om's own boundary (`privileged`, `ports`, `om_*` names, plaintext secret

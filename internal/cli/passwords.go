@@ -56,41 +56,35 @@ func (a *App) writeSecret(root, rt, dir, name string, value []byte) error {
 	return nil
 }
 
-// askPasswords gives each of names a value: a random password when the user presses Enter, or what they type (nothing
-// shows). It returns false when it cannot (no terminal, a cancel, no workspace, the keys do not work).
-func (a *App) askPasswords(root, rt, dir string, names []string) bool {
-	if !a.Interactive || root == "" {
+// makePasswords gives each of names a strong random password, kept encrypted next to the service, and says so: nobody has
+// to invent one (a typed one is often too short or too simple for the app), and nobody has to run a command first. The
+// values are shown once and `om secrets show` prints one later. Only in a terminal: a scheduled start or a sync that
+// finds a value missing (a machine that was never given the encrypted file) must not make a new password, which would
+// no longer match what an existing database was created with. It returns false when it cannot.
+func (a *App) makePasswords(root, rt, dir string, names []string) bool {
+	if root == "" || !a.Interactive {
 		return false
 	}
 	project := filepath.Base(dir)
-	a.p("\n  \033[1m%s\033[0m needs %d password%s or key%s, kept encrypted on this machine.", project, len(names),
-		pick(len(names) == 1, "", "s"), pick(len(names) == 1, "", "s"))
-	a.p("  For each: press Enter and om makes a random one, or type your own (nothing shows as you type).")
 	if _, _, _, err := a.secretsReady(root, rt); err != nil {
 		a.p("  \033[31m%s\033[0m", err)
 		return false
 	}
 	var made []string
 	for _, n := range names {
-		v := a.ReadPassword("    " + n + ": ")
-		gen := v == ""
-		if gen {
-			v = secrets.Generate()
-		}
+		v := secrets.Generate()
 		if err := a.writeSecret(root, rt, dir, n, []byte(v)); err != nil {
 			a.p("  \033[31m%s\033[0m", err)
 			return false
 		}
-		if gen {
-			made = append(made, fmt.Sprintf("    %-20s %s", n, v))
-		}
+		made = append(made, fmt.Sprintf("    %-20s %s", n, v))
 	}
-	if len(made) > 0 {
-		a.p("\n  om made these for you. Copy any you need to sign in; they are not shown again:")
-		for _, m := range made {
-			a.p("%s", m)
-		}
+	a.p("\n  \033[1m%s\033[0m needs %d password%s or key%s: om made %s and keeps %s encrypted on this machine.", project, len(names),
+		pick(len(names) == 1, "", "s"), pick(len(names) == 1, "", "s"), pick(len(names) == 1, "it", "them"), pick(len(names) == 1, "it", "them"))
+	for _, m := range made {
+		a.p("%s", m)
 	}
+	a.p("  Copy any you need to sign in. Lost one? `om secrets show %s/<name>` prints it again.", project)
 	return true
 }
 

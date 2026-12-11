@@ -295,7 +295,7 @@ func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[st
 		up = append(up, "--build")
 	}
 	if missing := secrets.Missing(cfg); len(missing) > 0 {
-		if !a.askPasswords(rootOf(dir), rt, dir, missing) {
+		if !a.makePasswords(rootOf(dir), rt, dir, missing) {
 			a.p("    \033[31m✗ %s needs passwords or keys that have no value yet (%s), so it is not started. Give each one:\033[0m", filepath.Base(dir), strings.Join(missing, ", "))
 			a.passwordHint(filepath.Base(dir), missing)
 			return false

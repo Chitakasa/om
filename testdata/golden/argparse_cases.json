@@ -1249,7 +1249,7 @@
 ],
 "result": {
 "exit": 2,
-"stderr": "usage: om secrets [-h] [-o OUTPUT] [--allow-unauthenticated] [--generate]\n                  {init,set,list,rekey,decrypt,migrate} [file] [destination]\nom secrets: error: the following arguments are required: action\n",
+"stderr": "usage: om secrets [-h] [-o OUTPUT] [--allow-unauthenticated] [--generate]\n                  {init,set,show,list,rekey,decrypt,migrate} [file] [destination]\nom secrets: error: the following arguments are required: action\n",
 "stdout": ""
 }
 },
@@ -1260,7 +1260,7 @@
 ],
 "result": {
 "exit": 2,
-"stderr": "usage: om secrets [-h] [-o OUTPUT] [--allow-unauthenticated] [--generate]\n                  {init,set,list,rekey,decrypt,migrate} [file] [destination]\nom secrets: error: argument action: invalid choice: 'bad' (choose from 'init', 'set', 'list', 'rekey', 'decrypt', 'migrate')\n",
+"stderr": "usage: om secrets [-h] [-o OUTPUT] [--allow-unauthenticated] [--generate]\n                  {init,set,show,list,rekey,decrypt,migrate} [file] [destination]\nom secrets: error: argument action: invalid choice: 'bad' (choose from 'init', 'set', 'show', 'list', 'rekey', 'decrypt', 'migrate')\n",
 "stdout": ""
 }
 },

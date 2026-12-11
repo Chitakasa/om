@@ -512,9 +512,10 @@ Legacy basic authentication (`http://user:pass@om_egress:3128`) has been removed
 om secrets init                       # once per workspace; commit .om/age-recipients
 printf '%s' "$TOKEN" | om secrets set app/api_token
 om secrets set app/db_password --generate   # a random password, shown once
+om secrets show app/db_password       # print one again, in a terminal
 ```
-`om add --from` and `om start` ask for every secret a service needs and has no value for yet (Enter makes a random one),
-and `om start` refuses without a terminal. A secret built from others is declared with a `om.template` label and filled in at
+`om add --from` and `om start` make a strong random password for every secret a service needs and has no value for yet,
+keep it encrypted and show it once; nobody has to invent one. A secret built from others is declared with a `om.template` label and filled in at
 start: `labels: {om.template: "postgres://app:{db_password}@db/app"}` under `database_url:`.
 ```
 ```yaml

@@ -259,6 +259,28 @@ func (a *App) cmdAgeSecrets(root string, ns Namespace) error {
 			return Die("%s", err)
 		}
 		a.p("\033[32m✓ %d secret(s) re-encrypted for %d recipient(s)\033[0m — commit them.", len(files), len(secrets.Recipients(root)))
+	case "show":
+		target := ns.Str("file")
+		if !validSecretTarget(target) {
+			return Die("usage: om secrets show <project>/<name>")
+		}
+		if !a.Interactive {
+			return Die("om secrets show prints a secret: run it in a terminal.")
+		}
+		project, name, _ := strings.Cut(target, "/")
+		d, err := workspace.ResolveTarget(root, project)
+		if err != nil {
+			return Die("%s", err)
+		}
+		enc := filepath.Join(d, "secrets", name+".age")
+		if _, err := os.Stat(enc); err != nil {
+			return Die("%s has no stored value (a value built from other secrets has none of its own: show those).", target)
+		}
+		b, err := a.Age.Decrypt(rt, enc, "")
+		if err != nil {
+			return Die("%s", err)
+		}
+		a.p("%s", strings.TrimRight(string(b), "\r\n"))
 	case "list":
 		for _, t := range workspace.DiscoverComposeDirs(root, "") {
 			ms, _ := filepath.Glob(filepath.Join(t.Dir, "secrets", "*.age"))

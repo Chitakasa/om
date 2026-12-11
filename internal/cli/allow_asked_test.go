@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Chitakasa/om/internal/policy"
+	"github.com/Chitakasa/om/internal/state"
 )
 
 func askedFile(t *testing.T) (string, map[string]any, []policy.Ask) {
@@ -78,5 +79,43 @@ func TestTheImportProofAcceptsTheRemovedWaiver(t *testing.T) {
 		if strings.Contains(bad, "om.policy") {
 			t.Errorf("the removed waiver must not count as a loss: %s", bad)
 		}
+	}
+}
+
+func TestAServiceGetsStrongPasswordsWithoutBeingAsked(t *testing.T) {
+	a, _, _, _ := bootStartApp(t)
+	var out bytes.Buffer
+	a.Out, a.Err = &out, &out
+	a.Interactive = true
+	a.In = bufio.NewReader(strings.NewReader("")) // nothing is read: no question is asked
+	a.Age.Run = func([]string) state.Result { return state.Result{} }
+	var encrypted [][]byte
+	a.Age.Exec = func(cmd []string, stdin []byte) (int, []byte, string) {
+		if strings.Contains(strings.Join(cmd, " "), "age-keygen") {
+			return 0, []byte("# public key: age1abc\nAGE-SECRET-KEY-1\n"), ""
+		}
+		encrypted = append(encrypted, stdin)
+		return 0, []byte("ENCRYPTED"), ""
+	}
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".om"), 0o755)
+	dir := filepath.Join(root, "services", "app")
+	os.MkdirAll(filepath.Join(dir, "secrets", "db_password"), 0o755) // the empty folder compose leaves for a missing file
+	if !a.makePasswords(root, "podman", dir, []string{"db_password", "admin_password"}) {
+		t.Fatalf("not made:\n%s", out.String())
+	}
+	if len(encrypted) != 2 || len(encrypted[0]) != 32 || string(encrypted[0]) == string(encrypted[1]) {
+		t.Fatalf("two different 32-character passwords were expected, got %d", len(encrypted))
+	}
+	for _, n := range []string{"db_password", "admin_password"} {
+		if st, err := os.Stat(filepath.Join(dir, "secrets", n+".age")); err != nil || !st.Mode().IsRegular() {
+			t.Errorf("%s was not stored: %v", n, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "secrets", "db_password")); err == nil {
+		t.Error("the empty folder compose made must go")
+	}
+	if !strings.Contains(out.String(), "om secrets show app/<name>") || !strings.Contains(out.String(), string(encrypted[0])) {
+		t.Errorf("the passwords are shown once on a terminal:\n%s", out.String())
 	}
 }

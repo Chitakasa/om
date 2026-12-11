@@ -85,7 +85,7 @@ imported file).
 
 10. **No passwords, tokens or keys in the file, and no URL that contains a password.** Declare a secret and point the
     app at it with the image's `*_FILE` variable (only if the image documents it). om asks the user for each one when
-    the app is added or started (Enter makes a random one), so never tell the user to run a command. Declare the file as
+    the app is added or started (om makes a strong random one itself), so never tell the user to run a command. Declare the file as
     `./secrets/NAME` and never create it: om refuses a secret that already exists as a plain file next to the compose
     file.
 
