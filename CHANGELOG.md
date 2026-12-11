@@ -12,8 +12,8 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   should be, which made a database exit. `om add --from` and `om start` ask for each one: Enter makes a random password
   (shown once), or type your own. With no terminal, `om start` refuses and names `om secrets set <folder>/<name>`;
   `om secrets set --generate` makes a random one.
-- A secret built from others (a database URL holding the database password) says so with `x-om-template:
-  "postgres://app:{db_password}@db/app"`; om builds it when the service starts, so nobody types it.
+- A secret built from others (a database URL holding the database password) says so with a `om.template` label on the
+  secret (`labels: {om.template: "postgres://app:{db_password}@db/app"}`); om builds it when the service starts, so nobody types it.
 - The deploy gate refuses only what breaks om's own boundary (`privileged`, `ports`, `om_*` names, plaintext secret
   files). What could hand the host to a container (host namespaces, the engine socket and sensitive mounts, extra
   capabilities, devices, unconfined settings) asks for your yes once in a terminal, and the yes is written to the file as

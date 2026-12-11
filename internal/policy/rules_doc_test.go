@@ -43,6 +43,6 @@ func TestTheRulesForAChatAINameEverythingTheGateRefuses(t *testing.T) {
 		need("the home folder", "~/"+h)
 	}
 	need("the secret form", "./secrets/")
-	need("a built value", "x-om-template")
+	need("a built value", "om.template")
 	need("the waiver", AllowLabel)
 }

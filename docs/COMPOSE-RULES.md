@@ -97,7 +97,7 @@ imported file).
     ```
 
     A value built from other secrets (a database URL that holds the database password) is a secret too, and om builds it:
-    give it an `x-om-template` with the other secrets' names in braces, and nobody types it. If the image has no
+    give it a label `om.template` with the other secrets' names in braces, and nobody types it. If the image has no
     `*_FILE` variable for it, an `environment:` entry cannot read a file: say so in a comment and use the image's own
     way to read a file, or `change-me` with a comment saying so.
 
@@ -107,7 +107,8 @@ imported file).
         file: ./secrets/db_password
       database_url:
         file: ./secrets/database_url
-        x-om-template: "postgres://app:{db_password}@db/app?sslmode=disable"
+        labels:
+          om.template: "postgres://app:{db_password}@db/app?sslmode=disable"
     ```
 
 ## Internet access

@@ -28,7 +28,7 @@ func TestEveryLabelSaysHowAFormAsksForIt(t *testing.T) {
 
 // Every label the program reads is in the tables, so `om labels`, the panel's form and `om edit --label` have it.
 func TestEveryLabelTheCodeReadsIsListed(t *testing.T) {
-	notLabels := []string{"om.caddy", "om.cmd", "om.exe", "om.env", "om.nft", "om.pf", "om.core", "om.project", "om.workspace", "om.jvm", "om.policy.seen"}
+	notLabels := []string{"om.caddy", "om.cmd", "om.exe", "om.env", "om.nft", "om.pf", "om.core", "om.project", "om.workspace", "om.jvm", "om.policy.seen", "om.template"}
 	listed := map[string]bool{}
 	for _, g := range scaffold.AllLabels() {
 		for _, l := range g.Items {

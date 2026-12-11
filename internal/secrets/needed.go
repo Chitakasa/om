@@ -12,15 +12,31 @@ import (
 	"github.com/Chitakasa/om/internal/py"
 )
 
-// TemplateKey is the extension om reads on a secret of a compose file: a value built from other secrets, such as a
+// TemplateLabel is the label om reads on a secret of a compose file: a value built from other secrets, such as a
 // database URL that holds the database password, written `postgres://app:{db_password}@db/app`. om fills it in when the
-// service starts, so nobody builds it by hand and no value of its own is ever stored.
+// service starts, so nobody builds it by hand and no value of its own is ever stored. It is a label because the compose
+// engine keeps a secret's labels in `compose config --format json` and drops an `x-` extension there.
+const TemplateLabel = "om.template"
+
+// TemplateKey is the extension that was tried first; it is still read from a resolved config that has it.
 const TemplateKey = "x-om-template"
 
 var placeholderRE = regexp.MustCompile(`\{([A-Za-z0-9][A-Za-z0-9_.-]{0,63})\}`)
 
 // Template is the built-value template of a secret definition of cfg, "" for an ordinary secret.
 func Template(spec map[string]any) string {
+	switch l := spec["labels"].(type) {
+	case map[string]any:
+		if t, ok := l[TemplateLabel].(string); ok {
+			return t
+		}
+	case []any:
+		for _, e := range l {
+			if s, ok := e.(string); ok && strings.HasPrefix(s, TemplateLabel+"=") {
+				return strings.TrimPrefix(s, TemplateLabel+"=")
+			}
+		}
+	}
 	if t, ok := spec[TemplateKey].(string); ok {
 		return t
 	}

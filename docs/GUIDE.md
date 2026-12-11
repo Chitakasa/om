@@ -514,8 +514,8 @@ printf '%s' "$TOKEN" | om secrets set app/api_token
 om secrets set app/db_password --generate   # a random password, shown once
 ```
 `om add --from` and `om start` ask for every secret a service needs and has no value for yet (Enter makes a random one),
-and `om start` refuses without a terminal. A secret built from others is declared with `x-om-template` and filled in at
-start: `x-om-template: "postgres://app:{db_password}@db/app"` under `database_url:`.
+and `om start` refuses without a terminal. A secret built from others is declared with a `om.template` label and filled in at
+start: `labels: {om.template: "postgres://app:{db_password}@db/app"}` under `database_url:`.
 ```
 ```yaml
 services:

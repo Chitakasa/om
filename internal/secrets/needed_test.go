@@ -1,6 +1,7 @@
 package secrets
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -65,5 +66,18 @@ func TestGeneratedPasswordsAreLongAndDiffer(t *testing.T) {
 	a, b := Generate(), Generate()
 	if len(a) != 32 || a == b || strings.Trim(a, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != "" {
 		t.Fatalf("%q %q", a, b)
+	}
+}
+
+func TestABuiltValueIsReadFromTheJSONThatComposePrints(t *testing.T) {
+	// what `compose config --format json` prints for a secret with the label: the `x-` extension is gone, the label stays
+	var cfg map[string]any
+	in := `{"services":{"app":{"secrets":[{"source":"database_url","target":"/run/secrets/database_url"}]}},
+	"secrets":{"database_url":{"name":"w_database_url","file":"/nowhere/secrets/database_url","labels":{"om.template":"postgres://app:{db_password}@db/app"}}}}`
+	if err := json.Unmarshal([]byte(in), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := Missing(cfg); !reflect.DeepEqual(got, []string{"db_password"}) {
+		t.Fatalf("missing: %v (the built value itself must not be asked for)", got)
 	}
 }
