@@ -220,6 +220,12 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 			}
 		}()
 	}
+	if ns.Bool("ai") {
+		if ns.Str("from") != "" || ns.Str("run") != "" || ns.Str("app") != "" || ns.Str("git") != "" || args.Image != "" || args.Project || args.NoWeb {
+			return Die("--ai lets a chat AI write the compose file: it does not go with --from, --run, --app, --git, --image, --project or --no-web")
+		}
+		return a.cmdAddAI(root, wsID, ns, args)
+	}
 	if ns.Str("git") != "" {
 		if ns.Str("from") != "" || ns.Str("run") != "" || ns.Str("app") != "" || args.Image != "" || args.Project || args.NoWeb {
 			return Die("--git brings its own compose file or Dockerfile: it does not go with --from, --run, --app, --image, --project or --no-web")
@@ -262,6 +268,9 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 			return Die("Usage: om add <name> [options]   (run `om add` in a terminal to be asked instead)")
 		}
 		if args, err = a.addWizard(root, wsID, args); err != nil {
+			if errors.Is(err, errUseAI) {
+				return a.cmdAddAI(root, wsID, ns, args)
+			}
 			if errors.Is(err, wizard.ErrCancelled) {
 				a.p("Cancelled: nothing was written.")
 				return Exit(1)
@@ -310,6 +319,9 @@ func (a *App) cmdAdd(root string, ns Namespace) error {
 	a.p("\n  Run '\033[1mom start %s\033[0m' to launch.", p.Name)
 	if asked {
 		a.p("  The same without questions:  %s", equivalentAdd(args))
+	}
+	if !asked && !p.CustomImage && !p.IsProject && !p.NoWeb { // the nginx example: say how to get a real app instead
+		a.p("  A full app instead? 'om remove %s', then 'om add %s --ai': a chat AI writes the compose file, om checks it.", p.Name, p.Name)
 	}
 	return nil
 }

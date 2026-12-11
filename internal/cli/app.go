@@ -107,6 +107,9 @@ type App struct {
 	// Pipe runs a command with in as its stdin and out as its stdout (nil: none), and returns its stderr and exit code
 	// (backup dumps stream through it).
 	Pipe func(cmd []string, in io.Reader, out io.Writer) (string, int)
+	// Feed runs a command with in as its stdin and no output at all, and returns its exit code: a clipboard tool
+	// stays behind to serve the text, and must not hold om's pipes open.
+	Feed func(cmd []string, in string) int
 	// Background runs a command with no terminal at all (stdin empty), handing each line of its output (stdout and stderr)
 	// to onLine, until it ends or ctx is done; it returns the exit code (the panel's tunnels to other machines).
 	Background func(ctx context.Context, cmd []string, onLine func(string)) int
@@ -199,6 +202,17 @@ func NewApp(version string, in io.Reader, out, errOut io.Writer) *App {
 			return errb.String() + err.Error(), 127
 		}
 		return errb.String(), 0
+	}
+	a.Feed = func(c []string, in string) int {
+		x := exec.Command(c[0], c[1:]...)
+		x.Stdin = strings.NewReader(in)
+		if err := x.Run(); err != nil {
+			if ee, ok := err.(*exec.ExitError); ok {
+				return ee.ExitCode()
+			}
+			return 127
+		}
+		return 0
 	}
 	a.Background = func(ctx context.Context, c []string, onLine func(string)) int {
 		x := exec.CommandContext(ctx, c[0], c[1:]...)

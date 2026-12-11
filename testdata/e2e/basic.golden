@@ -21,6 +21,7 @@ $ om add web --port 8080
   ✗ OUT/ws/services/web/compose.yml: `compose config` did not return JSON
 
   Run 'om start web' to launch.
+  A full app instead? 'om remove web', then 'om add web --ai': a chat AI writes the compose file, om checks it.
 rc=0
 $ om add api --image nginx:alpine --port 80 --public
 ⚠ demo_net still has open internet access. Run `om network harden` (services then reach only the hosts in their om.egress label).

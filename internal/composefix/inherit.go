@@ -168,7 +168,7 @@ func (d *Doc) ReplaceList(service, key string, items []string) error {
 	if fi == d.svcIndent+2 && len(fs) == 0 && d.lastReal(sp.start+1, sp.end) < sp.start+1 {
 		fi = d.svcIndent + 2
 	}
-	d.insert(d.lastReal(sp.start+1, sp.end)+1, block...)
+	d.insert(d.endOfService(sp, fi), block...)
 	return nil
 }
 
@@ -370,7 +370,7 @@ func (d *Doc) SetScalar(service, key, value string) error {
 		d.replace(f.line, d.lastReal(f.line, f.end)+1, []string{line + commentOf(d.lines[f.line])})
 		return nil
 	}
-	d.insert(d.lastReal(sp.start+1, sp.end)+1, line)
+	d.insert(d.endOfService(sp, fi), line)
 	return nil
 }
 

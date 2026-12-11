@@ -293,8 +293,9 @@ rules (`om docs labels`) to a model and turns the answer into a service.
 - **The answer is untrusted.** Parsed and checked like any other compose file, including the start policy; shown in
   full; written only after a yes; never started by itself.
 - **Nothing private is sent.** Only the sentence and the label rules: no secrets, env files or existing services.
-- **Until then, by hand:** paste `om docs labels` and the request into any chat model, save the answer as
-  `compose.yml`, run `om add NAME --from compose.yml`.
+- **Until then, `om add NAME --ai` (done 2026-12-11):** with no provider and no key, om copies a request (its rules, a
+  template, the user's description) for any chat AI and reads the answer back from the clipboard, then checks it like
+  `--from`. Not yet tried with a real chat AI, nor on macOS or Windows (their clipboard commands are untested).
 
 Others, from their public pages (2026-12-11, not tried): Dokploy generates compose files with the user's own
 OpenAI-compatible key; Docker's Gordon (`docker ai`) writes them and asks before each action; CasaOS and Umbrel rely

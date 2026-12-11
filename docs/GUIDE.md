@@ -206,17 +206,23 @@ om add search --image docker.io/searxng/searxng:<version> --port 8080 [--public]
 om start                                  # starts everything (and the core if needed)
 om routes                                 # prints every URL, the dashboard's too
 ```
-**Or be asked.** `om add` with no name (or `om add -i`) walks you through it: what you are adding (a web app, a TCP
-server, a background service or a Node.js project), the image and the port, then a summary with *Create it*, *Customise
-more* or *Cancel*. Customise covers who can reach it (and from which addresses), outbound traffic (nothing, learn, only
+**Or be asked.** `om add` with no name (or `om add -i`) walks you through it: what you are adding (a full app that a
+chat AI writes, see below; a web app, a TCP server, a background service or a Node.js project), the image and the port,
+then a summary with *Create it*, *Customise more* or *Cancel*. Customise covers who can reach it (and from which addresses), outbound traffic (nothing, learn, only
 these hosts, the internet), memory and CPU, updates, logging and the dashboard card. Enter takes the default, Ctrl-D
 cancels, bad answers are asked again, and nothing is written until you confirm. Each answer shows the label it writes
 (`om.egress=learn`, `om.mem=256m`, …), so you learn the labels by using them; flags you pass answer their own question.
 
-**Let a chat AI write it.** Ask any chat AI to read
-`https://raw.githubusercontent.com/Chitakasa/om/main/docs/COMPOSE-RULES.md` (or paste that file) and to write a compose
-file for what you want. Save the reply as `compose.yml`, read it, then bring it in as below. Keep passwords and keys out
-of the chat.
+**Let a chat AI write it.** For a real app (several containers, settings, folders), pick *A full app you describe*,
+the first choice of `om add`, or run `om add NAME --ai`. om asks what it should run (one line, or Enter to say it in the chat), then copies a
+request to the clipboard: om's rules and a template with every om label already in it, commented out (`om docs
+compose-rules`), and your description at the end. Paste it into any chat AI, click *Copy* on its answer and press Enter:
+om reads the answer from the clipboard (or type the path of a file you saved), then checks and shows it like `--from`
+below. If om would refuse it, or you want something changed, *Ask the AI to change it* copies what om said and your
+wishes for the AI; paste, copy the new answer, Enter. The AI's file has the same layout as one `om add` writes, so you
+can finish it by hand later by uncommenting lines. om sends nothing anywhere itself; keep passwords and keys out of the
+chat. Without a terminal, `om add NAME --ai` prints the request. Copying needs wl-clipboard, xclip or xsel on Linux
+(macOS and Windows have their own); without one, om prints the request and asks the terminal to copy it.
 
 **Bring in what you already have.** `om add --from ./myapp` (a folder with a compose file, or the file itself) copies it to
 `services/<name>` and makes only the edits om needs, shown line by line before anything is kept:

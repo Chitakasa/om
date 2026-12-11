@@ -7,6 +7,17 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### `om add --ai`: a chat AI writes the compose file, om checks it (2026-12-11)
+- *A full app you describe*, the first choice of `om add` (Enter still takes a web app), or `om add NAME --ai`: om asks what the app is, copies a request for any chat
+  AI (om's rules, a template and your description) to the clipboard, reads the answer back from the clipboard or a
+  file, and checks and shows it like `om add --from`. *Ask the AI to change it* copies what om would refuse, and your
+  wishes, for the AI. om calls no AI itself. Without a terminal, `--ai` prints the request. `om add NAME` alone, which
+  makes the small nginx example, ends with a line saying how to get a full app instead.
+- `docs/COMPOSE-RULES.md` now holds a template in the same layout and label form as the file `om add` writes, with
+  every om label commented out, so a file from the AI can be finished by hand by uncommenting lines.
+- om's edits to a compose file now put a new key (`container_name`) after the commented lines under the last key,
+  not in the middle of them, so those lines can still be uncommented.
+
 ### A compose file written by a chat AI (2026-12-11)
 - `docs/COMPOSE-RULES.md` (also `om docs compose-rules`): give it to any chat AI with a request, then bring the
   answer in with `om add --from`.

@@ -22,7 +22,7 @@ om init [name]
 Scaffold a service or project
 
 ```text
-om add [name] [--interactive] [--from FROM] [--run RUN] [--yes] [--label LABEL] [--data DATA] [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP] [--git URL] [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]
+om add [name] [--interactive] [--from FROM] [--run RUN] [--ai] [--yes] [--label LABEL] [--data DATA] [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP] [--git URL] [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON] [--desc DESC] [--no-web]
 ```
 
 | Argument | Meaning |
@@ -31,6 +31,7 @@ om add [name] [--interactive] [--from FROM] [--run RUN] [--yes] [--label LABEL] 
 | `-i, --interactive` | Ask the questions (also what `om add` alone does on a terminal) |
 | `--from FROM` | Bring a compose file or folder you already have (copied; ports become expose; you choose the labels) |
 | `--run RUN` | Bring in a container you start with `docker run ...` or `podman run ...` (give the whole command in quotes) |
+| `--ai` | Let any chat AI write the compose file: om copies a request with its rules, reads the answer back from the clipboard and checks it (no terminal: prints the request) |
 | `-y, --yes` | With --from or --run and no terminal: apply the changes without asking |
 | `--label LABEL` | Set a label, KEY=VALUE; repeat for more (see `om docs labels`) |
 | `--data DATA` | A folder inside the container to keep (a managed volume); repeat for more |

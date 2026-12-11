@@ -213,6 +213,16 @@ func (d *Doc) lastReal(from, to int) int {
 	return from - 1
 }
 
+// endOfService is where a new key of the service goes: after its last line, and after the commented lines indented
+// under that last key (a commented label menu), so they stay with their key and can still be uncommented there.
+func (d *Doc) endOfService(sp span, fi int) int {
+	at := d.lastReal(sp.start+1, sp.end) + 1
+	for at < sp.end && at < len(d.lines) && strings.HasPrefix(strings.TrimSpace(d.lines[at]), "#") && indentOf(d.lines[at]) > fi {
+		at++
+	}
+	return at
+}
+
 func (d *Doc) insert(at int, lines ...string) {
 	d.lines = append(d.lines[:at], append(append([]string{}, lines...), d.lines[at:]...)...)
 	d.svcEnd += len(lines)
@@ -243,7 +253,7 @@ func (d *Doc) AddLabels(service string, kvs []KV, replace bool) error {
 	fs, fi := d.fields(sp)
 	lab, ok := findField(fs, "labels")
 	if !ok {
-		at := d.lastReal(sp.start+1, sp.end) + 1
+		at := d.endOfService(sp, fi)
 		if at <= sp.start {
 			at = sp.start + 1
 		}

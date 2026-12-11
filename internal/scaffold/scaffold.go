@@ -121,11 +121,13 @@ func ljust(s string, w int) string {
 }
 
 // MenuText is LabelMenu as commented compose list entries, one line each, grouped under a heading.
-func MenuText(indent string) string {
+func MenuText(indent string) string { return menuText(indent, LabelMenu) }
+
+func menuText(indent string, groups []LabelGroup) string {
 	type entry struct{ text, note, group string }
 	var entries []entry
 	width := 0
-	for _, g := range LabelMenu {
+	for _, g := range groups {
 		for _, l := range g.Items {
 			t := `- "` + l.Name + "=" + l.Example + `"`
 			entries = append(entries, entry{t, l.Note, g.Name})
@@ -144,6 +146,56 @@ func MenuText(indent string) string {
 		out = append(out, indent+"# "+ljust(e.text, width)+"  # "+e.note)
 	}
 	return strings.Join(out, "\n") + "\n"
+}
+
+// AITemplate is the compose file a chat AI fills in (docs/COMPOSE-RULES.md holds it verbatim): the layout and label
+// form of RenderCompose, with every optional part and every label om offers commented out, so a file the AI wrote
+// and one written by hand from `om add` read the same. container_name and networks are left out: om adds them.
+func AITemplate() string {
+	return "services:\n" +
+		"  app:                                     # the app's name, lowercase; the service with the web page comes first\n" +
+		"    image: docker.io/owner/app:1.2.3       # the full image name and an exact version\n" +
+		"    restart: unless-stopped\n" +
+		"    expose:\n" +
+		"      - \"8080\"                             # the port the app listens on inside the container\n" +
+		"    security_opt:\n" +
+		"      - no-new-privileges:true\n" +
+		"    cap_drop:\n" +
+		"      - ALL\n" +
+		"    # Most images start as root and switch to their own user, which needs these five;\n" +
+		"    # leave them commented if the image runs as non-root from the start.\n" +
+		"    # cap_add:\n" +
+		"    #   - CHOWN\n" +
+		"    #   - DAC_OVERRIDE\n" +
+		"    #   - FOWNER\n" +
+		"    #   - SETGID\n" +
+		"    #   - SETUID\n" +
+		"    # environment:\n" +
+		"    #   - \"TZ=Etc/UTC\"\n" +
+		"    # volumes:\n" +
+		"    #   - data:/data                       # what the app keeps: a named volume, listed again at the end\n" +
+		"    #   - ${HOME}/Pictures:/pictures:ro    # one of the user's folders: read-only unless the app must change it\n" +
+		"    # secrets:\n" +
+		"    #   - db_password                      # the app reads /run/secrets/db_password; listed again at the end\n" +
+		"    # healthcheck:\n" +
+		"    #   test: [\"CMD-SHELL\", \"wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1\"]\n" +
+		"    #   interval: 30s\n" +
+		"    #   timeout: 5s\n" +
+		"    #   retries: 3\n" +
+		"    #   start_period: 30s\n" +
+		"    labels:\n" +
+		"      - \"dashboard.name=App\"\n" +
+		"      - \"dashboard.icon=📦\"\n" +
+		"      - \"dashboard.description=What it is, in a few words\"\n" +
+		"      - \"dashboard.scope=private\"\n" +
+		"      - \"dashboard.web=true\"\n" +
+		menuText("      ", append(append([]LabelGroup{}, LabelMenu...), MoreLabels...)) +
+		"\n" +
+		"# volumes:\n" +
+		"#   data:\n" +
+		"# secrets:\n" +
+		"#   db_password:\n" +
+		"#     file: ./secrets/db_password\n"
 }
 
 // YAMLLabelSafe reports a value that can sit inside a double-quoted compose label.

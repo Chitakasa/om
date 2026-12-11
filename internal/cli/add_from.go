@@ -443,8 +443,15 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 		if len(s.services) > 1 {
 			opts = append(opts, wizard.Option{Label: "Customise another service", Hint: "limits, outbound traffic, updates and logging are per container"})
 		}
+		ai, def := ns.Bool("ai"), 0
+		if ai {
+			opts = append(opts, wizard.Option{Label: "Ask the AI to change it", Hint: pick(len(problems) > 0, "copies what om would refuse, and your wishes, for the AI", "copies your wishes for the AI")})
+			if len(problems) > 0 {
+				def = len(opts) - 1
+			}
+		}
 		opts = append(opts, wizard.Option{Label: "Cancel"})
-		i, err := p.Choose("What next?", opts, 0)
+		i, err := p.Choose("What next?", opts, def)
 		if err != nil {
 			return nil, err
 		}
@@ -454,6 +461,8 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 			return s, nil
 		case i == len(opts)-1:
 			return nil, wizard.ErrCancelled
+		case ai && i == len(opts)-2:
+			return s, errAskAI
 		case i == 1:
 			if err := a.addCustomise(p, &args, &w, false); err != nil {
 				return nil, err
@@ -524,7 +533,6 @@ func firstLine(s string) string {
 }
 
 func (a *App) cmdAddFrom(root, wsID string, ns Namespace, args scaffold.AddArgs, from string) error {
-	rt := a.Runtime()
 	s, err := a.importCompose(root, wsID, ns, args, from)
 	if err != nil {
 		if errors.Is(err, wizard.ErrCancelled) {
@@ -533,6 +541,12 @@ func (a *App) cmdAddFrom(root, wsID string, ns Namespace, args scaffold.AddArgs,
 		}
 		return Die("%s", err)
 	}
+	return a.keepImport(root, wsID, s)
+}
+
+// keepImport finishes an import the user confirmed: the network, the routes, the lock, and what to run next.
+func (a *App) keepImport(root, wsID string, s *importSpec) error {
+	rt := a.Runtime()
 	a.ensureNet(wsID, rt)
 	a.Syncer.SyncCaddyRoutes(root, rt, true, nil)
 	rel, _ := filepath.Rel(root, s.dest)

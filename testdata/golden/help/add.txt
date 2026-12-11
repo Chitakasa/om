@@ -1,7 +1,7 @@
-usage: om add [-h] [-i] [--from FROM] [--run RUN] [-y] [--label LABEL] [--data DATA] [--env ENV]
-              [--secret SECRET] [--health HEALTH] [--project] [--port PORT] [--app APP]
-              [--git URL] [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN] [--icon ICON]
-              [--desc DESC] [--no-web]
+usage: om add [-h] [-i] [--from FROM] [--run RUN] [--ai] [-y] [--label LABEL] [--data DATA]
+              [--env ENV] [--secret SECRET] [--health HEALTH] [--project] [--port PORT]
+              [--app APP] [--git URL] [--ref REF] [--image IMAGE] [--public] [--domain DOMAIN]
+              [--icon ICON] [--desc DESC] [--no-web]
               [name]
 
 positional arguments:
@@ -14,6 +14,9 @@ options:
                      you choose the labels)
   --run RUN          Bring in a container you start with `docker run ...` or `podman run ...`
                      (give the whole command in quotes)
+  --ai               Let any chat AI write the compose file: om copies a request with its rules,
+                     reads the answer back from the clipboard and checks it (no terminal: prints
+                     the request)
   -y, --yes          With --from or --run and no terminal: apply the changes without asking
   --label LABEL      Set a label, KEY=VALUE; repeat for more (see `om docs labels`)
   --data DATA        A folder inside the container to keep (a managed volume); repeat for more

@@ -75,27 +75,10 @@ func portCheck(s string) string {
 func (a *App) addWizard(root, wsID string, args scaffold.AddArgs) (scaffold.AddArgs, error) {
 	p := &wizard.Prompter{In: a.In, Out: a.Out}
 	var w addAnswers
-	taken := func(name string) bool {
-		for _, kind := range []string{"services", "projects"} {
-			if _, err := os.Stat(filepath.Join(root, kind, name)); err == nil {
-				return true
-			}
-		}
-		return false
-	}
 	a.p("\033[1mAdd a service\033[0m  (Enter takes the [default]; Ctrl-D cancels; nothing is written until you confirm)\n")
 
 	if args.Name == "" {
-		name, err := p.Ask("Name (lowercase letters, digits and -)", "", func(s string) string {
-			n := strings.ReplaceAll(strings.ToLower(s), " ", "-")
-			switch {
-			case !workspace.IsSafeName(n):
-				return "Use lowercase letters, digits and - only."
-			case taken(n):
-				return n + " already exists here."
-			}
-			return ""
-		})
+		name, err := askServiceName(p, root)
 		if err != nil {
 			return args, err
 		}
@@ -111,15 +94,19 @@ func (a *App) addWizard(root, wsID string, args scaffold.AddArgs) (scaffold.AddA
 		w.kind = "web"
 	default:
 		i, err := p.Choose("\nWhat are you adding?", []wizard.Option{
+			{Label: "A full app you describe", Hint: "several containers or settings: a chat AI writes the compose file, om checks it"},
 			{Label: "A web app or site", Hint: "reached in the browser; a small nginx to try, or an image you pick"},
 			{Label: "A TCP server", Hint: "a game server or database that other devices connect to"},
 			{Label: "A background service", Hint: "runs on its own, with no network address"},
 			{Label: "A Node.js project to develop here", Hint: "live reload, in projects/"},
-		}, 0)
+		}, 1)
 		if err != nil {
 			return args, err
 		}
-		w.kind = []string{"web", "tcp", "worker", "project"}[i]
+		if i == 0 {
+			return args, errUseAI
+		}
+		w.kind = []string{"web", "tcp", "worker", "project"}[i-1]
 	}
 
 	if w.kind != "project" && args.Image == "" {
@@ -204,6 +191,23 @@ func (a *App) addWizard(root, wsID string, args scaffold.AddArgs) (scaffold.AddA
 			return args, err
 		}
 	}
+}
+
+// askServiceName asks for the name of a new service: one not used in services/ or projects/.
+func askServiceName(p *wizard.Prompter, root string) (string, error) {
+	return p.Ask("Name (lowercase letters, digits and -)", "", func(s string) string {
+		n := strings.ReplaceAll(strings.ToLower(s), " ", "-")
+		switch {
+		case !workspace.IsSafeName(n):
+			return "Use lowercase letters, digits and - only."
+		}
+		for _, kind := range []string{"services", "projects"} {
+			if _, err := os.Stat(filepath.Join(root, kind, n)); err == nil {
+				return n + " already exists here."
+			}
+		}
+		return ""
+	})
 }
 
 func (a *App) summaryRow(what, value, lbl string) {

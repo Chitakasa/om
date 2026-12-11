@@ -24,6 +24,7 @@ $ om add web --port 8080
   docker.io/nginxinc/nginx-unprivileged:1.31-alpine  unpinned → b5047b9b7684
 
   Run 'om start web' to launch.
+  A full app instead? 'om remove web', then 'om add web --ai': a chat AI writes the compose file, om checks it.
 rc=0
 $ om start
   ⚠ commit af21741d: no .om/allowed_signers (list the keys allowed to deploy; `om init` writes yours) (OM_SIGNED=warn: deploying anyway).

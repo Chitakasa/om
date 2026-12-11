@@ -127,6 +127,18 @@ func TestLabelsAreAddedInPlaceInTheRightService(t *testing.T) {
 	dump(t, "labels", d.String())
 }
 
+func TestANewKeyGoesAfterTheCommentedLabelMenu(t *testing.T) {
+	in := "services:\n  web:\n    image: nginx\n    labels:\n      - \"dashboard.web=true\"\n      # - \"om.mem=256m\"  # memory limit\n\n# volumes:\n"
+	d := mustParse(t, in)
+	if err := d.SetScalar("web", "container_name", "ws_web"); err != nil {
+		t.Fatal(err)
+	}
+	want := "services:\n  web:\n    image: nginx\n    labels:\n      - \"dashboard.web=true\"\n      # - \"om.mem=256m\"  # memory limit\n    container_name: ws_web\n\n# volumes:\n"
+	if got := d.String(); got != want {
+		t.Fatalf("got:\n%s", got)
+	}
+}
+
 func TestMapFormLabelsStayMapForm(t *testing.T) {
 	in := "services:\n  web:\n    image: nginx\n    labels:\n      com.example.team: core\n      om.mem: 64m\n"
 	d := mustParse(t, in)
