@@ -324,6 +324,7 @@ func TestAScheduledScriptThatExitsZeroFinished(t *testing.T) {
 		a.Eng = NewApp("test", strings.NewReader(""), out, out).Eng // cmdRun names the engine in the script's environment
 		var sent []string
 		a.Notify.Channels = map[string]func(string, string) (bool, string){"desktop": func(title, _ string) (bool, string) { sent = append(sent, title); return true, "" }}
+		a.LookPath = func(string) (string, error) { return "/bin/bash", nil } // Windows has no executable bit: the script goes to bash
 		a.Passthrough = func([]string, string, []string) int { return tc.code }
 		err := a.scheduleRun(Namespace{"script": "hello", "dir": root, "inner": tc.inner})
 		if (err != nil) != (tc.code != 0) || !strings.Contains(out.String(), tc.said) {
