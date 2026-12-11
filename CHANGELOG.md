@@ -29,8 +29,8 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   "om scheduled script failed" notification: `om run` reported every exit code, 0 included, as an error.
 
 ### `om add --ai`: a chat AI writes the compose file, om checks it (2026-12-11)
-- `om add NAME --ai`, or the first answer for an app in `om add`: om copies a short request for any chat AI (a link to
-  om's rules and template at the commit om was built from, and the app's name), takes the file the AI wrote, and checks
+- `om add NAME --ai`, or the first answer for an app in `om add`: om shows the path of its rules file (the rules and
+  template, to attach to any chat AI: no link, many cannot open one), copies a short request with the app's name, takes the file the AI wrote, and checks
   and shows it like `om add --from`. A file om would refuse gets a request to fix it, copied for the AI. om calls no AI
   itself. `om add NAME` alone, which makes the small nginx example, ends with a line saying how to get a full app instead.
 - `docs/COMPOSE-RULES.md` now holds a template in the same layout and label form as the file `om add` writes, with

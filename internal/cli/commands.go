@@ -145,7 +145,7 @@ var commands = []*Command{
 			{Flags: []string{"-i", "--interactive"}, Dest: "interactive", Action: "store_true", Help: "Ask the questions (what `om add` alone, or with only a name, does on a terminal)"},
 			{Flags: []string{"--from"}, Dest: "from", Help: "Bring a compose file or folder you already have (copied; ports become expose; you choose the labels)"},
 			{Flags: []string{"--run"}, Dest: "run", Help: "Bring in a container you start with `docker run ...` or `podman run ...` (give the whole command in quotes)"},
-			{Flags: []string{"--ai"}, Dest: "ai", Action: "store_true", Help: "Let any chat AI write the compose file: om copies a request with its rules, asks for the compose file the AI wrote and checks it (no terminal: prints the request)"},
+			{Flags: []string{"--ai"}, Dest: "ai", Action: "store_true", Help: "Let any chat AI write the compose file: om names its rules file to attach, copies a request, asks for the compose file the AI wrote and checks it (no terminal: prints the request)"},
 			{Flags: []string{"-y", "--yes"}, Dest: "yes", Action: "store_true", Help: "With --from or --run and no terminal: apply the changes without asking"},
 			{Flags: []string{"--label"}, Dest: "label", Action: "append", Help: "Set a label, KEY=VALUE; repeat for more (see `om docs labels`)"},
 			{Flags: []string{"--data"}, Dest: "data", Action: "append", Help: "A folder inside the container to keep (a managed volume); repeat for more"},

@@ -231,13 +231,15 @@ The panel's **Add…** asks the same questions: both are drawn from one descript
 appears in both.
 
 **Let a chat AI write it.** For a real app (several containers, settings, folders), pick *Describe it, a chat AI writes it*,
-the first answer of `om add` for an app, or run `om add NAME --ai`. om copies a short request to the clipboard (a link to
-om's rules and a template with every om label commented out, at the commit your om was built from, and the app's name).
-Paste it into any chat AI, say what the app is, save the compose.yml it writes and give om its path (a saved chat answer
-works too). om checks and shows it like `--from` below. If om would refuse it, the request to fix it is copied: paste it
-into the same chat, save the new file and give its path. om sends nothing anywhere itself; keep passwords and keys out of
-the chat. Without a terminal, `om add NAME --ai` prints the request and `--ai --from FILE` takes the answer. Copying needs
-wl-clipboard, xclip or xsel on Linux (macOS and Windows have their own); without one, om prints the request.
+the first answer of `om add` for an app, or run `om add NAME --ai`. om shows the path of its rules file
+(`docs/COMPOSE-RULES.md`, with the rest of om's docs: the rules and a template with every om label commented out) and
+copies a short request with the app's name. Attach the file to any chat AI (paste the path into its file picker), paste
+the request, say what the app is, save the compose.yml it writes and give om its path (a saved chat answer works too).
+om checks and shows it like `--from` below. If om would refuse it, the request to fix it is copied: paste it into the
+same chat, save the new file and give its path. There is no link to open, because many chat AIs cannot. om sends nothing
+anywhere itself; keep passwords and keys out of the chat. Without a terminal, `om add NAME --ai` prints the request and
+`--ai --from FILE` takes the answer. Copying needs wl-clipboard, xclip or xsel on Linux (macOS and Windows have their
+own); without one, om prints the request.
 
 **Bring in what you already have.** `om add --from ./myapp` (a folder with a compose file, or the file itself) copies it to
 `services/<name>` and makes only the edits om needs, shown line by line before anything is kept:

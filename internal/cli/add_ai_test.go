@@ -52,12 +52,12 @@ func TestTheComposeFileIsFoundInAChatAnswer(t *testing.T) {
 }
 
 func TestTheRequestNamesTheAppAndPointsAtTheRules(t *testing.T) {
-	r := aiRequest("https://rules", "photos")
-	if !strings.Contains(r, "template to fill in: https://rules\n") || !strings.HasSuffix(r, "Its name in om: photos\n\n"+aboutPlaceholder+"\n") {
+	r := aiRequest("photos")
+	if !strings.Contains(r, "attached file, COMPOSE-RULES.md") || strings.Contains(r, "://") || !strings.HasSuffix(r, "Its name in om: photos\n\n"+aboutPlaceholder+"\n") {
 		t.Fatalf("%q", r)
 	}
-	fix := aiFixRequest("https://rules", "services: {}\n", []string{"app: privileged"})
-	for _, want := range []string{"would not take", "- app: privileged", "```yaml\nservices: {}\n```", "(https://rules)"} {
+	fix := aiFixRequest("services: {}\n", []string{"app: privileged"})
+	for _, want := range []string{"would not take", "- app: privileged", "```yaml\nservices: {}\n```", "(COMPOSE-RULES.md)"} {
 		if !strings.Contains(fix, want) {
 			t.Errorf("fix request lacks %q:\n%s", want, fix)
 		}
@@ -123,23 +123,12 @@ func aiApp(t *testing.T, script string, configs ...string) (*App, *bytes.Buffer,
 	return a, out, root, copied
 }
 
-func TestTheRulesLinkIsThisBuildsCommit(t *testing.T) {
-	a, _, _ := wizardApp(t, "")
-	for build, ref := range map[string]string{"b7fa808": "b7fa808", "b7fa808+changes": "main", "": "main", "nothex!": "main"} {
-		a.Build = build
-		if got := a.rulesURL(); got != "https://raw.githubusercontent.com/Chitakasa/om/"+ref+"/docs/COMPOSE-RULES.md" {
-			t.Errorf("%q: %s", build, got)
-		}
-	}
-}
-
 func TestTheAILoopCopiesAsksForTheFileAndAsksForAFix(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "compose.yml")
 	os.WriteFile(file, []byte("services:\n  app:\n    image: docker.io/x/app:1.0\n    privileged: true\n    expose:\n      - \"8080\"\n"), 0o644)
 	bad := `{"services":{"app":{"image":"w","privileged":true,"expose":["8080"]}}}`
 	// Enter too early, a file that is not there, the AI's file (refused: the fix request is copied), then the input ends
 	a, out, root, copied := aiApp(t, "\n/nonexistent\n"+file+"\n", bad)
-	a.Build = "b7fa808"
 	err := a.cmdAddAI(root, "ws", Namespace{}, scaffold.AddArgs{Name: "photos"})
 	if e, ok := err.(*ExitError); !ok || e.Code != 1 {
 		t.Fatalf("%v\n%s", err, out.String())
@@ -147,18 +136,18 @@ func TestTheAILoopCopiesAsksForTheFileAndAsksForAFix(t *testing.T) {
 	if len(*copied) != 2 {
 		t.Fatalf("copied %d times\n%s", len(*copied), out.String())
 	}
-	if (*copied)[0] != aiRequest(a.rulesURL(), "photos") {
+	if (*copied)[0] != aiRequest("photos") {
 		t.Errorf("the request:\n%s", (*copied)[0])
 	}
-	if fix := (*copied)[1]; !strings.Contains(fix, "privileged") || !strings.Contains(fix, "image: docker.io/x/app:1.0") || !strings.Contains(fix, "/b7fa808/docs/COMPOSE-RULES.md") {
+	if fix := (*copied)[1]; !strings.Contains(fix, "privileged") || !strings.Contains(fix, "image: docker.io/x/app:1.0") || strings.Contains(fix, "://") {
 		t.Errorf("the fix request:\n%s", fix)
 	}
-	for _, want := range []string{"Request copied", "Path of that compose.yml", "Type the path of the file", "om cannot read it", "om start would refuse this", "Cancelled: nothing was added."} {
+	for _, want := range []string{"Attach this file", filepath.Join("docs", "COMPOSE-RULES.md"), "Request copied", "Path of that compose.yml", "Type the path of the file", "om cannot read it", "om start would refuse this", "Cancelled: nothing was added."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
 	}
-	if strings.Count(out.String(), "First read its rules") != 1 || strings.Contains(out.String(), "Your file was") || strings.Contains(out.String(), "What next?") {
+	if strings.Count(out.String(), "attached file, COMPOSE-RULES.md") != 1 || strings.Contains(out.String(), "Your file was") || strings.Contains(out.String(), "What next?") {
 		t.Errorf("the first request is not shown, the long fix request is, or a refused file still gets a menu:\n%s", out)
 	}
 	if _, e := os.Stat(filepath.Join(root, "services", "photos")); e == nil {
@@ -184,7 +173,7 @@ func TestWithoutAClipboardTheRequestIsPrintedAndWithoutATerminalOnlyPrinted(t *t
 	if err := b.cmdAddAI(root, "ws", Namespace{}, scaffold.AddArgs{Name: "photos"}); err != nil {
 		t.Fatal(err)
 	}
-	if s := bout.String(); !strings.HasPrefix(s, "Write a compose.yml for om. First read its rules") || !strings.HasSuffix(s, aboutPlaceholder+"\n") {
+	if s := bout.String(); !strings.HasPrefix(s, "Write a compose.yml for om. Follow the rules") || !strings.HasSuffix(s, aboutPlaceholder+"\n") {
 		t.Fatalf("%s", s)
 	}
 	if err := b.cmdAddAI(root, "ws", Namespace{}, scaffold.AddArgs{}); err == nil {

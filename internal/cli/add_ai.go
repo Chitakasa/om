@@ -12,39 +12,39 @@ import (
 	"github.com/Chitakasa/om/internal/wizard"
 )
 
-// `om add --ai`: om has no AI of its own. It copies a request for any chat AI (where om's rules for a compose file are,
-// and the app's name), asks for the file the AI wrote, and brings it in like `om add --from`: staged, edited, checked
-// against the policy and shown before anything is kept. The answer is untrusted text like any other compose file
-// someone else wrote.
+// `om add --ai`: om has no AI of its own. It names the file with om's rules for a compose file (to attach to any chat
+// AI), copies a short request with the app's name, asks for the file the AI wrote, and brings it in like `om add
+// --from`: staged, edited, checked against the policy and shown before anything is kept. No link: many chat AIs cannot
+// open one. The answer is untrusted text like any other compose file someone else wrote.
 
 var errAskAI = errors.New("ask the AI") // the import: om would refuse the AI's file
 
-// rulesURL is where the rules of this om are published: at the commit it was built from, so the AI reads the labels
-// this version knows; at main for a build with local changes or none recorded.
-func (a *App) rulesURL() string {
-	ref := "main"
-	if len(a.Build) == 7 && strings.Trim(a.Build, "0123456789abcdef") == "" {
-		ref = a.Build
+// rulesFile is docs/COMPOSE-RULES.md of this om, with the rest of its docs: the AI writes only labels it knows.
+func (a *App) rulesFile() (string, error) {
+	for _, d := range a.docFiles() {
+		if d.name == "compose-rules" {
+			return d.path, nil
+		}
 	}
-	return "https://raw.githubusercontent.com/Chitakasa/om/" + ref + "/docs/COMPOSE-RULES.md"
+	return "", errors.New("om's rules for a chat AI (docs/COMPOSE-RULES.md) are missing from this install: run `om upgrade`")
 }
 
 // aboutPlaceholder ends the request: the user says what the app is in the chat.
 const aboutPlaceholder = "(Describe the app here: what it is, its website or image if you know it, which of your folders it uses, and whether it needs the internet.)"
 
-// aiRequest is what the user pastes into a chat AI: where the rules and the template are, then what to write.
-func aiRequest(link, name string) string {
-	return "Write a compose.yml for om. First read its rules and the template to fill in: " + link + "\n" +
-		"Follow them exactly: return the whole template with every commented line kept, and reply with only the\n" +
-		"finished file, in one code block. If you cannot open the link, say so and stop: do not guess the rules.\n" +
+// aiRequest is what the user pastes into a chat AI, with the rules file attached.
+func aiRequest(name string) string {
+	return "Write a compose.yml for om. Follow the rules and fill in the template in the attached file, COMPOSE-RULES.md:\n" +
+		"return the whole template with every commented line kept, and reply with only the finished file, in one\n" +
+		"code block. If no file is attached, say so and stop: do not guess the rules.\n" +
 		"\n## What it runs\n\nIts name in om: " + name + "\n\n" + aboutPlaceholder + "\n"
 }
 
 // aiFixRequest asks the AI for a new version of its file: what om would refuse.
-func aiFixRequest(link, file string, problems []string) string {
+func aiFixRequest(file string, problems []string) string {
 	var b strings.Builder
-	b.WriteString("om would not take the compose.yml you wrote as it is. Change only that, keep the rest, follow the same rules (" +
-		link + "), and reply with the whole file in one code block.\n\nom said:\n")
+	b.WriteString("om would not take the compose.yml you wrote as it is. Change only that, keep the rest, follow the same rules\n" +
+		"(COMPOSE-RULES.md), and reply with the whole file in one code block.\n\nom said:\n")
 	for _, p := range problems {
 		b.WriteString("- " + p + "\n")
 	}
@@ -165,21 +165,23 @@ func askAnswer(p *wizard.Prompter) (string, error) {
 
 // cmdAddAI is `om add --ai`, and the wizard's "a full app you describe".
 func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) error {
-	link := a.rulesURL()
+	rules, err := a.rulesFile()
+	if err != nil {
+		return Die("%s", err)
+	}
 	if !a.Interactive {
 		if args.Name == "" {
 			return Die("Usage: om add <name> --ai   (prints the request for a chat AI; in a terminal om guides you through it)")
 		}
 		if ns.Str("from") == "" {
-			a.print(aiRequest(link, args.Name))
-			fmt.Fprintf(a.Err, "Paste this into a chat AI, then save its answer and run: om add %s --ai --from <the file> --yes\n", args.Name)
+			a.print(aiRequest(args.Name))
+			fmt.Fprintf(a.Err, "Attach %s to a chat AI and paste this. Save its answer, then run: om add %s --ai --from <the file> --yes\n", rules, args.Name)
 			return nil
 		}
-		return a.addAIAnswer(root, wsID, ns, args, link)
+		return a.addAIAnswer(root, wsID, ns, args)
 	}
 	cancelled := func() error { a.p("Cancelled: nothing was added."); return Exit(1) }
 	p := &wizard.Prompter{In: a.In, Out: a.Out}
-	var err error
 	if args.Name == "" {
 		if args.Name, err = askServiceName(p, root); err != nil {
 			return cancelled()
@@ -194,7 +196,8 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 	ns["ai"], ns["from_label"] = true, "the chat AI's answer"
 	next := ns.Str("from") // a file the user already has: read it first, ask the AI only to fix it
 	if next == "" {
-		a.handOver(aiRequest(link, args.Name), "Paste it into a chat AI, say what the app is, and save the compose.yml it writes.", true)
+		a.p("\n  Attach this file to a chat AI:\n    \033[1m%s\033[0m", rules)
+		a.handOver(aiRequest(args.Name), "Paste it with the file, say what the app is, and save the compose.yml it writes.", true)
 	}
 	for {
 		var answer string
@@ -223,13 +226,13 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 			a.p("\n  \033[31mom cannot use this file:\033[0m %s", err)
 			problems = []string{err.Error()}
 		}
-		a.handOver(aiFixRequest(link, answer, problems), "Paste it into the same chat and save the new compose.yml.", false)
+		a.handOver(aiFixRequest(answer, problems), "Paste it into the same chat and save the new compose.yml.", false)
 	}
 }
 
 // addAIAnswer is `om add NAME --ai --from FILE` with no terminal (the control panel): the AI's answer, checked like any
 // compose file; kept with --yes when om has nothing to refuse, else what to tell the AI is printed and nothing is kept.
-func (a *App) addAIAnswer(root, wsID string, ns Namespace, args scaffold.AddArgs, link string) error {
+func (a *App) addAIAnswer(root, wsID string, ns Namespace, args scaffold.AddArgs) error {
 	b, err := os.ReadFile(expandUser(ns.Str("from")))
 	if err != nil {
 		return Die("%s", err)
@@ -256,6 +259,6 @@ func (a *App) addAIAnswer(root, wsID string, ns Namespace, args scaffold.AddArgs
 		problems = []string{err.Error()}
 	}
 	a.p("\n\033[31mNothing was added.\033[0m Give the AI this, then try its new answer:\n")
-	a.print(aiFixRequest(link, answer, problems))
+	a.print(aiFixRequest(answer, problems))
 	return Exit(1)
 }

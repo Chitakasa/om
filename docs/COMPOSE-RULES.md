@@ -1,7 +1,7 @@
 # Writing a compose file for om (rules for a chat AI)
 
 You are writing a `compose.yml` that a user will add to **om**, which runs compose services behind its own reverse
-proxy. Fill in the template below for the app described at the end, and reply with **only the finished file, in one
+proxy. Fill in the template below for the app the user describes, and reply with **only the finished file, in one
 code block**. If you must assume something (a folder, a version), say so in a YAML comment.
 
 ## Rules
