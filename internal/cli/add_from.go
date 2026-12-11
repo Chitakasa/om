@@ -279,7 +279,11 @@ func (a *App) importPolicy(root, wsID, rt, file string) (cfg map[string]any, pro
 		return nil, nil, nil, res.err
 	}
 	v := policy.Check(res.cfg, res.err, wsID+"_net")
-	return res.cfg, v.Refuse, v.Warn, ""
+	warns = v.Warn
+	for _, k := range v.Ask {
+		warns = append(warns, k.Msg+" (om.start asks you before it runs this)")
+	}
+	return res.cfg, v.Refuse, warns, ""
 }
 
 func numericPort(ports []string) string {

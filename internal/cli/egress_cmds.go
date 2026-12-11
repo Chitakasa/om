@@ -269,6 +269,9 @@ func (a *App) cmdPolicy(root string, ns Namespace) error {
 			for _, v := range found {
 				a.p("      - %s", v)
 			}
+			for _, x := range verdict.Ask {
+				a.p("      \033[33m? asks you before it starts: %s\033[0m", x.Msg)
+			}
 			for _, x := range verdict.Warn {
 				a.p("      \033[33m! starts anyway: %s\033[0m", x)
 			}

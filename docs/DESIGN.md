@@ -95,9 +95,9 @@ inside its container; the dashboard sees the engine only through `om_sockguard`'
 Each workspace runs on its own internal network: no host, no edge, no other workspace, no internet —
 unless its labels list the exact hosts it needs (`om.egress`), reached through `om_egress` with the
 service's own credential. A policy gate at every deploy refuses `privileged`, published ports and `om_*` names, which break
-om's own boundary, and warns about host namespaces, the engine socket, sensitive mounts, extra
-capabilities and devices (the user decides what their containers may do); a service silences a
-warning only by a visible label (`om.policy.allow`).
+om's own boundary, asks once before host namespaces, the engine socket, sensitive mounts, extra
+capabilities, devices and unconfined settings (the yes is written to the file as `om.policy.allow`, a
+visible label), and only warns about the rest.
 Open internet only for services that neither write nor receive secrets.
 
 **Checked by:** *Egress* (DNS, direct and host addresses blocked from inside; the proxy demands a
@@ -182,7 +182,7 @@ Docker support could return with a design for both problems; none is planned.
 provider: it only talks to Podman's socket. `podman-compose` is not enough, because it cannot print the resolved
 configuration as JSON, which om's checks and routes are read from. Some Docker names remain because they are not
 the engine: `docker.io` is a registry, compose sets `com.docker.compose.*` labels, `docker-compose.yml` is a file name, and
-the policy gate still refuses a mount of `/var/lib/docker` or `~/.docker`, or of any engine socket.
+the policy gate still asks before a mount of `/var/lib/docker` or `~/.docker`, or of any engine socket, and starts nothing without a yes.
 
 **macOS and Windows** use Podman machine or Podman Desktop (designed for, not yet verified live).
 
@@ -253,7 +253,7 @@ allow-list. Nobody else.
 | Someone on the LAN | The public tier of services you made public | private routes do not exist there; per-service `om.net.*` | a public service's own bugs |
 | A device on the VPN | The private tier, if it is on the allow-list (or, with no allow-list, any device on a trusted VPN) | `om vpn allow`, `om.net.allow`, a login (`om auth`), a per-service `basic_auth` | whoever can add devices to your VPN |
 | Another account on this machine | Everything on loopback | a login on the private tier (not on a service labelled `om.auth=off`, which relies on its own); `om doctor` fails without one | an account in `OM_TRUSTED_USERS`, or root |
-| The author of a compose file or `om.caddy` you pulled | Whatever labels and files can express | the policy gate (laws cannot be waived), the snippet allow-list, strict label validators, no `om_*` names, reserved paths | a waiver you wrote (`om.policy.allow`), which `om policy check` keeps listing |
+| The author of a compose file or `om.caddy` you pulled | Whatever labels and files can express | the policy gate (laws cannot be waived; dangerous rules need a yes), the snippet allow-list, strict label validators, no `om_*` names, reserved paths | a waiver you wrote (`om.policy.allow`), which `om policy check` keeps listing |
 | A container you run | Its own network and its listed outbound hosts | internal networks, source-IP egress ACLs, no capabilities, read-only core | open egress modes (`internet`, `learn`, `audit`) allow any public host; use them only where nothing sensitive is mounted |
 | Whoever controls the git remote | Push commits | signed deploys (`OM_SIGNED=auto` enforces when you sign), the first-deploy signer check, image digests | a key you trusted |
 | Someone who edits om's state files as your user | Rewrite local state | the hash-chained, signed generation log makes it visible | they are your uid: they can also remove the log |

@@ -331,9 +331,10 @@ labels from an anchor is given its own `labels:`. Without questions: `om edit we
 - **Mount only what a service needs**, never `/home` wholesale. Data goes in `data/<service>/`
   (`${WORKSPACE_DATA}`, git-ignored).
 - The **policy gate** refuses only what would break om's own boundary: `privileged`, `ports:` and `om_*` container
-  names. Host namespaces, the engine socket, sensitive mounts, added capabilities, devices and risky `om.egress` are
-  shown as warnings and the service starts anyway; `om.policy.allow=<rule>` silences a warning for that service.
-  `om policy check` lists everything.
+  names. Host namespaces, the engine socket, sensitive mounts, added capabilities, devices and unconfined settings need
+  your yes: om asks once in a terminal and writes `om.policy.allow=<rule>` into the file (without a terminal it does not
+  start). Risky `om.egress` and another stack's network are warnings and the service starts. `om policy check` lists
+  everything.
 
 Other labels: `dashboard.name|icon|description|hide|web|path` (dashboard card), `dashboard.url` (open this address instead of the service's own port; `http(s)://` or a path), `dashboard.search=true` with `dashboard.search_url=/search?q={searchTerms}` (the service is the browser's search engine, `/opensearch.xml`), `workspace.category` (reported by `/api/services`; the page does not group by it),
 `dashboard.path=/x/` (where the dashboard link opens on the service's address),

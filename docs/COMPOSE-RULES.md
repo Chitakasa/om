@@ -2,9 +2,9 @@
 
 You are writing a `compose.yml` that a user will add to **om**, which runs compose services on rootless Podman behind
 its own reverse proxy. Fill in the template below for the app the user describes, and reply with **only the finished
-file, in one code block**. om checks the file before it keeps it. It refuses only what would break its own boundary
-(`privileged`, `ports`, `core-names`) and warns about everything else below, so follow all of them: the user sees every
-warning. When you must assume something, say so in a YAML comment on that line.
+file, in one code block**. om checks the file before it keeps it. It refuses what would break its own boundary
+(`privileged`, `ports`, `core-names`), asks the user before the dangerous ones, and warns about the rest, so follow all
+of them: the user sees every question and warning. When you must assume something, say so in a YAML comment on that line.
 
 ## Research first
 
@@ -42,10 +42,11 @@ warning. When you must assume something, say so in a YAML comment on that line.
    no TLS of its own. Leave the app's public-URL setting (`BASE_URL`, `ROOT_URL`, …) unset unless the app fails without
    it, and then write a comment that the user must set it to the address om shows.
 
-## What om refuses or warns about
+## What om refuses or asks about
 
-Every rule has a name, which `om check` prints. The first three are refused; om only warns about the others and starts
-the container anyway. Still avoid them: write one only when the app cannot work without it, and say why in a comment.
+Every rule has a name, which `om check` prints. The first three are refused. For `host-namespace`, `caps`, `devices`,
+`unconfined` and `mounts` om asks the user before it starts anything; for the others it only warns. Avoid all of them:
+write one only when the app cannot work without it, and say why in a comment.
 
 | Rule | Never |
 |---|---|
@@ -63,8 +64,8 @@ the container anyway. Still avoid them: write one only when the app cannot work 
 Keep `cap_drop: ALL` and `no-new-privileges`. Add only the capabilities the image needs from the default set, and never
 `NET_RAW` or `NET_ADMIN`; the five in the template suit an image that starts as root and switches to its own user.
 
-If the app cannot work without one of the warned things, write it with a YAML comment that names the rule. Never write
-`om.policy.allow`: it only silences the warning, and that is the user's decision.
+If the app cannot work without one of these, write it with a YAML comment that names the rule. Never write
+`om.policy.allow`: it records the user's yes, and that is the user's decision.
 
 ## Folders
 

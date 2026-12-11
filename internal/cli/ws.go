@@ -210,11 +210,21 @@ func (a *App) policyAllows(wsID, composeFile string, c composeResult) bool {
 	}
 	verdict := policy.Check(cfg, c.err, wsID+"_net")
 	violations, waived := verdict.Refuse, verdict.Waived
+	if policy.Mode(a.Settings()) != "enforce" {
+		for _, k := range verdict.Ask {
+			verdict.Warn = append(verdict.Warn, k.Msg)
+		}
+		verdict.Ask = nil
+	}
 	if len(verdict.Warn) > 0 {
 		a.p("    \033[33m⚠ %s asks for more than a container gets by default; om starts it anyway:\033[0m", filepath.Base(composeFile))
 		for _, w := range verdict.Warn {
 			a.p("      - %s", w)
 		}
+	}
+	if len(verdict.Ask) > 0 && !a.allowAsked(composeFile, cfg, verdict.Ask) {
+		a.p("      Not started: it needs your yes. Run `om start` in a terminal, or add `%s=<rule>` to the service yourself.", policy.AllowLabel)
+		return false
 	}
 	if len(waived) > 0 {
 		a.p("    \033[36mℹ policy: %d exception(s) allowed by %s (see `om policy check`)\033[0m", len(waived), policy.AllowLabel)

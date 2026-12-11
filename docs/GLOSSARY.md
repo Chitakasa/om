@@ -37,8 +37,8 @@ and `om rollback` redeploys an earlier one.
 with `om config`; every key is in [SETTINGS.md](SETTINGS.md).
 
 **Policy gate.** The check om runs on every compose file before it starts anything. It refuses privileged
-containers, published `ports:`, host namespaces, engine sockets and sensitive mounts. `om policy check` runs it by
-hand.
+containers, published `ports:` and `om_*` names, and asks before host namespaces, engine sockets and sensitive
+mounts. `om policy check` runs it by hand.
 
 **Preview.** A branch run next to your workspace as a throw-away copy with its own network, data and ports
 (`om preview <branch>`).

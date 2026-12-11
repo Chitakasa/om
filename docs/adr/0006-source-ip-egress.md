@@ -61,7 +61,7 @@ We empirically investigated network traffic on rootless Podman (netavark/aardvar
    - For Java/JVM services (detected via image heuristics or `om.egress.jvm=true`), `om` merges `-Dhttp.proxyHost=om_egress -Dhttp.proxyPort=3128 -Dhttps.proxyHost=om_egress -Dhttps.proxyPort=3128 -Dhttp.nonProxyHosts=...` into `JAVA_TOOL_OPTIONS` without overwriting existing options. Zero secrets are exposed in process tables or environment variables.
 
 4. **Anti-Spoofing and Policy Gate Enforcement:**
-   - To prevent container IP spoofing on the internal bridge, `om policy check` strictly requires `cap_drop: [NET_RAW]` (or `cap_drop: [ALL]`) and refuses `cap_add: [NET_RAW|NET_ADMIN]` on any service using `om.egress`.
+   - To prevent container IP spoofing on the internal bridge, `om policy check` warns unless `cap_drop: [NET_RAW]` (or `cap_drop: [ALL]`) is set and `cap_add: [NET_RAW|NET_ADMIN]` is absent on any service using `om.egress`.
    - Without `NET_RAW`, the Linux kernel prevents unprivileged raw packet construction (`PermissionError: [Errno 1] Operation not permitted`).
    - Services within the same compose file share a trust domain.
 

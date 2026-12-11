@@ -278,15 +278,18 @@ func TestComposeConfigRunner(t *testing.T) {
 	}
 }
 
-func TestOnlyTheLawsRefuseEveryOtherRuleWarns(t *testing.T) {
+func TestOnlyTheLawsRefuseTheDangerousOnesAskAndTheRestWarn(t *testing.T) {
 	cfg := map[string]any{"services": map[string]any{
 		"loose":  map[string]any{"image": "i", "cap_add": []any{"SYS_ADMIN"}, "devices": []any{"/dev/dri"}, "security_opt": []any{"seccomp=unconfined"}, "network_mode": "host"},
 		"waived": map[string]any{"image": "i", "devices": []any{"/dev/dri"}, "labels": map[string]any{AllowLabel: "devices"}},
 		"bad":    map[string]any{"image": "i", "privileged": true, "ports": []any{"80:80"}, "labels": map[string]any{AllowLabel: "ports,nonsense"}},
 	}}
 	v := Check(cfg, "", "ws_net")
-	if len(v.Warn) != 4 || len(v.Waived) != 1 {
-		t.Fatalf("warn %d waived %d: %v %v", len(v.Warn), len(v.Waived), v.Warn, v.Waived)
+	if len(v.Ask) != 4 || len(v.Warn) != 0 || len(v.Waived) != 1 {
+		t.Fatalf("ask %d warn %d waived %d: %v", len(v.Ask), len(v.Warn), len(v.Waived), v)
+	}
+	if v.Ask[0].Service != "loose" || v.Ask[0].Rule == "" {
+		t.Fatalf("ask: %+v", v.Ask)
 	}
 	want := map[string]bool{"privileged: true": false, "publishes host ports": false, "is a law": false, "unknown rule": false}
 	for _, r := range v.Refuse {
@@ -306,5 +309,14 @@ func TestOnlyTheLawsRefuseEveryOtherRuleWarns(t *testing.T) {
 	}
 	if v := Check(nil, "no config", "ws_net"); len(v.Refuse) != 1 || len(v.Warn) != 0 {
 		t.Errorf("no config: %+v", v)
+	}
+}
+
+func TestAnEgressProblemOnlyWarns(t *testing.T) {
+	cfg := map[string]any{"services": map[string]any{"s": map[string]any{"image": "i", "cap_drop": []any{"ALL"},
+		"labels": map[string]any{"om.egress": "learn"}, "secrets": []any{"x"}}}, "secrets": map[string]any{"x": map[string]any{"file": "/tmp/x"}}}
+	v := Check(cfg, "", "ws_net")
+	if len(v.Warn) != 1 || len(v.Ask) != 0 || len(v.Refuse) != 0 {
+		t.Fatalf("%+v", v)
 	}
 }

@@ -341,17 +341,30 @@ func evaluateService(name string, svc map[string]any, home string, extra []findi
 }
 
 // Verdict is what the deploy gate says about a compose file: Refuse stops the start (the laws, and a label that names
-// no rule), Warn is every other rule the file breaks (om shows it and starts the container anyway: the user decides what
-// their containers may do, so only what would break om's own boundary is refused), Waived is what the file allowed
-// itself with the label.
-type Verdict struct{ Refuse, Warn, Waived []string }
+// no rule), Ask is what the user must say yes to, Warn is every other rule the file breaks (om shows it and starts the
+// container anyway), Waived is what the file allowed itself with the label.
+type Verdict struct {
+	Refuse, Warn, Waived []string
+	// Ask is what could hand the host to the container (a sensitive mount or the engine socket, a host namespace, extra
+	// capabilities, devices, an unconfined setting): om asks the user once, in a terminal, and the answer is written to
+	// the file as the waiver label, so it is reviewed like any change. Without a terminal it refuses.
+	Ask []Ask
+}
 
-// split sorts findings the way a Verdict says.
-func split(found []finding, ok map[string]bool, v *Verdict) {
+// Ask is one rule a service breaks that the user has to say yes to.
+type Ask struct{ Service, Rule, Msg string }
+
+// Dangerous are the waivable rules om asks about instead of only warning.
+var Dangerous = []string{"mounts", "host-namespace", "caps", "devices", "unconfined"}
+
+// split sorts one service's findings the way a Verdict says.
+func split(name string, found []finding, ok map[string]bool, v *Verdict) {
 	for _, f := range found {
 		switch {
 		case ok[f.kind]:
 			v.Waived = append(v.Waived, f.msg)
+		case has(Dangerous, f.kind):
+			v.Ask = append(v.Ask, Ask{name, f.kind, f.msg})
 		case has(Waivable, f.kind):
 			v.Warn = append(v.Warn, f.msg)
 		default:
@@ -380,7 +393,7 @@ func Check(cfg map[string]any, errMsg, wsNet string) Verdict {
 		ok, bad := allowed(name, svc)
 		v.Refuse = append(v.Refuse, bad...)
 		extra := append(networkFindings(name, svc, cfg, wsNet), mountFindings(name, svc, cfg, home)...)
-		split(append(findings(name, svc, home), extra...), ok, &v)
+		split(name, append(findings(name, svc, home), extra...), ok, &v)
 	}
 	return v
 }
