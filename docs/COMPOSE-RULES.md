@@ -11,7 +11,9 @@ code block**. If you must assume something (a folder, a version), say so in a YA
    comment and its group heading: do not drop, shorten or reorder them. The user finishes the file by hand later by
    uncommenting lines. Labels are list items written `- "key=value"`; keep that form.
 2. **One block per container.** For an app with a database or a worker, copy the service block for each one; the
-   service with the web page comes first. Services in one file reach each other by service name.
+   service with the web page comes first. Services in one file reach each other by service name. The commented label
+   menu (the lines after `# More om labels`) stays in the first service only: in the others, keep just the labels
+   they use, so the menu is written once.
 3. **Never use `ports:`.** Use `expose:` with the port the app listens on inside the container; om routes to it. For a
    service with no web page, set `dashboard.web=false` and leave out `expose:`.
 4. **Do not write `networks:`, `container_name:` or a reverse proxy.** om adds the first two and is the third.

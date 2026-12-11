@@ -15,7 +15,8 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   wishes, for the AI. om calls no AI itself. Without a terminal, `--ai` prints the request. `om add NAME` alone, which
   makes the small nginx example, ends with a line saying how to get a full app instead.
 - `docs/COMPOSE-RULES.md` now holds a template in the same layout and label form as the file `om add` writes, with
-  every om label commented out, so a file from the AI can be finished by hand by uncommenting lines.
+  every om label commented out, so a file from the AI can be finished by hand by uncommenting lines. In an app with
+  several containers the label menu is written once, in the first service.
 - om's edits to a compose file now put a new key (`container_name`) after the commented lines under the last key,
   not in the middle of them, so those lines can still be uncommented.
 
