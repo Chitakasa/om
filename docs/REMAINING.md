@@ -281,3 +281,21 @@ release: signed releases are open. Publishing to package managers is the author'
 
 `om rename` on a running workspace was verified live on 2026-12-03 (signed deploys enforced: volume data and owner,
 port slot, trusted signers and the generation chain carried over).
+
+## 9. Planned, not started: `om add --ask` (a compose file from one sentence)
+
+Writing a compose file is still the hard part of adding a service. `om add` already takes an image, a `docker run`
+command (`--run`) or a compose file (`--from`). The idea: `om add NAME --ask "..."` sends the sentence and om's label
+rules (`om docs labels`) to a model and turns the answer into a service.
+
+- **Any provider.** One OpenAI-compatible address, model and key that the user sets (the key as a secret): a hosted
+  service (Arena, OpenRouter and others) or a local one (Ollama). om ships no model and picks no default provider.
+- **The answer is untrusted.** Parsed and checked like any other compose file, including the start policy; shown in
+  full; written only after a yes; never started by itself.
+- **Nothing private is sent.** Only the sentence and the label rules: no secrets, env files or existing services.
+- **Until then, by hand:** paste `om docs labels` and the request into any chat model, save the answer as
+  `compose.yml`, run `om add NAME --from compose.yml`.
+
+Others, from their public pages (2026-12-11, not tried): Dokploy generates compose files with the user's own
+OpenAI-compatible key; Docker's Gordon (`docker ai`) writes them and asks before each action; CasaOS and Umbrel rely
+on app stores and install forms. om has no app catalog; that is a separate question.
