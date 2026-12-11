@@ -214,11 +214,12 @@ cancels, bad answers are asked again, and nothing is written until you confirm. 
 (`om.egress=learn`, `om.mem=256m`, …), so you learn the labels by using them; flags you pass answer their own question.
 
 **Let a chat AI write it.** For a real app (several containers, settings, folders), pick *A full app you describe*,
-the first choice of `om add`, or run `om add NAME --ai`. om asks what it should run (one line, or Enter to say it in the chat), then copies a
-request to the clipboard: om's rules and a template with every om label already in it, commented out (`om docs
-compose-rules`), and your description at the end. Paste it into any chat AI, click *Copy* on its answer and press Enter:
-om reads the answer from the clipboard (or type the path of a file you saved), then checks and shows it like `--from`
-below. If om would refuse it, or you want something changed, *Ask the AI to change it* copies what om said and your
+the first choice of `om add`, or run `om add NAME --ai`. om asks what it should run (one line, or Enter to say it in
+the chat), then copies a short request to the clipboard: a link to om's rules and a template with every om label
+already in it, commented out (`om docs compose-rules`, at the commit your om was built from), and your description at
+the end. For an AI that cannot open links, `r` copies the rules themselves instead. Paste it into any chat AI, click
+*Copy* on its answer and press Enter: om reads the answer from the clipboard (or type the path of a file you saved),
+then checks and shows it like `--from` below. If om would refuse it, or you want something changed, *Ask the AI to change it* copies what om said and your
 wishes for the AI; paste, copy the new answer, Enter. The AI's file has the same layout as one `om add` writes, so you
 can finish it by hand later by uncommenting lines. om sends nothing anywhere itself; keep passwords and keys out of the
 chat. Without a terminal, `om add NAME --ai` prints the request. Copying needs wl-clipboard, xclip or xsel on Linux

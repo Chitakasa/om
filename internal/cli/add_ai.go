@@ -22,8 +22,18 @@ var (
 	errAskAI = errors.New("ask the AI")          // the import's "Ask the AI to change it"
 )
 
-// rulesURL is where the rules are published, for a chat that no longer holds them.
-const rulesURL = "https://raw.githubusercontent.com/Chitakasa/om/main/docs/COMPOSE-RULES.md"
+// rulesURL is where the rules of this om are published: at the commit it was built from, so the AI reads the labels
+// this version knows; at main for a build with local changes or none recorded.
+func (a *App) rulesURL() string {
+	ref := "main"
+	if len(a.Build) == 7 && strings.Trim(a.Build, "0123456789abcdef") == "" {
+		ref = a.Build
+	}
+	return "https://raw.githubusercontent.com/Chitakasa/om/" + ref + "/docs/COMPOSE-RULES.md"
+}
+
+// errFullRules: the user asked for the rules themselves, for an AI that cannot open links.
+var errFullRules = errors.New("the full rules")
 
 // aboutPlaceholder stands under "What it runs" when the user describes the app in the chat instead.
 const aboutPlaceholder = "(Describe the app here: what it is, its website or image if you know it, which of your folders it uses, and whether it needs the internet.)"
@@ -39,23 +49,29 @@ func (a *App) rulesText() (string, error) {
 	return "", errors.New("om's rules for a chat AI (docs/COMPOSE-RULES.md) are missing from this install: run `om upgrade`")
 }
 
-// aiRequest is what the user pastes into a chat AI: the rules, then what to write, last so the user can add to it.
+// aiRequest is what the user pastes into a chat AI: where the rules and the template are (or, for an AI that cannot
+// open links, the rules themselves), then what to write, last so the user can add to it.
 func aiRequest(rules, name, about string) string {
 	if about = strings.TrimSpace(about); about == "" {
 		about = aboutPlaceholder
+	}
+	if strings.HasPrefix(rules, "https://") {
+		rules = "Write a compose.yml for om. First read its rules and the template to fill in: " + rules + "\n" +
+			"Follow them exactly: return the whole template with every commented line kept, and reply with only the\n" +
+			"finished file, in one code block."
 	}
 	return strings.TrimRight(rules, "\n") + "\n\n## What it runs\n\nIts name in om: " + name + "\n\n" + about + "\n"
 }
 
 // aiFixRequest asks the AI for a new version of its file: what om would refuse, and what the user wants changed.
-func aiFixRequest(file string, problems []string, wish string) string {
+func aiFixRequest(link, file string, problems []string, wish string) string {
 	var b strings.Builder
 	if len(problems) > 0 {
 		b.WriteString("om would not take the compose.yml you wrote as it is.")
 	} else {
 		b.WriteString("The user wants a change to the compose.yml you wrote.")
 	}
-	b.WriteString(" Change only that, keep the rest, follow the same rules (" + rulesURL + "), and reply with the whole file in one code block.\n")
+	b.WriteString(" Change only that, keep the rest, follow the same rules (" + link + "), and reply with the whole file in one code block.\n")
 	if len(problems) > 0 {
 		b.WriteString("\nom said:\n")
 		for _, p := range problems {
@@ -180,9 +196,14 @@ func (a *App) handOver(text string) {
 // readAnswer waits for the AI's answer: Enter reads the clipboard, or the user types the path of a saved file.
 func (a *App) readAnswer(p *wizard.Prompter, sent string) (string, error) {
 	var got string
-	_, err := p.Ask("\nWhen its answer is copied (the Copy button on its code block), press Enter; or type the path of a saved file", "", func(s string) string {
+	full := false
+	_, err := p.Ask("\nWhen its answer is copied (its Copy button), press Enter; or type a saved file's path; r: copy the rules\n"+
+		"themselves, for an AI that cannot open links", "", func(s string) string {
 		var text string
-		if s = strings.Trim(s, `"'`); s == "" {
+		if s = strings.Trim(s, `"'`); s == "r" || s == "R" {
+			full = true
+			return ""
+		} else if s == "" {
 			t, ok := a.pasteText()
 			switch {
 			case !ok:
@@ -204,25 +225,26 @@ func (a *App) readAnswer(p *wizard.Prompter, sent string) (string, error) {
 		}
 		return ""
 	})
+	if err == nil && full {
+		return "", errFullRules
+	}
 	return got, err
 }
 
 // cmdAddAI is `om add --ai`, and the wizard's "a full app you describe".
 func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) error {
-	rules, err := a.rulesText()
-	if err != nil {
-		return Die("%s", err)
-	}
+	link := a.rulesURL()
 	if !a.Interactive {
 		if args.Name == "" {
 			return Die("Usage: om add <name> --ai   (prints the request for a chat AI; in a terminal om guides you through it)")
 		}
-		a.print(aiRequest(rules, args.Name, ""))
+		a.print(aiRequest(link, args.Name, ""))
 		fmt.Fprintf(a.Err, "Paste this into a chat AI, describe the app at the end, save its answer as compose.yml, then: om add %s --from compose.yml\n", args.Name)
 		return nil
 	}
 	cancelled := func() error { a.p("Cancelled: nothing was added."); return Exit(1) }
 	p := &wizard.Prompter{In: a.In, Out: a.Out}
+	var err error
 	if args.Name == "" {
 		a.p("\033[1mAdd a service\033[0m  (Enter takes the [default]; Ctrl-D cancels; nothing is written until you confirm)\n")
 		if args.Name, err = askServiceName(p, root); err != nil {
@@ -234,7 +256,7 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 	if err != nil {
 		return cancelled()
 	}
-	sent := aiRequest(rules, args.Name, about)
+	sent := aiRequest(link, args.Name, about)
 	a.handOver(sent)
 	tmp, err := os.MkdirTemp("", "om-ai-")
 	if err != nil {
@@ -245,6 +267,15 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 	ns["ai"], ns["from_label"] = true, "the chat AI's answer"
 	for {
 		answer, err := a.readAnswer(p, sent)
+		if errors.Is(err, errFullRules) {
+			rules, rerr := a.rulesText()
+			if rerr != nil {
+				return Die("%s", rerr)
+			}
+			sent = aiRequest(rules, args.Name, about)
+			a.handOver(sent)
+			continue
+		}
 		if err != nil {
 			return cancelled()
 		}
@@ -277,7 +308,7 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 		if err != nil {
 			return cancelled()
 		}
-		sent = aiFixRequest(answer, problems, wish)
+		sent = aiFixRequest(link, answer, problems, wish)
 		a.handOver(sent)
 	}
 }

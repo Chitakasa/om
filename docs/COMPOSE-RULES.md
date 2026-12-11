@@ -6,9 +6,10 @@ code block**. If you must assume something (a folder, a version), say so in a YA
 
 ## Rules
 
-1. **Start from the template and keep its layout.** Fill in the values, uncomment what the app needs (delete the `# `
-   in front of the line), and add what it needs that is not there. Leave the rest commented, as it is: the user may
-   want it later. Labels are list items written `- "key=value"`; keep that form.
+1. **Return the whole template, filled in.** Fill in the values, uncomment what the app needs (delete the `# ` in front
+   of the line), and add what it needs that is not there. Keep every other line, commented, where it is, with its
+   comment and its group heading: do not drop, shorten or reorder them. The user finishes the file by hand later by
+   uncommenting lines. Labels are list items written `- "key=value"`; keep that form.
 2. **One block per container.** For an app with a database or a worker, copy the service block for each one; the
    service with the web page comes first. Services in one file reach each other by service name.
 3. **Never use `ports:`.** Use `expose:` with the port the app listens on inside the container; om routes to it. For a

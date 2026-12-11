@@ -59,13 +59,13 @@ func TestTheRequestEndsWithWhatItRuns(t *testing.T) {
 	if r := aiRequest("# Rules\n", "photos", " Immich for ~/Pictures "); !strings.HasSuffix(r, "\n\nImmich for ~/Pictures\n") {
 		t.Fatalf("%q", r)
 	}
-	fix := aiFixRequest("services: {}\n", []string{"app: privileged"}, "use postgres 17")
-	for _, want := range []string{"would not take", "- app: privileged", "The user wants: use postgres 17", "```yaml\nservices: {}\n```", rulesURL} {
+	fix := aiFixRequest("https://rules", "services: {}\n", []string{"app: privileged"}, "use postgres 17")
+	for _, want := range []string{"would not take", "- app: privileged", "The user wants: use postgres 17", "```yaml\nservices: {}\n```", "(https://rules)"} {
 		if !strings.Contains(fix, want) {
 			t.Errorf("fix request lacks %q:\n%s", want, fix)
 		}
 	}
-	if fix := aiFixRequest("x\n", nil, "add redis"); !strings.HasPrefix(fix, "The user wants a change") {
+	if fix := aiFixRequest("https://rules", "x\n", nil, "add redis"); !strings.HasPrefix(fix, "The user wants a change") {
 		t.Errorf("%s", fix)
 	}
 }
@@ -118,11 +118,22 @@ func aiApp(t *testing.T, script string, configs ...string) (*App, *bytes.Buffer,
 	return a, out, root, clip, copied
 }
 
+func TestTheRulesLinkIsThisBuildsCommit(t *testing.T) {
+	a, _, _ := wizardApp(t, "")
+	for build, ref := range map[string]string{"b7fa808": "b7fa808", "b7fa808+changes": "main", "": "main", "nothex!": "main"} {
+		a.Build = build
+		if got := a.rulesURL(); got != "https://raw.githubusercontent.com/Chitakasa/om/"+ref+"/docs/COMPOSE-RULES.md" {
+			t.Errorf("%q: %s", build, got)
+		}
+	}
+}
+
 func TestTheAILoopCopiesReadsBackAndAsksForAFix(t *testing.T) {
 	answer := "Here you go:\n```yaml\nservices:\n  app:\n    image: docker.io/x/app:1.0\n    privileged: true\n    expose:\n      - \"8080\"\n```\n"
 	bad := `{"services":{"app":{"image":"w","privileged":true,"expose":["8080"]}}}`
 	script := strings.Join([]string{
 		"Immich for ~/Pictures", // what it runs
+		"r",                     // this AI cannot open links: copy the rules themselves
 		"",                      // Enter too early: the clipboard still holds om's request
 		"",                      // now the answer
 		"",                      // What next? Enter: the default is asking the AI, since om would refuse it
@@ -131,6 +142,7 @@ func TestTheAILoopCopiesReadsBackAndAsksForAFix(t *testing.T) {
 		"4",                     // Cancel
 	}, "\n") + "\n"
 	a, out, root, clip, copied := aiApp(t, script, bad)
+	a.Build = "b7fa808"
 	pasted := 0
 	run := a.Run
 	a.Run = func(cmd []string) state.Result {
@@ -146,12 +158,21 @@ func TestTheAILoopCopiesReadsBackAndAsksForAFix(t *testing.T) {
 	if e, ok := err.(*ExitError); !ok || e.Code != 1 {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
-	if len(*copied) != 2 {
+	if len(*copied) != 3 {
 		t.Fatalf("copied %d times\n%s", len(*copied), out.String())
 	}
-	first, second := (*copied)[0], (*copied)[1]
-	if !strings.Contains(first, scaffold.AITemplate()) || !strings.HasSuffix(first, "Its name in om: photos\n\nImmich for ~/Pictures\n") {
-		t.Errorf("the request:\n%s", first)
+	short, full, second := (*copied)[0], (*copied)[1], (*copied)[2]
+	want := "Write a compose.yml for om. First read its rules and the template to fill in: https://raw.githubusercontent.com/Chitakasa/om/b7fa808/docs/COMPOSE-RULES.md\n" +
+		"Follow them exactly: return the whole template with every commented line kept, and reply with only the\n" +
+		"finished file, in one code block.\n\n## What it runs\n\nIts name in om: photos\n\nImmich for ~/Pictures\n"
+	if short != want {
+		t.Errorf("the request:\n%s", short)
+	}
+	if !strings.Contains(full, scaffold.AITemplate()) || !strings.HasSuffix(full, "Its name in om: photos\n\nImmich for ~/Pictures\n") {
+		t.Errorf("the full request:\n%s", full)
+	}
+	if !strings.Contains(second, "(https://raw.githubusercontent.com/Chitakasa/om/b7fa808/docs/COMPOSE-RULES.md)") {
+		t.Errorf("the fix request does not point at this om's rules:\n%s", second)
 	}
 	if !strings.Contains(second, "privileged") || !strings.Contains(second, "The user wants: keep it small") || !strings.Contains(second, "image: docker.io/x/app:1.0") {
 		t.Errorf("the fix request:\n%s", second)
@@ -184,7 +205,7 @@ func TestWithoutAClipboardTheRequestIsPrintedAndWithoutATerminalOnlyPrinted(t *t
 	if err := b.cmdAddAI(root, "ws", Namespace{}, scaffold.AddArgs{Name: "photos"}); err != nil {
 		t.Fatal(err)
 	}
-	if s := bout.String(); !strings.HasPrefix(s, "# Writing a compose file for om") || !strings.HasSuffix(s, aboutPlaceholder+"\n") {
+	if s := bout.String(); !strings.HasPrefix(s, "Write a compose.yml for om. First read its rules") || !strings.HasSuffix(s, aboutPlaceholder+"\n") {
 		t.Fatalf("%s", s)
 	}
 	if err := b.cmdAddAI(root, "ws", Namespace{}, scaffold.AddArgs{}); err == nil {
