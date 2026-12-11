@@ -229,16 +229,7 @@ func (a *App) cmdAgeSecrets(root string, ns Namespace) error {
 	rt := a.Runtime()
 	switch ns.Str("action") {
 	case "init":
-		host, err := a.Age.HostRecipient(rt)
-		if err != nil {
-			return Die("%s", err)
-		}
-		signer := a.mySignerLine()
-		owner := ""
-		if f := strings.Fields(signer); len(f) > 2 {
-			owner = strings.Join(f[2:min(4, len(f))], " ")
-		}
-		added, err := secrets.WriteRecipients(root, host, owner)
+		host, owner, added, err := a.secretsReady(root, rt)
 		if err != nil {
 			return Die("%s", err)
 		}
@@ -294,13 +285,23 @@ func (a *App) cmdAgeSecrets(root string, ns Namespace) error {
 			return Die("usage: om secrets set <project>/<name>   (value read from stdin, or asked for)")
 		}
 		var value []byte
-		if !a.Interactive {
+		gen := ns.Bool("generate")
+		switch {
+		case gen:
+			value = []byte(secrets.Generate())
+		case !a.Interactive:
 			b, _ := io.ReadAll(a.In)
 			value = b
-		} else {
+		default:
 			value = []byte(a.ReadPassword("Value for " + target + ": "))
 		}
-		return a.storeSecret(root, rt, target, value)
+		if err := a.storeSecret(root, rt, target, value); err != nil {
+			return err
+		}
+		if gen {
+			a.p("  Its value, shown once: %s", value)
+		}
+		return nil
 	}
 	return nil
 }
@@ -320,15 +321,10 @@ func (a *App) storeSecret(root, rt, target string, value []byte) error {
 	if _, err := a.Age.HostRecipient(rt); err != nil {
 		return Die("%s", err)
 	}
-	os.MkdirAll(filepath.Join(d, "secrets"), 0o755)
-	enc, err := a.Age.Encrypt(rt, root, value)
-	if err != nil {
+	if err := a.writeSecret(root, rt, d, name, value); err != nil {
 		return Die("%s", err)
 	}
 	out := filepath.Join(d, "secrets", name+".age")
-	if err := os.WriteFile(out, enc, 0o644); err != nil {
-		return Die("%s", err)
-	}
 	rel, _ := filepath.Rel(root, out)
 	cf, _ := workspace.FindComposeFile(d)
 	a.p("\033[32m✓ %s\033[0m (encrypted; commit it). In %s:", rel, filepath.Base(cf))

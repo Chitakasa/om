@@ -340,6 +340,51 @@ func evaluateService(name string, svc map[string]any, home string, extra []findi
 	return viol, waived
 }
 
+// Verdict is what the deploy gate says about a compose file: Refuse stops the start (the laws, and a label that names
+// no rule), Warn is every other rule the file breaks (om shows it and starts the container anyway: the user decides what
+// their containers may do, so only what would break om's own boundary is refused), Waived is what the file allowed
+// itself with the label.
+type Verdict struct{ Refuse, Warn, Waived []string }
+
+// split sorts findings the way a Verdict says.
+func split(found []finding, ok map[string]bool, v *Verdict) {
+	for _, f := range found {
+		switch {
+		case ok[f.kind]:
+			v.Waived = append(v.Waived, f.msg)
+		case has(Waivable, f.kind):
+			v.Warn = append(v.Warn, f.msg)
+		default:
+			v.Refuse = append(v.Refuse, f.msg)
+		}
+	}
+}
+
+// Check is EvaluateCompose with the rules sorted into what refuses and what only warns.
+func Check(cfg map[string]any, errMsg, wsNet string) Verdict {
+	v := Verdict{Refuse: []string{}, Warn: []string{}, Waived: []string{}}
+	if cfg == nil {
+		v.Refuse = append(v.Refuse, errMsg)
+		return v
+	}
+	home := homeDir()
+	v.Refuse = append(v.Refuse, SecretFindings(cfg)...)
+	services := getMap(cfg, "services")
+	names := make([]string, 0, len(services))
+	for n := range services {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		svc, _ := services[name].(map[string]any)
+		ok, bad := allowed(name, svc)
+		v.Refuse = append(v.Refuse, bad...)
+		extra := append(networkFindings(name, svc, cfg, wsNet), mountFindings(name, svc, cfg, home)...)
+		split(append(findings(name, svc, home), extra...), ok, &v)
+	}
+	return v
+}
+
 // CheckService returns the violations of one normalized compose service.
 func CheckService(name string, svc map[string]any, home string) []string {
 	if home == "" {

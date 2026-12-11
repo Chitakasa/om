@@ -277,3 +277,34 @@ func TestComposeConfigRunner(t *testing.T) {
 		t.Fatal(v, w)
 	}
 }
+
+func TestOnlyTheLawsRefuseEveryOtherRuleWarns(t *testing.T) {
+	cfg := map[string]any{"services": map[string]any{
+		"loose":  map[string]any{"image": "i", "cap_add": []any{"SYS_ADMIN"}, "devices": []any{"/dev/dri"}, "security_opt": []any{"seccomp=unconfined"}, "network_mode": "host"},
+		"waived": map[string]any{"image": "i", "devices": []any{"/dev/dri"}, "labels": map[string]any{AllowLabel: "devices"}},
+		"bad":    map[string]any{"image": "i", "privileged": true, "ports": []any{"80:80"}, "labels": map[string]any{AllowLabel: "ports,nonsense"}},
+	}}
+	v := Check(cfg, "", "ws_net")
+	if len(v.Warn) != 4 || len(v.Waived) != 1 {
+		t.Fatalf("warn %d waived %d: %v %v", len(v.Warn), len(v.Waived), v.Warn, v.Waived)
+	}
+	want := map[string]bool{"privileged: true": false, "publishes host ports": false, "is a law": false, "unknown rule": false}
+	for _, r := range v.Refuse {
+		for k := range want {
+			if strings.Contains(r, k) {
+				want[k] = true
+			}
+		}
+	}
+	for k, seen := range want {
+		if !seen {
+			t.Errorf("%q must refuse: %v", k, v.Refuse)
+		}
+	}
+	if len(v.Refuse) != 4 {
+		t.Errorf("refuse: %v", v.Refuse)
+	}
+	if v := Check(nil, "no config", "ws_net"); len(v.Refuse) != 1 || len(v.Warn) != 0 {
+		t.Errorf("no config: %+v", v)
+	}
+}

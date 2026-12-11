@@ -466,6 +466,7 @@ var commands = []*Command{
 			{Dest: "destination", Nargs: "?", Help: "migrate: <project>/<name> to store the secret under (age)"},
 			{Flags: []string{"-o", "--output"}, Dest: "output", Help: "decrypt: write the plain text to this file instead of printing it"},
 			{Flags: []string{"--allow-unauthenticated"}, Dest: "allow_unauthenticated", Action: "store_true", Help: "read an old om-v1 file, which has no integrity check"},
+			{Flags: []string{"--generate"}, Dest: "generate", Action: "store_true", Help: "set: make a random password instead of asking for one (shown once)"},
 		},
 	},
 	{

@@ -153,7 +153,7 @@ var panelRules = map[string]panelRule{
 	"public status":  {class: pRead, about: "Whether public domains are on, and which names are served"},
 
 	"secrets init":    {class: pChange, ws: "need", only: none, about: "Create this workspace's secrets key"},
-	"secrets set":     {class: pChange, ws: "need", only: []string{"file"}, need: []string{"file"}, stdin: "raw", secret: "Value", help: map[string]string{"file": "<project>/<name>: the service folder and the secret's name"}, about: "Store a secret a service reads from /run/secrets"},
+	"secrets set":     {class: pChange, ws: "need", only: []string{"file", "generate"}, need: []string{"file"}, stdin: "raw", secret: "Value", help: map[string]string{"file": "<project>/<name>: the service folder and the secret's name"}, about: "Store a secret a service reads from /run/secrets"},
 	"secrets list":    {class: pRead, ws: "need", only: none, about: "The secrets stored for this workspace (names only)"},
 	"secrets rekey":   {class: pDanger, ws: "need", only: none, about: "Encrypt every secret again for the current keys"},
 	"secrets decrypt": {class: pTerminal, ws: "need", only: []string{"file", "allow_unauthenticated"}, reason: "it prints a secret", about: "Print an old om-v2 secret file"},

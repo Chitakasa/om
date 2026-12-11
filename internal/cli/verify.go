@@ -1,0 +1,246 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/Chitakasa/om/internal/py"
+)
+
+// After `compose up` om checks what it started, from facts the engine reports and never from what an app is: each
+// container's state, health and exit code, the last lines it printed, and which of its exposed ports anything listens on.
+// A container that failed says why in plain words, instead of leaving the user a red dot and a stack of dependants that
+// never started.
+
+// svcState is one container of a project, as `compose ps` reports it.
+type svcState struct {
+	Name, Service, State, Health string
+	ExitCode                     int
+}
+
+// parsePS reads `compose ps --format json`, which is one JSON array or one object per line, whatever the version.
+func parsePS(out string) []svcState {
+	type row struct {
+		Name, Service, State, Health string
+		ExitCode                     int
+	}
+	var rows []row
+	out = strings.TrimSpace(out)
+	if strings.HasPrefix(out, "[") {
+		json.Unmarshal([]byte(out), &rows)
+	} else {
+		for _, ln := range strings.Split(out, "\n") {
+			var r row
+			if json.Unmarshal([]byte(strings.TrimSpace(ln)), &r) == nil && r.Name != "" {
+				rows = append(rows, r)
+			}
+		}
+	}
+	var res []svcState
+	for _, r := range rows {
+		if r.Name != "" {
+			res = append(res, svcState(r))
+		}
+	}
+	sort.Slice(res, func(i, j int) bool { return res[i].Service < res[j].Service })
+	return res
+}
+
+// settled is true when nothing is still on its way up: no container is starting, restarting or waiting to be created.
+func settled(ss []svcState) bool {
+	for _, s := range ss {
+		if s.State == "restarting" || s.State == "created" || (s.State == "running" && s.Health == "starting") {
+			return false
+		}
+	}
+	return true
+}
+
+// failed reports whether a container did not come up: it exited with an error, keeps restarting, or is unhealthy.
+func (s svcState) failed() bool {
+	switch s.State {
+	case "exited", "dead":
+		return s.ExitCode != 0
+	case "restarting":
+		return true
+	case "running":
+		return s.Health == "unhealthy"
+	}
+	return false
+}
+
+var causes = []struct {
+	re   *regexp.Regexp
+	text string
+}{
+	{regexp.MustCompile(`(?i)is a directory`), "a file was expected but a folder is there (a missing file that a mount or a secret points at: create it or give it a value)"},
+	{regexp.MustCompile(`(?i)(password|secret|token|api key)[^\n]{0,60}(not (set|specified|provided)|required|empty|missing|must)|(missing|no|empty|must (set|specify))[^\n]{0,40}(password|secret|token|api key)`), "it wants a password, key or other setting that is empty or missing"},
+	{regexp.MustCompile(`(?i)address already in use`), "its port is already taken (another container or program on this machine)"},
+	{regexp.MustCompile(`(?i)(bind|listen)[^\n]{0,60}permission denied|cannot bind[^\n]{0,40}privileged port`), "it listens on a port below 1024, which it may not: set a higher port in the app, or add the NET_BIND_SERVICE capability"},
+	{regexp.MustCompile(`(?i)read-only file system`), "it writes to a place that is read-only: give that folder a volume or a tmpfs"},
+	{regexp.MustCompile(`(?i)permission denied|operation not permitted|cannot (create|open|write|chown)`), "it cannot read or write a folder: check the owner of the volume or bind mount (a rootless engine maps users, so a folder made by another user may not open)"},
+	{regexp.MustCompile(`(?i)no such file or directory|not found`), "a file, command or path it needs is missing in the image or the mount"},
+	{regexp.MustCompile(`(?i)connection refused|could not (translate|resolve) host|name or service not known|no route to host|temporary failure in name resolution|unknown host`), "it could not reach another service or the internet (not ready yet, the wrong name, or outbound traffic is not allowed: om.egress)"},
+	{regexp.MustCompile(`(?i)out of memory|cannot allocate memory`), "it ran out of memory: raise om.mem"},
+}
+
+// diagnose names the likely cause of a container's failure from its exit code and the last lines it printed.
+func diagnose(exit int, logs string) string {
+	switch exit {
+	case 127:
+		return "the command it runs does not exist in the image (check the image, its tag and any command: or entrypoint:)"
+	case 126:
+		return "the command exists but cannot run (not executable, or built for another processor)"
+	case 137:
+		return "it was killed, most often for using more memory than it may (om.mem), or stopped by the engine"
+	case 139, 134:
+		return "it crashed"
+	}
+	for _, c := range causes {
+		if c.re.MatchString(logs) {
+			return c.text
+		}
+	}
+	return ""
+}
+
+// listening is what one container listens on: for each port, whether the address is every interface or only loopback.
+type listening map[int]bool // true: reachable from other containers
+
+// parseListeners reads /proc/<pid>/net/tcp and tcp6 text: the sockets in LISTEN state.
+func parseListeners(text string, l listening) {
+	for _, ln := range strings.Split(text, "\n")[1:] {
+		f := strings.Fields(ln)
+		if len(f) < 4 || f[3] != "0A" {
+			continue
+		}
+		addr, port, ok := strings.Cut(f[1], ":")
+		if !ok {
+			continue
+		}
+		p, err := strconv.ParseUint(port, 16, 32)
+		if err != nil {
+			continue
+		}
+		loop := (len(addr) == 8 && strings.HasSuffix(addr, "7F")) || addr == "00000000000000000000000001000000" || strings.HasSuffix(addr, "FFFF00000100007F")
+		if _, seen := l[int(p)]; !loop || !seen {
+			l[int(p)] = !loop || l[int(p)]
+		}
+	}
+}
+
+// exposedPorts are the ports a service of a compose config says it listens on.
+func exposedPorts(svc map[string]any) []int {
+	var out []int
+	list, _ := svc["expose"].([]any)
+	for _, e := range list {
+		s := strings.TrimSpace(py.Str(e))
+		s, _, _ = strings.Cut(s, "/")
+		if p, err := strconv.Atoi(s); err == nil && p > 0 {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// containerListeners reads the TCP listeners of a running container from the host's view of its network namespace.
+// ok is false where that is not possible (another OS, an engine in a VM).
+func (a *App) containerListeners(rt, name string) (listening, bool) {
+	if a.GOOS != "linux" || !a.Eng.LocalEngine(rt) {
+		return nil, false
+	}
+	r := a.Run([]string{rt, "inspect", "--format", "{{.State.Pid}}", name})
+	pid := py.Strip(r.Stdout)
+	if n, err := strconv.Atoi(pid); r.Code != 0 || err != nil || n <= 0 {
+		return nil, false
+	}
+	l := listening{}
+	read := false
+	for _, f := range []string{"tcp", "tcp6"} {
+		if b, err := os.ReadFile("/proc/" + pid + "/net/" + f); err == nil {
+			parseListeners(string(b), l)
+			read = true
+		}
+	}
+	return l, read
+}
+
+// verifyProject waits for the project's containers to settle and reports each one that did not come up, or that came up
+// and does not answer where it says it listens. It returns false when something failed.
+func (a *App) verifyProject(rt, dir string, psCmd []string, cfg map[string]any) bool {
+	var ss []svcState
+	for i := 0; i < 24; i++ {
+		r := a.RunIn(psCmd, dir, nil)
+		if r.Code != 0 {
+			return true // no report to judge by: say nothing
+		}
+		ss = parsePS(r.Stdout)
+		if len(ss) == 0 || settled(ss) {
+			break
+		}
+		a.Sleep(2 * 1e9)
+	}
+	ok := true
+	broken := map[string]bool{}
+	for _, s := range ss {
+		if !s.failed() {
+			continue
+		}
+		ok = false
+		broken[s.Service] = true
+		what := map[string]string{"running": "is not healthy", "restarting": "keeps restarting"}[s.State]
+		if what == "" {
+			what = "exited (" + strconv.Itoa(s.ExitCode) + ")"
+		}
+		a.p("    \033[31m✗ %s %s\033[0m", s.Service, what)
+		logs := ""
+		if r := a.Run([]string{rt, "logs", "--tail", "12", s.Name}); r.Code == 0 {
+			logs = py.Strip(r.Stdout + "\n" + r.Stderr)
+		}
+		for _, ln := range strings.Split(logs, "\n") {
+			if ln = strings.TrimRight(ln, " \r"); ln != "" {
+				a.p("        │ %s", lastRunes(ln, 160))
+			}
+		}
+		if c := diagnose(s.ExitCode, logs); c != "" {
+			a.p("      Likely: %s", c)
+		}
+	}
+	services, _ := cfg["services"].(map[string]any)
+	for _, s := range ss {
+		if s.State == "created" {
+			ok = false
+			a.p("    \033[33m⚠ %s was not started%s\033[0m", s.Service, pick(len(broken) > 0, ": it waits for a service that failed", ""))
+		}
+		if !s.failed() && s.State == "running" && s.Health == "starting" {
+			a.p("    \033[33m⚠ %s is still starting (its health check has not passed yet): `om status` later\033[0m", s.Service)
+		}
+	}
+	for _, s := range ss {
+		svc, _ := services[s.Service].(map[string]any)
+		ports := exposedPorts(svc)
+		if s.State != "running" || s.Health == "starting" || s.Health == "unhealthy" || len(ports) == 0 {
+			continue
+		}
+		l, can := a.containerListeners(rt, s.Name)
+		if !can {
+			continue
+		}
+		for _, p := range ports {
+			reach, listens := l[p]
+			switch {
+			case listens && !reach:
+				ok = false
+				a.p("    \033[31m✗ %s listens on port %d only inside itself (127.0.0.1), so nothing else can reach it\033[0m", s.Service, p)
+				a.p("      Likely: set the app's listen address to 0.0.0.0 (often a HOST or BIND setting)")
+			case !listens:
+				a.p("    \033[33m⚠ %s is running, but nothing listens on port %d yet (it may still be starting, or it uses another port: dashboard.port)\033[0m", s.Service, p)
+			}
+		}
+	}
+	return ok
+}

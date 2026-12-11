@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -178,5 +179,23 @@ func TestLoginAndManualServicesAreNotStartedAtBootByPodman(t *testing.T) {
 	}
 	if _, err := os.Stat(path); err == nil {
 		t.Error("stale override left")
+	}
+}
+
+func TestAServiceWithASecretThatHasNoValueIsNotStarted(t *testing.T) {
+	a, started, _, _ := bootStartApp(t)
+	dir := filepath.Join(t.TempDir(), "miniflux")
+	os.MkdirAll(dir, 0o755)
+	cfg := map[string]any{
+		"services": map[string]any{"db": map[string]any{"secrets": []any{"db_password"}}},
+		"secrets":  map[string]any{"db_password": map[string]any{"file": filepath.Join(dir, "secrets", "db_password")}},
+	}
+	var out bytes.Buffer
+	a.Out = &out
+	if a.startProject("podman", "ws", nil, dir, cfg, false, nil, nil, "", "") {
+		t.Fatal("started with no value for its secret")
+	}
+	if len(*started) != 0 || !strings.Contains(out.String(), "om secrets set miniflux/db_password") || !strings.Contains(out.String(), "needs passwords or keys") {
+		t.Fatalf("%v\n%s", *started, out.String())
 	}
 }

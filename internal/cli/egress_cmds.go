@@ -254,7 +254,8 @@ func (a *App) cmdPolicy(root string, ns Namespace) error {
 		for _, t := range workspace.DiscoverComposeDirs(w.root, "") {
 			cf, _ := workspace.FindComposeFile(t.Dir)
 			c := a.composeConfig(rt, cf, env)
-			found, waived := policy.EvaluateCompose(c.cfg, c.err, w.id+"_net")
+			verdict := policy.Check(c.cfg, c.err, w.id+"_net")
+			found, waived := verdict.Refuse, verdict.Waived
 			total += len(found)
 			mark := "\033[32m✓\033[0m"
 			if len(found) > 0 {
@@ -267,6 +268,9 @@ func (a *App) cmdPolicy(root string, ns Namespace) error {
 			a.p("  %s %s: %s", mark, w.id, rel)
 			for _, v := range found {
 				a.p("      - %s", v)
+			}
+			for _, x := range verdict.Warn {
+				a.p("      \033[33m! starts anyway: %s\033[0m", x)
 			}
 			for _, x := range waived {
 				a.p("      \033[36m~ allowed by %s: %s\033[0m", policy.AllowLabel, x)

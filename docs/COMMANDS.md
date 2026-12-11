@@ -401,7 +401,7 @@ om fsck
 Service secrets (age): init, set <project>/<name>, list, rekey; decrypt / migrate <file> <project>/<name> read and move old om-v2 files
 
 ```text
-om secrets <action> [file] [destination] [--output OUTPUT] [--allow-unauthenticated]
+om secrets <action> [file] [destination] [--output OUTPUT] [--allow-unauthenticated] [--generate]
 ```
 
 | Argument | Meaning |
@@ -411,6 +411,7 @@ om secrets <action> [file] [destination] [--output OUTPUT] [--allow-unauthentica
 | `destination` | migrate: <project>/<name> to store the secret under (age) |
 | `-o, --output OUTPUT` | decrypt: write the plain text to this file instead of printing it |
 | `--allow-unauthenticated` | read an old om-v1 file, which has no integrity check |
+| `--generate` | set: make a random password instead of asking for one (shown once) |
 
 ### `om policy`
 

@@ -19,6 +19,7 @@ import (
 	"github.com/Chitakasa/om/internal/network"
 	"github.com/Chitakasa/om/internal/policy"
 	"github.com/Chitakasa/om/internal/py"
+	"github.com/Chitakasa/om/internal/secrets"
 	"github.com/Chitakasa/om/internal/workspace"
 )
 
@@ -207,7 +208,14 @@ func (a *App) policyAllows(wsID, composeFile string, c composeResult) bool {
 			a.p("    \033[33m⚠ %s has om.network=shared but doesn't join %s_net: its routes return 502.\033[0m\n      Add: networks: {default: {name: ${WORKSPACE_NET}, external: true}}", filepath.Base(composeFile), wsID)
 		}
 	}
-	violations, waived := policy.EvaluateCompose(cfg, c.err, wsID+"_net")
+	verdict := policy.Check(cfg, c.err, wsID+"_net")
+	violations, waived := verdict.Refuse, verdict.Waived
+	if len(verdict.Warn) > 0 {
+		a.p("    \033[33m⚠ %s asks for more than a container gets by default; om starts it anyway:\033[0m", filepath.Base(composeFile))
+		for _, w := range verdict.Warn {
+			a.p("      - %s", w)
+		}
+	}
 	if len(waived) > 0 {
 		a.p("    \033[36mℹ policy: %d exception(s) allowed by %s (see `om policy check`)\033[0m", len(waived), policy.AllowLabel)
 	}
@@ -276,6 +284,13 @@ func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[st
 	if hb, _ := workspace.HasBuild(composeFile); build && hb {
 		up = append(up, "--build")
 	}
+	if missing := secrets.Missing(cfg); len(missing) > 0 {
+		if !a.askPasswords(rootOf(dir), rt, dir, missing) {
+			a.p("    \033[31m✗ %s needs passwords or keys that have no value yet (%s), so it is not started. Give each one:\033[0m", filepath.Base(dir), strings.Join(missing, ", "))
+			a.passwordHint(filepath.Base(dir), missing)
+			return false
+		}
+	}
 	secretOverride, err := a.Age.WriteOverride(rt, wsID, dir, cfg, filepath.Join(a.D.State, "secrets", "overrides"))
 	if err != nil {
 		a.p("    \033[31m✗ secrets: %s — not started (the host key is in %s)\033[0m", err, a.Age.KeyFile())
@@ -303,6 +318,10 @@ func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[st
 	res := a.RunIn(cmd, dir, env)
 	if res.Code != 0 {
 		a.p("    \033[31m❌ Failed to start %s:\033[0m\n%s", filepath.Base(dir), lastRunes(py.Strip(res.Stderr), 1500))
+		return false
+	}
+	if !a.verifyProject(rt, dir, append(workspace.Compose(rt, composeFile, extra...), "ps", "-a", "--format", "json"), cfg) {
+		a.p("    \033[31m❌ %s did not come up as asked\033[0m", filepath.Base(dir))
 		return false
 	}
 	a.p("    \033[32m✓ %s running\033[0m", filepath.Base(dir))

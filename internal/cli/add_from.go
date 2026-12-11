@@ -15,6 +15,7 @@ import (
 	"github.com/Chitakasa/om/internal/policy"
 	"github.com/Chitakasa/om/internal/py"
 	"github.com/Chitakasa/om/internal/scaffold"
+	"github.com/Chitakasa/om/internal/secrets"
 	"github.com/Chitakasa/om/internal/wizard"
 	"github.com/Chitakasa/om/internal/workspace"
 )
@@ -272,13 +273,13 @@ func (s *importSpec) build(wsID string, args scaffold.AddArgs, w addAnswers) (te
 
 // importPolicy runs the deploy gate on the staged file: the resolved config (nil without an engine), what `om start`
 // would refuse, and why the check was skipped, if it was.
-func (a *App) importPolicy(root, wsID, rt, file string) (cfg map[string]any, problems []string, skipped string) {
+func (a *App) importPolicy(root, wsID, rt, file string) (cfg map[string]any, problems, warns []string, skipped string) {
 	res := a.composeConfig(rt, file, a.wsEnv(root, wsID, rt))
 	if res.cfg == nil {
-		return nil, nil, res.err
+		return nil, nil, nil, res.err
 	}
-	violations, _ := policy.EvaluateCompose(res.cfg, res.err, wsID+"_net")
-	return res.cfg, violations, ""
+	v := policy.Check(res.cfg, res.err, wsID+"_net")
+	return res.cfg, v.Refuse, v.Warn, ""
 }
 
 func numericPort(ports []string) string {
@@ -421,14 +422,18 @@ func (a *App) importCompose(root, wsID string, ns Namespace, args scaffold.AddAr
 				return nil, err
 			}
 		}
-		cfg1, problems, skipped := a.importPolicy(root, wsID, rt, composePath)
+		cfg1, problems, warns, skipped := a.importPolicy(root, wsID, rt, composePath)
 		s.problems = problems
+		shown := append([]string{}, notes...)
+		for _, w := range warns {
+			shown = append(shown, "om will start it anyway, and it asks for more than a container gets by default: "+w)
+		}
 		if cfg1 != nil && s.cfg0 != nil {
 			if bad := verifyImport(s.cfg0, cfg1, chosen, s.main, wsID, s.name); len(bad) > 0 {
 				return nil, fmt.Errorf("the compose engine reads the edited file differently from yours, so nothing was added:\n    - %s\n  Bring it in by hand: change `ports:` to `expose:` and add the labels from `om docs labels`", strings.Join(bad, "\n    - "))
 			}
 		}
-		a.importSummary(wsID, s, cfg1, args, w, changes, advice, append(notes, s.proj.notes...), problems, skipped, texts)
+		a.importSummary(wsID, s, cfg1, args, w, changes, advice, append(shown, s.proj.notes...), problems, skipped, texts)
 		if !a.Interactive {
 			if !ns.Bool("yes") {
 				return nil, errors.New("nothing was added: run again with --yes to apply these changes (or without it on a terminal to be asked)")
@@ -556,6 +561,10 @@ func (a *App) keepImport(root, wsID string, s *importSpec) error {
 		if hb, _ := workspace.HasBuild(cf); !hb {
 			a.lockWorkspace(root, s.name, false, nil) // pinned from the start; commit .om/lock.json with the service
 		}
+	}
+	if m := secrets.Missing(s.cfg0); len(m) > 0 && !a.askPasswords(root, rt, s.dest, m) {
+		a.p("\n  It needs passwords or keys. Give each one a value before om start:")
+		a.passwordHint(s.name, m)
 	}
 	a.p("\n  Run '\033[1mom start %s\033[0m' to launch.", s.name)
 	return nil

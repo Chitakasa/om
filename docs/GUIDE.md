@@ -330,9 +330,9 @@ labels from an anchor is given its own `labels:`. Without questions: `om edit we
 - **Pin image versions** (`nginx:1.31-alpine`, never `latest`); `om lock` pins the digest.
 - **Mount only what a service needs**, never `/home` wholesale. Data goes in `data/<service>/`
   (`${WORKSPACE_DATA}`, git-ignored).
-- The **policy gate** refuses `privileged`, host namespaces, the engine socket, sensitive mounts,
-  added capabilities and devices, and says why. If a service truly needs one,
-  `om.policy.allow=<rule>` waives it for that service (`privileged` and `ports` cannot be waived).
+- The **policy gate** refuses only what would break om's own boundary: `privileged`, `ports:` and `om_*` container
+  names. Host namespaces, the engine socket, sensitive mounts, added capabilities, devices and risky `om.egress` are
+  shown as warnings and the service starts anyway; `om.policy.allow=<rule>` silences a warning for that service.
   `om policy check` lists everything.
 
 Other labels: `dashboard.name|icon|description|hide|web|path` (dashboard card), `dashboard.url` (open this address instead of the service's own port; `http(s)://` or a path), `dashboard.search=true` with `dashboard.search_url=/search?q={searchTerms}` (the service is the browser's search engine, `/opensearch.xml`), `workspace.category` (reported by `/api/services`; the page does not group by it),
@@ -507,6 +507,11 @@ Legacy basic authentication (`http://user:pass@om_egress:3128`) has been removed
 ```sh
 om secrets init                       # once per workspace; commit .om/age-recipients
 printf '%s' "$TOKEN" | om secrets set app/api_token
+om secrets set app/db_password --generate   # a random password, shown once
+```
+`om add --from` and `om start` ask for every secret a service needs and has no value for yet (Enter makes a random one),
+and `om start` refuses without a terminal. A secret built from others is declared with `x-om-template` and filled in at
+start: `x-om-template: "postgres://app:{db_password}@db/app"` under `database_url:`.
 ```
 ```yaml
 services:

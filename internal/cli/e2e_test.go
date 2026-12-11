@@ -126,12 +126,14 @@ func TestE2EBasicMatchesPython(t *testing.T) {
 }
 
 var (
-	reHex      = regexp.MustCompile(`\b[0-9a-f]{8}\b|\b[0-9a-f]{12}\b|\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b`)
-	reISO      = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T[0-9:+]+`)
-	reDate     = regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}`)
-	reUser     = regexp.MustCompile(`(show-user|enable-linger) \S+`)
-	reStale    = regexp.MustCompile(`(?m)^  - Removed stale route .*\n`)
-	reInfo     = regexp.MustCompile(`(?m)^podman info --format .*\n`)
+	reHex   = regexp.MustCompile(`\b[0-9a-f]{8}\b|\b[0-9a-f]{12}\b|\b[0-9a-f]{40}\b|\b[0-9a-f]{64}\b`)
+	reISO   = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T[0-9:+]+`)
+	reDate  = regexp.MustCompile(`\d{4}-\d{2}-\d{2} \d{2}:\d{2}`)
+	reUser  = regexp.MustCompile(`(show-user|enable-linger) \S+`)
+	reStale = regexp.MustCompile(`(?m)^  - Removed stale route .*\n`)
+	reInfo  = regexp.MustCompile(`(?m)^podman info --format .*\n`)
+	// the look at what a start brought up (verify.go): Go only
+	reVerifyPS = regexp.MustCompile(`(?m)^podman compose .* ps -a --format json\n`)
 	reProbeRun = regexp.MustCompile(`(?m)^podman (run|exec) .*( python3 -c |/om-dashboard probe ).*\n`)
 	rePyRow    = regexp.MustCompile(`(?m)^  PASS  Python .*\n`)
 )
@@ -160,7 +162,7 @@ func sortRuns(s, prefix string) string {
 // run inside containers (om probe instead of python3 -c), the dashboard binary om now installs, and `podman info`
 // (om asks once per run, Python again whenever its cache missed).
 func normalizeEngine(s string) string {
-	s = dropGoOnly(reProbeRun.ReplaceAllString(reInfo.ReplaceAllString(unversioned(s), ""), ""))
+	s = dropGoOnly(reProbeRun.ReplaceAllString(reInfo.ReplaceAllString(reVerifyPS.ReplaceAllString(unversioned(s), ""), ""), ""))
 	s = rePyRow.ReplaceAllString(s, "")
 	s = reHostRows.ReplaceAllString(s, "")
 	s = reOthers.ReplaceAllString(s, "")

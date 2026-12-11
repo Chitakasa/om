@@ -7,6 +7,23 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Passwords and keys: om asks for them, and the AI rules are complete (2026-12-11)
+- An app that needs passwords or keys (a compose `secrets:` entry) no longer starts with an empty folder where the file
+  should be, which made a database exit. `om add --from` and `om start` ask for each one: Enter makes a random password
+  (shown once), or type your own. With no terminal, `om start` refuses and names `om secrets set <folder>/<name>`;
+  `om secrets set --generate` makes a random one.
+- A secret built from others (a database URL holding the database password) says so with `x-om-template:
+  "postgres://app:{db_password}@db/app"`; om builds it when the service starts, so nobody types it.
+- The deploy gate refuses only what breaks om's own boundary (`privileged`, `ports`, `om_*` names). Host namespaces,
+  sensitive mounts, extra capabilities, devices, unconfined settings, other stacks' networks and risky `om.egress` are
+  warnings: om shows them and starts the container anyway; `om.policy.allow` silences one.
+- `om start` now checks what it started: a container that exited, restarts or is unhealthy is named with its last log
+  lines and a likely cause (from the exit code and generic log patterns, never from the app), and a web port that
+  nothing answers on (the app listens on 127.0.0.1) is reported.
+- `docs/COMPOSE-RULES.md` was rewritten: research first, one block per container, what the web page must listen on, every
+  rule the deploy gate refuses (a test fails when the gate has a rule, capability, namespace or path the file does not
+  name), folders, passwords, internet access and the healthcheck.
+
 ### `om add`: an app, a script or your own code, in the terminal and the panel alike (2026-12-11)
 - `om add` asks first what you are adding. **An app or service**: by a chat AI, from the catalog, step by step, from a
   compose file, a `docker run` line or a git repository. **A script**: a folder in `scripts/`, one or more names, a

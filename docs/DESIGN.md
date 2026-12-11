@@ -94,9 +94,10 @@ inside its container; the dashboard sees the engine only through `om_sockguard`'
 
 Each workspace runs on its own internal network: no host, no edge, no other workspace, no internet —
 unless its labels list the exact hosts it needs (`om.egress`), reached through `om_egress` with the
-service's own credential. A policy gate at every deploy refuses `privileged`, host namespaces,
-published ports, the engine socket and sensitive mounts, extra capabilities and devices; a service
-may waive a rule for itself only by a visible label (`om.policy.allow`), never `privileged` or `ports`.
+service's own credential. A policy gate at every deploy refuses `privileged`, published ports and `om_*` names, which break
+om's own boundary, and warns about host namespaces, the engine socket, sensitive mounts, extra
+capabilities and devices (the user decides what their containers may do); a service silences a
+warning only by a visible label (`om.policy.allow`).
 Open internet only for services that neither write nor receive secrets.
 
 **Checked by:** *Egress* (DNS, direct and host addresses blocked from inside; the proxy demands a
