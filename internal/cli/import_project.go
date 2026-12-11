@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Chitakasa/om/internal/composefix"
+	"github.com/Chitakasa/om/internal/policy"
 )
 
 // project is the set of compose files an import brings in: the main file plus the files it `include:`s or `extends:`
@@ -163,6 +164,24 @@ func (p *project) apply(cfg map[string]any, main, wsID, name string, defaults, c
 		for _, svc := range d.Services() {
 			owner[svc] = f
 			order = append(order, svc)
+		}
+	}
+	// A file cannot grant itself an exception: whatever waiver an AI, a repository or a pasted file brings in is removed,
+	// and om asks the user at the first start instead (the yes is then written to the file).
+	for _, f := range p.files {
+		d := docs[f]
+		if d == nil {
+			continue
+		}
+		for _, svc := range d.Services() {
+			if !contains(d.LabelNames(svc), policy.AllowLabel) && !contains(d.LabelNames(svc), policy.SeenLabel) {
+				continue
+			}
+			if rerr := d.RemoveLabels(svc, []string{policy.AllowLabel, policy.SeenLabel}); rerr != nil {
+				advice = append(advice, svc+": it allows itself exceptions to the deploy gate ("+policy.AllowLabel+") and om could not remove them: "+rerr.Error())
+			} else {
+				changes = append(changes, svc+": removed "+policy.AllowLabel+" — a file cannot allow itself exceptions; om asks you when it starts")
+			}
 		}
 	}
 	resolved := cfgServices(cfg)

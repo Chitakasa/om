@@ -312,11 +312,61 @@ func TestOnlyTheLawsRefuseTheDangerousOnesAskAndTheRestWarn(t *testing.T) {
 	}
 }
 
-func TestAnEgressProblemOnlyWarns(t *testing.T) {
+func TestAnEgressProblemAsksForAYes(t *testing.T) {
 	cfg := map[string]any{"services": map[string]any{"s": map[string]any{"image": "i", "cap_drop": []any{"ALL"},
 		"labels": map[string]any{"om.egress": "learn"}, "secrets": []any{"x"}}}, "secrets": map[string]any{"x": map[string]any{"file": "/tmp/x"}}}
 	v := Check(cfg, "", "ws_net")
-	if len(v.Warn) != 1 || len(v.Ask) != 0 || len(v.Refuse) != 0 {
+	if len(v.Ask) != 1 || v.Ask[0].Rule != "egress" || len(v.Warn) != 0 || len(v.Refuse) != 0 {
 		t.Fatalf("%+v", v)
+	}
+}
+
+func bindSvc(src string, lab map[string]any) map[string]any {
+	return map[string]any{"image": "i", "volumes": []any{map[string]any{"type": "bind", "source": src, "target": "/x"}}, "labels": lab}
+}
+
+func TestNoLabelAllowsTheEngineSocketOrOmsOwnFolders(t *testing.T) {
+	home := homeDir()
+	for _, src := range []string{"/run/user/1000/podman/podman.sock", "/var/run/docker.sock", home + "/.om/core", home + "/.local/state/om/data", home + "/.config/om/om.env"} {
+		cfg := map[string]any{"services": map[string]any{"s": bindSvc(src, map[string]any{AllowLabel: "mounts,om-state"})}}
+		v := Check(cfg, "", "ws_net")
+		refused := false
+		for _, r := range v.Refuse {
+			if strings.Contains(r, src) && strings.Contains(r, "no label allows it") {
+				refused = true
+			}
+		}
+		if !refused || len(v.Ask) != 0 {
+			t.Errorf("%s: %+v", src, v)
+		}
+	}
+	// an ordinary sensitive mount is still the user's to allow
+	cfg := map[string]any{"services": map[string]any{"s": bindSvc("/etc/hosts", nil)}}
+	if v := Check(cfg, "", "ws_net"); len(v.Ask) != 1 || len(v.Refuse) != 0 {
+		t.Errorf("/etc/hosts: %+v", v)
+	}
+}
+
+func TestAYesCoversOnlyWhatWasApproved(t *testing.T) {
+	svc := func(lab map[string]any, srcs ...string) map[string]any {
+		var vols []any
+		for _, s := range srcs {
+			vols = append(vols, map[string]any{"type": "bind", "source": s, "target": "/x"})
+		}
+		return map[string]any{"image": "i", "volumes": vols, "labels": lab}
+	}
+	check := func(s map[string]any) Verdict {
+		return Check(map[string]any{"services": map[string]any{"s": s}}, "", "ws_net")
+	}
+	first := check(svc(nil, "/etc/hosts"))
+	fp := Fingerprint(first.Found["s"], map[string]bool{"mounts": true})
+	if v := check(svc(map[string]any{AllowLabel: "mounts", SeenLabel: fp}, "/etc/hosts")); len(v.Ask) != 0 || len(v.Waived) != 1 {
+		t.Errorf("approved: %+v", v)
+	}
+	if v := check(svc(map[string]any{AllowLabel: "mounts", SeenLabel: fp}, "/etc/hosts", "/etc/passwd")); len(v.Ask) != 2 || len(v.Waived) != 0 || !strings.Contains(v.Ask[0].Msg, "changed since you allowed") {
+		t.Errorf("a second mount under the same rule: %+v", v)
+	}
+	if v := check(svc(map[string]any{AllowLabel: "mounts"}, "/etc/hosts", "/etc/passwd")); len(v.Ask) != 0 || len(v.Waived) != 2 {
+		t.Errorf("a waiver written by hand, with no fingerprint, holds: %+v", v)
 	}
 }

@@ -44,8 +44,8 @@ of them: the user sees every question and warning. When you must assume somethin
 
 ## What om refuses or asks about
 
-Every rule has a name, which `om check` prints. The first three are refused. For `host-namespace`, `caps`, `devices`,
-`unconfined` and `mounts` om asks the user before it starts anything; for the others it only warns. Avoid all of them:
+Every rule has a name, which `om check` prints. The first four are refused. For every other rule om asks the user
+before it starts anything. Avoid all of them:
 write one only when the app cannot work without it, and say why in a comment.
 
 | Rule | Never |
@@ -53,6 +53,7 @@ write one only when the app cannot work without it, and say why in a comment.
 | `privileged` | `privileged: true` (a law: nobody can waive it) |
 | `ports` | `ports:` (a law) |
 | `core-names` | a `container_name` that starts with `om_` (a law) |
+| `om-state` | a mount of an engine socket (any `.sock` file) or of om's own folders: `~/.om`, `~/.local/state/om`, `~/.config/om` (a law) |
 | `host-namespace` | `network_mode: host` or `container:…`, or `pid`, `ipc`, `uts`, `userns_mode`, `cgroup` set to `host` |
 | `caps` | a `cap_add` outside the engine's default set: CHOWN, DAC_OVERRIDE, FSETID, FOWNER, MKNOD, NET_RAW, SETGID, SETUID, SETFCAP, SETPCAP, NET_BIND_SERVICE, SYS_CHROOT, KILL, AUDIT_WRITE |
 | `devices` | `devices:` |
@@ -65,7 +66,8 @@ Keep `cap_drop: ALL` and `no-new-privileges`. Add only the capabilities the imag
 `NET_RAW` or `NET_ADMIN`; the five in the template suit an image that starts as root and switches to its own user.
 
 If the app cannot work without one of these, write it with a YAML comment that names the rule. Never write
-`om.policy.allow`: it records the user's yes, and that is the user's decision.
+`om.policy.allow` or `om.policy.seen`: they record the user's yes, which is the user's decision (om removes them from an
+imported file).
 
 ## Folders
 

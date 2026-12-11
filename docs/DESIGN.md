@@ -96,8 +96,10 @@ Each workspace runs on its own internal network: no host, no edge, no other work
 unless its labels list the exact hosts it needs (`om.egress`), reached through `om_egress` with the
 service's own credential. A policy gate at every deploy refuses `privileged`, published ports and `om_*` names, which break
 om's own boundary, asks once before host namespaces, the engine socket, sensitive mounts, extra
-capabilities, devices and unconfined settings (the yes is written to the file as `om.policy.allow`, a
-visible label), and only warns about the rest.
+capabilities, devices, unconfined settings, open internet for a service with secrets or data, `NET_RAW` and
+another stack's network (the yes is written to the file as `om.policy.allow`, a visible label, with a fingerprint of
+what was approved, and recorded in the generation log). The engine socket and om's own folders are a law (`om-state`),
+and an imported file cannot allow itself an exception.
 Open internet only for services that neither write nor receive secrets.
 
 **Checked by:** *Egress* (DNS, direct and host addresses blocked from inside; the proxy demands a

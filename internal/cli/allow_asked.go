@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -14,7 +15,8 @@ import (
 // allowAsked puts what could hand the host to a container in front of the user: each rule with its plain reason, and one
 // question. A yes is written to the compose file as the service's waiver label, so the exception is reviewed like any
 // change and the question is not asked again; without a terminal the answer is no.
-func (a *App) allowAsked(composeFile string, cfg map[string]any, asks []policy.Ask) bool {
+func (a *App) allowAsked(wsID, composeFile string, cfg map[string]any, verdict policy.Verdict) bool {
+	asks := verdict.Ask
 	a.p("    \033[33m? This file asks for something that can give a container the run of this machine:\033[0m")
 	for _, k := range asks {
 		a.p("      - %s", k.Msg)
@@ -61,7 +63,12 @@ func (a *App) allowAsked(composeFile string, cfg map[string]any, asks []policy.A
 				all = append(all, r)
 			}
 		}
-		if err := doc.AddLabels(n, []composefix.KV{{Key: policy.AllowLabel, Value: strings.Join(all, ",")}}, true); err != nil {
+		final := map[string]bool{}
+		for _, r := range all {
+			final[r] = true
+		}
+		kvs := []composefix.KV{{Key: policy.AllowLabel, Value: strings.Join(all, ",")}, {Key: policy.SeenLabel, Value: policy.Fingerprint(verdict.Found[n], final)}}
+		if err := doc.AddLabels(n, kvs, true); err != nil {
 			a.p("    (could not write your yes for %s into the file, so you will be asked again next time: %v)", n, err)
 			return true
 		}
@@ -70,6 +77,11 @@ func (a *App) allowAsked(composeFile string, cfg map[string]any, asks []policy.A
 		a.p("    (could not write your yes into the file: %v)", err)
 		return true
 	}
-	a.p("    Written to the file as %s, so it is not asked again.", policy.AllowLabel)
+	a.p("    Written to the file as %s (and %s, which ties it to exactly what you saw), so it is not asked again.", policy.AllowLabel, policy.SeenLabel)
+	if root := rootOf(filepath.Dir(composeFile)); root != "" && a.Gen != nil {
+		for _, n := range names {
+			a.Gen.Record(wsID, root, "allow", "allowed "+n+": "+strings.Join(rules[n], ","), "")
+		}
+	}
 	return true
 }

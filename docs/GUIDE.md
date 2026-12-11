@@ -331,10 +331,13 @@ labels from an anchor is given its own `labels:`. Without questions: `om edit we
 - **Mount only what a service needs**, never `/home` wholesale. Data goes in `data/<service>/`
   (`${WORKSPACE_DATA}`, git-ignored).
 - The **policy gate** refuses only what would break om's own boundary: `privileged`, `ports:` and `om_*` container
-  names. Host namespaces, the engine socket, sensitive mounts, added capabilities, devices and unconfined settings need
-  your yes: om asks once in a terminal and writes `om.policy.allow=<rule>` into the file (without a terminal it does not
-  start). Risky `om.egress` and another stack's network are warnings and the service starts. `om policy check` lists
-  everything.
+  names. Host namespaces, the engine socket, sensitive mounts, added capabilities, devices, unconfined settings, open
+  internet for a service with secrets or data, `NET_RAW` and another stack's network need your yes: om asks once in a
+  terminal and writes `om.policy.allow=<rule>` and `om.policy.seen=<fingerprint>` into the file, which ties the yes to
+  exactly what you saw: a later edit that adds another dangerous thing asks again (without a terminal it does not
+  start). A mount of the engine socket or of om's own folders (`om-state`) is never allowed. A compose file you import
+  cannot allow itself exceptions: om removes `om.policy.allow` from it. Every yes is recorded in the generation log.
+  `om policy check` lists everything.
 
 Other labels: `dashboard.name|icon|description|hide|web|path` (dashboard card), `dashboard.url` (open this address instead of the service's own port; `http(s)://` or a path), `dashboard.search=true` with `dashboard.search_url=/search?q={searchTerms}` (the service is the browser's search engine, `/opensearch.xml`), `workspace.category` (reported by `/api/services`; the page does not group by it),
 `dashboard.path=/x/` (where the dashboard link opens on the service's address),

@@ -5,6 +5,8 @@
 package policy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -47,7 +49,7 @@ const AllowLabel = "om.policy.allow"
 
 var (
 	Waivable = []string{"host-namespace", "caps", "devices", "unconfined", "mounts", "networks", "egress", "egress-caps"}
-	Laws     = []string{"privileged", "ports", "core-names"}
+	Laws     = []string{"privileged", "ports", "core-names", "om-state"}
 )
 
 func setOf(items ...string) map[string]bool {
@@ -345,17 +347,42 @@ func evaluateService(name string, svc map[string]any, home string, extra []findi
 // container anyway), Waived is what the file allowed itself with the label.
 type Verdict struct {
 	Refuse, Warn, Waived []string
+	// Found is every waivable rule each service breaks, whether or not it is waived, so a yes can be bound to exactly
+	// what the user saw (SeenLabel).
+	Found map[string][]Found
 	// Ask is what could hand the host to the container (a sensitive mount or the engine socket, a host namespace, extra
-	// capabilities, devices, an unconfined setting): om asks the user once, in a terminal, and the answer is written to
+	// capabilities, devices, an unconfined setting) or let it leak what it holds or pose as another (open internet for a
+	// service with secrets or data, NET_RAW, another stack's network): om asks the user once, in a terminal, and the answer is written to
 	// the file as the waiver label, so it is reviewed like any change. Without a terminal it refuses.
 	Ask []Ask
+}
+
+// Found is one waivable rule a service breaks.
+type Found struct{ Rule, Msg string }
+
+// SeenLabel holds the fingerprint of the findings the user said yes to. When the findings change (the file now asks for
+// one more dangerous thing under a rule already allowed), the yes no longer covers them and om asks again. A waiver
+// written by hand, without it, still holds: it is read in review like any other line.
+const SeenLabel = "om.policy.seen"
+
+// Fingerprint is a short hash of the messages of the findings of the given rules.
+func Fingerprint(found []Found, rules map[string]bool) string {
+	var msgs []string
+	for _, f := range found {
+		if rules[f.Rule] {
+			msgs = append(msgs, f.Msg)
+		}
+	}
+	sort.Strings(msgs)
+	sum := sha256.Sum256([]byte(strings.Join(msgs, "\n")))
+	return hex.EncodeToString(sum[:])[:12]
 }
 
 // Ask is one rule a service breaks that the user has to say yes to.
 type Ask struct{ Service, Rule, Msg string }
 
 // Dangerous are the waivable rules om asks about instead of only warning.
-var Dangerous = []string{"mounts", "host-namespace", "caps", "devices", "unconfined"}
+var Dangerous = []string{"mounts", "host-namespace", "caps", "devices", "unconfined", "egress", "egress-caps", "networks"}
 
 // split sorts one service's findings the way a Verdict says.
 func split(name string, found []finding, ok map[string]bool, v *Verdict) {
@@ -381,6 +408,7 @@ func Check(cfg map[string]any, errMsg, wsNet string) Verdict {
 		return v
 	}
 	home := homeDir()
+	v.Found = map[string][]Found{}
 	v.Refuse = append(v.Refuse, SecretFindings(cfg)...)
 	services := getMap(cfg, "services")
 	names := make([]string, 0, len(services))
@@ -393,7 +421,32 @@ func Check(cfg map[string]any, errMsg, wsNet string) Verdict {
 		ok, bad := allowed(name, svc)
 		v.Refuse = append(v.Refuse, bad...)
 		extra := append(networkFindings(name, svc, cfg, wsNet), mountFindings(name, svc, cfg, home)...)
-		split(name, append(findings(name, svc, home), extra...), ok, &v)
+		all := append(findings(name, svc, home), extra...)
+		law, sources := omStateFindings(name, svc, cfg, home)
+		for _, f := range all {
+			if has(Waivable, f.kind) {
+				v.Found[name] = append(v.Found[name], Found{f.kind, f.msg})
+			}
+		}
+		kept := all[:0:0]
+		for _, f := range all {
+			if f.kind == "mounts" && coveredBy(f.msg, sources) {
+				continue // the law below already names this mount
+			}
+			kept = append(kept, f)
+		}
+		for _, f := range law {
+			v.Refuse = append(v.Refuse, f.msg)
+		}
+		if seen := py.Str(orEmpty(labels.Service(svc), SeenLabel)); seen != "" && seen != Fingerprint(v.Found[name], ok) {
+			for i, f := range kept {
+				if ok[f.kind] {
+					kept[i] = finding{f.kind, f.msg + " (the file changed since you allowed this)"}
+					delete(ok, f.kind)
+				}
+			}
+		}
+		split(name, kept, ok, &v)
 	}
 	return v
 }
@@ -585,3 +638,78 @@ func DefaultRun(cmd []string, dir string, env []string) state.Result {
 
 // Writes reports that a service mounts a bind or named volume that is not read-only.
 func Writes(svc map[string]any) bool { return writes(svc) }
+
+// omStateFindings are the law `om-state`: no waiver lets a container mount the engine's socket or om's own folders
+// (the edge token, the Caddy root key, the age key, the registry and the install), which are what its boundary stands on.
+// It returns the findings and the sources they name.
+func omStateFindings(name string, svc, cfg map[string]any, home string) ([]finding, []string) {
+	var out []finding
+	var sources []string
+	add := func(src, how string) {
+		if !(strings.HasPrefix(src, "/") || winPathRE.MatchString(src)) || !omStateSource(src, home) {
+			return
+		}
+		sources = append(sources, src)
+		out = append(out, finding{"om-state", name + ": " + how + " " + src + " — the engine socket or om's own state; no label allows it"})
+	}
+	for _, vol := range getList(svc, "volumes") {
+		if v, ok := vol.(map[string]any); ok && py.Str(v["type"]) == "bind" {
+			add(py.Str(v["source"]), "volume")
+		}
+	}
+	volumes := getMap(cfg, "volumes")
+	for _, vol := range getList(svc, "volumes") {
+		v, ok := vol.(map[string]any)
+		if !ok || py.Str(v["type"]) != "volume" {
+			continue
+		}
+		opts := getMap(getMap(volumes, py.Str(v["source"])), "driver_opts")
+		if d, has := opts["device"]; has && strings.Contains(py.Str(orEmpty(opts, "o")), "bind") {
+			add(py.Str(d), "volume")
+		}
+	}
+	for _, kind := range []string{"configs", "secrets"} {
+		defined := getMap(cfg, kind)
+		for _, ref := range getList(svc, kind) {
+			var key any = ref
+			if r, ok := ref.(map[string]any); ok {
+				key = r["source"]
+			}
+			if f := getMap(defined, py.Str(key))["file"]; py.Truthy(f) {
+				add(py.Str(f), strings.TrimSuffix(kind, "s"))
+			}
+		}
+	}
+	return out, sources
+}
+
+func coveredBy(msg string, sources []string) bool {
+	for _, s := range sources {
+		if strings.Contains(msg, " "+s+" ") {
+			return true
+		}
+	}
+	return false
+}
+
+// omStateSource: an engine socket, the engine's storage, or a folder om keeps its own files in.
+func omStateSource(src, home string) bool {
+	src, home = norm(src), norm(home)
+	if strings.HasSuffix(src, ".sock") {
+		return true
+	}
+	roots := []string{"/var/lib/docker", "/var/lib/containers", home + "/.om", home + "/.local/state/om", home + "/.config/om",
+		home + "/.local/share/containers", home + "/.local/share/om"}
+	for _, e := range []string{"OM_HOME", "OM_STATE_DIR", "OM_CONFIG_DIR"} {
+		if v := os.Getenv(e); v != "" {
+			roots = append(roots, v)
+		}
+	}
+	for _, r := range roots {
+		r = norm(r)
+		if r != "" && r != "/" && (src == r || strings.HasPrefix(src, r+"/")) {
+			return true
+		}
+	}
+	return false
+}

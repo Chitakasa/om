@@ -17,8 +17,12 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 - The deploy gate refuses only what breaks om's own boundary (`privileged`, `ports`, `om_*` names, plaintext secret
   files). What could hand the host to a container (host namespaces, the engine socket and sensitive mounts, extra
   capabilities, devices, unconfined settings) asks for your yes once in a terminal, and the yes is written to the file as
-  `om.policy.allow=<rule>`; without a terminal it does not start. Other stacks' networks and risky `om.egress` are
-  warnings: the service starts.
+  `om.policy.allow=<rule>`; without a terminal it does not start. The same goes for open internet on a service with
+  secrets or data, `NET_RAW`, and another stack's network.
+- The yes is tied to what you approved (`om.policy.seen`, a fingerprint of the findings): a later edit that adds another
+  dangerous thing under an allowed rule asks again. It is recorded in the generation log. A compose file brought in by
+  `om add` (`--from`, `--ai`, `--git`, `--run`) loses any `om.policy.allow` it carries, so a file cannot allow itself an
+  exception. A mount of the engine socket or of om's own folders is a law (`om-state`): no label allows it.
 - `om start` now checks what it started: a container that exited, restarts or is unhealthy is named with its last log
   lines and a likely cause (from the exit code and generic log patterns, never from the app), and a web port that
   nothing answers on (the app listens on 127.0.0.1) is reported.

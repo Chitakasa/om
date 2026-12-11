@@ -222,7 +222,7 @@ func (a *App) policyAllows(wsID, composeFile string, c composeResult) bool {
 			a.p("      - %s", w)
 		}
 	}
-	if len(verdict.Ask) > 0 && !a.allowAsked(composeFile, cfg, verdict.Ask) {
+	if len(verdict.Ask) > 0 && !a.allowAsked(wsID, composeFile, cfg, verdict) {
 		a.p("      Not started: it needs your yes. Run `om start` in a terminal, or add `%s=<rule>` to the service yourself.", policy.AllowLabel)
 		return false
 	}

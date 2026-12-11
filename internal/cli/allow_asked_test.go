@@ -26,11 +26,11 @@ func TestADangerousRuleNeedsAYesAndTheYesIsWrittenToTheFile(t *testing.T) {
 	a.Interactive = true
 	a.In = bufio.NewReader(strings.NewReader("y\n"))
 	f, cfg, asks := askedFile(t)
-	if !a.allowAsked(f, cfg, asks) {
+	if !a.allowAsked("ws", f, cfg, policy.Verdict{Ask: asks, Found: map[string][]policy.Found{"app": {{Rule: "mounts", Msg: asks[0].Msg}, {Rule: "devices", Msg: asks[1].Msg}}}}) {
 		t.Fatalf("a yes must allow it:\n%s", out.String())
 	}
 	b, _ := os.ReadFile(f)
-	if !strings.Contains(string(b), `om.policy.allow=mounts,devices`) || !strings.Contains(out.String(), "sensitive host path") {
+	if !strings.Contains(string(b), `om.policy.allow=mounts,devices`) || !strings.Contains(string(b), `om.policy.seen=`) || !strings.Contains(out.String(), "sensitive host path") {
 		t.Fatalf("file:\n%s\nout:\n%s", b, out.String())
 	}
 }
@@ -43,11 +43,27 @@ func TestWithoutATerminalOrWithANoTheAnswerIsNo(t *testing.T) {
 		a.Interactive = in != ""
 		a.In = bufio.NewReader(strings.NewReader(in))
 		f, cfg, asks := askedFile(t)
-		if a.allowAsked(f, cfg, asks) {
+		if a.allowAsked("ws", f, cfg, policy.Verdict{Ask: asks, Found: map[string][]policy.Found{"app": {{Rule: "mounts", Msg: asks[0].Msg}, {Rule: "devices", Msg: asks[1].Msg}}}}) {
 			t.Fatalf("%q must not allow it", in)
 		}
 		if b, _ := os.ReadFile(f); strings.Contains(string(b), policy.AllowLabel) {
 			t.Fatalf("%q wrote the label:\n%s", in, b)
 		}
+	}
+}
+
+func TestAnImportedFileCannotAllowItselfExceptions(t *testing.T) {
+	text := "services:\n  app:\n    image: i\n    expose:\n      - \"80\"\n    labels:\n      - \"dashboard.name=App\"\n      - \"om.policy.allow=mounts,egress\"\n      - \"om.policy.seen=abc123abc123\"\n"
+	p := &project{dir: t.TempDir(), files: []string{"compose.yml"}, orig: map[string]string{"compose.yml": text}}
+	texts, changes, _, err := p.apply(nil, "app", "ws", "app", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := texts["compose.yml"]
+	if strings.Contains(got, "om.policy") || !strings.Contains(got, "dashboard.name=App") {
+		t.Fatalf("the waiver must go and the rest stay:\n%s", got)
+	}
+	if !strings.Contains(strings.Join(changes, "\n"), "removed om.policy.allow") {
+		t.Fatalf("the user must be told: %v", changes)
 	}
 }
