@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -73,7 +74,7 @@ func TestTheQuickPathIsWhatHowNameImagePortAndGo(t *testing.T) {
 	}
 	wantIn(t, read(t, root, "services", "blog", "compose.yml"), "image: docker.io/library/ghost:5", `- "2368"`, "dashboard.scope=private")
 	// each choice says the command it makes, and the summary says the whole line: the next time needs no questions
-	wantIn(t, out.String(), "About to run", "The same without questions", "om add blog --port 2368 --image docker.io/library/ghost:5", "Scaffolded service at services/blog")
+	wantIn(t, out.String(), "About to run", "The same without questions", "om add blog --port 2368 --image docker.io/library/ghost:5", "Scaffolded service at "+filepath.Join("services", "blog"))
 	if strings.Contains(out.String(), "A full app instead?") {
 		t.Error("the hint for a typed name is shown after the questions")
 	}
@@ -235,7 +236,7 @@ func TestAScriptIsAFolderAndNamesWithATemplateEach(t *testing.T) {
 	for _, n := range []string{"nightly", "weekly"} {
 		text := read(t, root, "scripts", "backups", n+".sh")
 		wantIn(t, text, "#!/usr/bin/env bash\n# Copies the photos away\n", "set -euo pipefail")
-		if st, _ := os.Stat(filepath.Join(root, "scripts", "backups", n+".sh")); st.Mode()&0o100 == 0 {
+		if st, _ := os.Stat(filepath.Join(root, "scripts", "backups", n+".sh")); runtime.GOOS != "windows" && st.Mode()&0o100 == 0 {
 			t.Errorf("%s is not executable", n)
 		}
 	}
