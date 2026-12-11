@@ -179,7 +179,7 @@ func (a *App) readLegacySecret(ns Namespace) ([]byte, error) {
 
 func (a *App) cmdSecrets(root string, ns Namespace) error {
 	switch ns.Str("action") {
-	case "init", "set", "list", "rekey", "migrate":
+	case "init", "set", "show", "list", "rekey", "migrate":
 		return a.cmdAgeSecrets(root, ns)
 	}
 	data, err := a.readLegacySecret(ns)

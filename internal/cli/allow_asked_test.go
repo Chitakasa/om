@@ -119,3 +119,33 @@ func TestAServiceGetsStrongPasswordsWithoutBeingAsked(t *testing.T) {
 		t.Errorf("the passwords are shown once on a terminal:\n%s", out.String())
 	}
 }
+
+func TestSecretsShowPrintsAStoredSecretThroughTheCommand(t *testing.T) {
+	a, _, _, _ := bootStartApp(t)
+	var out bytes.Buffer
+	a.Out, a.Err = &out, &out
+	a.Interactive = true
+	a.Age.Run = func([]string) state.Result { return state.Result{} }
+	a.Age.Exec = func(cmd []string, stdin []byte) (int, []byte, string) {
+		return 0, []byte("s3cretvalue\n"), ""
+	}
+	os.MkdirAll(filepath.Dir(a.Age.KeyFile()), 0o755)
+	os.WriteFile(a.Age.KeyFile(), []byte("AGE-SECRET-KEY-1\n"), 0o600)
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".om"), 0o755)
+	os.WriteFile(filepath.Join(root, ".om", "config.json"), []byte(`{"workspace_id":"ws"}`), 0o644)
+	dir := filepath.Join(root, "services", "app")
+	os.MkdirAll(filepath.Join(dir, "secrets"), 0o755)
+	os.WriteFile(filepath.Join(dir, "compose.yml"), []byte("services:\n  app:\n    image: i\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "secrets", "db_password.age"), []byte("x"), 0o644)
+	if err := a.cmdSecrets(root, Namespace{"action": "show", "file": "app/db_password"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(out.String()) != "s3cretvalue" {
+		t.Fatalf("got %q", out.String())
+	}
+	out.Reset()
+	if err := a.cmdSecrets(root, Namespace{"action": "show", "file": "app/missing"}); err == nil || strings.Contains(out.String()+err.Error(), "No such file") {
+		t.Fatalf("a missing secret must say so, not look for an old file: %v %q", err, out.String())
+	}
+}
