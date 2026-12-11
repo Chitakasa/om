@@ -200,8 +200,7 @@ func (a *App) handOver(text string, show bool) {
 func (a *App) readAnswer(p *wizard.Prompter, sent string) (string, error) {
 	var got string
 	full := false
-	_, err := p.Ask("\nWhen its answer is copied (its Copy button), press Enter; or type a saved file's path; r: copy the rules\n"+
-		"themselves, for an AI that cannot open links", "", func(s string) string {
+	_, err := p.Ask("\nCopy the AI's answer, then press Enter  (or type a file's path; r: the full rules, for an AI that cannot open links)", "", func(s string) string {
 		var text string
 		if s = strings.Trim(s, `"'`); s == "r" || s == "R" {
 			full = true

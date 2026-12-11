@@ -264,6 +264,18 @@ func ConfigMeta(cfg map[string]any, sname string) (port int, public, noWeb bool,
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	// The edge routes to the container named <ws>_<folder>: when one service is that one, its labels and ports
+	// alone describe the web page (another service's dashboard.web=false must not turn the folder's route off).
+	var routed []string
+	for _, n := range names {
+		svc, _ := services[n].(map[string]any)
+		if cn, _ := svc["container_name"].(string); strings.HasSuffix(cn, "_"+sname) {
+			routed = append(routed, n)
+		}
+	}
+	if len(routed) == 1 {
+		names = routed
+	}
 	for _, n := range names {
 		svc, _ := services[n].(map[string]any)
 		for k, v := range serviceLabels(svc) {

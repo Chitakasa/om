@@ -19,6 +19,9 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   several containers the label menu is written once, in the first service.
 - om's edits to a compose file now put a new key (`container_name`) after the commented lines under the last key,
   not in the middle of them, so those lines can still be uncommented.
+- A compose folder with several services takes its web page from the service om routes to (named
+  `<workspace>_<folder>`). Before, another service's `dashboard.web=false` that sorted after it in the alphabet turned
+  the whole folder's route off (found by adding Immich: its `redis` service hid `immich-server`).
 
 ### A compose file written by a chat AI (2026-12-11)
 - `docs/COMPOSE-RULES.md` (also `om docs compose-rules`): give it to any chat AI with a request, then bring the

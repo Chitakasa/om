@@ -197,6 +197,20 @@ func TestConfigMetaMatchesPython(t *testing.T) {
 	})
 }
 
+func TestTheRoutedServiceAloneDescribesTheWebPage(t *testing.T) {
+	// an app with a database and a cache: the cache sorts last and has no web page; the route must still exist
+	cfg := map[string]any{"services": map[string]any{
+		"database": map[string]any{"labels": map[string]any{"dashboard.web": "false"}},
+		"immich-server": map[string]any{"container_name": "ws_immich", "expose": []any{"2283"},
+			"labels": map[string]any{"dashboard.web": "true", "dashboard.name": "Immich"}},
+		"redis": map[string]any{"labels": map[string]any{"dashboard.web": "false", "dashboard.name": "Cache"}},
+	}}
+	port, _, noWeb, labels := ConfigMeta(cfg, "immich")
+	if noWeb || port != 2283 || labels["dashboard.name"] != "Immich" {
+		t.Fatalf("%d %v %v", port, noWeb, labels)
+	}
+}
+
 func TestParseServiceMetaMatchesPython(t *testing.T) {
 	eachGolden(t, "parse_service_meta", func(t *testing.T, c gcase) {
 		port, pub, noWeb := ParseServiceMeta(str(c.Args, "content"), "s")
