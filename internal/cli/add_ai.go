@@ -58,7 +58,7 @@ func aiRequest(rules, name, about string) string {
 	if strings.HasPrefix(rules, "https://") {
 		rules = "Write a compose.yml for om. First read its rules and the template to fill in: " + rules + "\n" +
 			"Follow them exactly: return the whole template with every commented line kept, and reply with only the\n" +
-			"finished file, in one code block."
+			"finished file, in one code block. If you cannot open the link, say so and stop: do not guess the rules."
 	}
 	return strings.TrimRight(rules, "\n") + "\n\n## What it runs\n\nIts name in om: " + name + "\n\n" + about + "\n"
 }
@@ -174,15 +174,18 @@ func (a *App) pasteText() (string, bool) {
 	return "", false
 }
 
-// handOver puts a request for the AI on the clipboard; without a clipboard program it prints the request and asks the
-// terminal to copy it (OSC 52, which many terminals honour).
-func (a *App) handOver(text string) {
-	if a.copyText(text) {
+// handOver puts a request for the AI on the clipboard, and prints it when show is set (a short one) or when there is
+// no clipboard program; then it asks the terminal to copy it (OSC 52, which many terminals honour).
+func (a *App) handOver(text string, show bool) {
+	rule := strings.Repeat("─", 78)
+	copied := a.copyText(text)
+	if show || !copied {
+		a.p("\n%s\n%s%s", rule, strings.TrimRight(text, "\n"), "\n"+rule)
+	}
+	if copied {
 		a.p("\n  \033[32m✓ Copied the request for the AI.\033[0m Paste it into any chat AI (ChatGPT, Claude, Gemini, …) and send it.")
 		return
 	}
-	rule := strings.Repeat("─", 78)
-	a.p("\n%s\n%s%s", rule, strings.TrimRight(text, "\n"), "\n"+rule)
 	if _, plain := a.Out.(ansiStripper); plain { // not a terminal (or NO_COLOR): no escape sequences
 		a.p("  No clipboard program found (on Linux: wl-clipboard, xclip or xsel): copy the text between the lines,\n" +
 			"  paste it into any chat AI and send it.")
@@ -257,7 +260,7 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 		return cancelled()
 	}
 	sent := aiRequest(link, args.Name, about)
-	a.handOver(sent)
+	a.handOver(sent, true)
 	tmp, err := os.MkdirTemp("", "om-ai-")
 	if err != nil {
 		return Die("%s", err)
@@ -273,7 +276,7 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 				return Die("%s", rerr)
 			}
 			sent = aiRequest(rules, args.Name, about)
-			a.handOver(sent)
+			a.handOver(sent, false)
 			continue
 		}
 		if err != nil {
@@ -309,6 +312,6 @@ func (a *App) cmdAddAI(root, wsID string, ns Namespace, args scaffold.AddArgs) e
 			return cancelled()
 		}
 		sent = aiFixRequest(link, answer, problems, wish)
-		a.handOver(sent)
+		a.handOver(sent, false)
 	}
 }

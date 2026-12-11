@@ -164,7 +164,7 @@ func TestTheAILoopCopiesReadsBackAndAsksForAFix(t *testing.T) {
 	short, full, second := (*copied)[0], (*copied)[1], (*copied)[2]
 	want := "Write a compose.yml for om. First read its rules and the template to fill in: https://raw.githubusercontent.com/Chitakasa/om/b7fa808/docs/COMPOSE-RULES.md\n" +
 		"Follow them exactly: return the whole template with every commented line kept, and reply with only the\n" +
-		"finished file, in one code block.\n\n## What it runs\n\nIts name in om: photos\n\nImmich for ~/Pictures\n"
+		"finished file, in one code block. If you cannot open the link, say so and stop: do not guess the rules.\n\n## What it runs\n\nIts name in om: photos\n\nImmich for ~/Pictures\n"
 	if short != want {
 		t.Errorf("the request:\n%s", short)
 	}
@@ -176,6 +176,9 @@ func TestTheAILoopCopiesReadsBackAndAsksForAFix(t *testing.T) {
 	}
 	if !strings.Contains(second, "privileged") || !strings.Contains(second, "The user wants: keep it small") || !strings.Contains(second, "image: docker.io/x/app:1.0") {
 		t.Errorf("the fix request:\n%s", second)
+	}
+	if !strings.Contains(out.String(), strings.TrimRight(short, "\n")) || strings.Contains(out.String(), "## Template") {
+		t.Errorf("the short request is not shown, or the long one is:\n%s", out)
 	}
 	for _, want := range []string{"Copied the request for the AI", "still holds om's request", "From         the chat AI's answer", "Ask the AI to change it", "om start would refuse this", "Cancelled: nothing was added."} {
 		if !strings.Contains(out.String(), want) {
@@ -190,13 +193,13 @@ func TestTheAILoopCopiesReadsBackAndAsksForAFix(t *testing.T) {
 func TestWithoutAClipboardTheRequestIsPrintedAndWithoutATerminalOnlyPrinted(t *testing.T) {
 	a, out, root := wizardApp(t, "")
 	a.LookPath = func(string) (string, error) { return "", errors.New("none") }
-	a.handOver("REQUEST")
+	a.handOver("REQUEST", false)
 	if s := out.String(); !strings.Contains(s, "REQUEST") || strings.Contains(s, "]52;") || !strings.Contains(s, "copy the text between the lines") {
 		t.Fatalf("%q", s)
 	}
 	var term bytes.Buffer
 	a.Out = &term // a terminal: om also asks it to copy the text
-	a.handOver("REQUEST")
+	a.handOver("REQUEST", false)
 	if !strings.Contains(term.String(), "\033]52;c;UkVRVUVTVA==\a") {
 		t.Fatalf("%q", term.String())
 	}
