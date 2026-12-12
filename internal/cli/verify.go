@@ -169,20 +169,38 @@ func (a *App) containerListeners(rt, name string) (listening, bool) {
 	return l, read
 }
 
+// verifyLooks is how many times om looks at a started project before it calls a container with no health check well.
+const verifyLooks = 3
+
 // verifyProject waits for the project's containers to settle and reports each one that did not come up, or that came up
 // and does not answer where it says it listens. It returns false when something failed.
-func (a *App) verifyProject(rt, dir string, psCmd []string, cfg map[string]any) bool {
+func (a *App) verifyProject(rt, dir string, psCmd []string, env []string, cfg map[string]any) bool {
 	var ss []svcState
+	seen := map[string]svcState{} // a container seen failed on any look, even if it was running on the next
 	for i := 0; i < 24; i++ {
-		r := a.RunIn(psCmd, dir, nil)
+		r := a.RunIn(psCmd, dir, env) // the same environment as `up`: it names the compose project, or ps finds nothing
 		if r.Code != 0 {
 			return true // no report to judge by: say nothing
 		}
-		ss = parsePS(r.Stdout)
-		if len(ss) == 0 || settled(ss) {
+		ss = ownServices(parsePS(r.Stdout), cfg)
+		for _, s := range ss {
+			if s.failed() {
+				seen[s.Service] = s
+			}
+		}
+		// A container that crashes a moment after it starts is "running" on the first look, so look a few times (about
+		// six seconds) before calling anything settled, unless something has already failed.
+		if len(ss) == 0 || (settled(ss) && (i+1 >= verifyLooks || len(seen) > 0)) {
 			break
 		}
 		a.Sleep(2 * 1e9)
+	}
+	// One that failed and is "running" again, with no health check to say it is well, is a restart loop.
+	for i, s := range ss {
+		if prev, ok := seen[s.Service]; ok && !s.failed() && s.State == "running" && s.Health != "healthy" {
+			prev.State = "restarting"
+			ss[i] = prev
+		}
 	}
 	ok := true
 	broken := map[string]bool{}
@@ -201,10 +219,8 @@ func (a *App) verifyProject(rt, dir string, psCmd []string, cfg map[string]any) 
 		if r := a.Run([]string{rt, "logs", "--tail", "12", s.Name}); r.Code == 0 {
 			logs = py.Strip(r.Stdout + "\n" + r.Stderr)
 		}
-		for _, ln := range strings.Split(logs, "\n") {
-			if ln = strings.TrimRight(ln, " \r"); ln != "" {
-				a.p("        │ %s", lastRunes(ln, 160))
-			}
+		for _, ln := range distinctLines(logs) {
+			a.p("        │ %s", ln)
 		}
 		if c := diagnose(s.ExitCode, logs); c != "" {
 			a.p("      Likely: %s", c)
@@ -243,4 +259,41 @@ func (a *App) verifyProject(rt, dir string, psCmd []string, cfg map[string]any) 
 		}
 	}
 	return ok
+}
+
+// ownServices keeps the containers of this compose file: every folder of a workspace shares one compose project, so ps
+// lists the others too, and a failure elsewhere is reported when that folder starts.
+func ownServices(ss []svcState, cfg map[string]any) []svcState {
+	services, _ := cfg["services"].(map[string]any)
+	if len(services) == 0 {
+		return ss
+	}
+	var own []svcState
+	for _, s := range ss {
+		if _, ok := services[s.Service]; ok {
+			own = append(own, s)
+		}
+	}
+	return own
+}
+
+// distinctLines is the log's lines without the repeats a restart loop prints: each distinct line once, in the order it
+// first appeared, with how many times it came.
+func distinctLines(logs string) []string {
+	var order []string
+	count := map[string]int{}
+	for _, ln := range strings.Split(logs, "\n") {
+		if ln = lastRunes(strings.TrimRight(ln, " \r"), 160); ln != "" {
+			if count[ln] == 0 {
+				order = append(order, ln)
+			}
+			count[ln]++
+		}
+	}
+	for i, ln := range order {
+		if n := count[ln]; n > 1 {
+			order[i] = ln + " (×" + strconv.Itoa(n) + ")"
+		}
+	}
+	return order
 }

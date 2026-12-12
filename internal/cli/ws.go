@@ -330,7 +330,7 @@ func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[st
 		a.p("    \033[31m❌ Failed to start %s:\033[0m\n%s", filepath.Base(dir), lastRunes(py.Strip(res.Stderr), 1500))
 		return false
 	}
-	if !a.verifyProject(rt, dir, append(workspace.Compose(rt, composeFile, extra...), "ps", "-a", "--format", "json"), cfg) {
+	if !a.verifyProject(rt, dir, append(workspace.Compose(rt, composeFile, extra...), "ps", "-a", "--format", "json"), env, cfg) {
 		a.p("    \033[31m❌ %s did not come up as asked\033[0m", filepath.Base(dir))
 		return false
 	}

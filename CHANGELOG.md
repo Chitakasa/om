@@ -7,6 +7,13 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### `om start` really checks what it started (2026-12-12)
+- The check after `compose up` asked compose for the containers without the workspace's project name, so it found none
+  and passed. It now asks the way `up` did, looks about three times over six seconds (a container that dies a moment
+  after it starts is "running" on the first look), reports only the folder's own containers, and prints each distinct log
+  line once with a count. Run for real against five throwaway apps (one that crashes, one reachable only on 127.0.0.1,
+  one that waits for a missing database, one that cannot write its folder, one healthy): each failure was named with a cause.
+
 ### The formula (2026-12-12)
 - `docs/DESIGN.md` states what om is as one formula, Gate → Derive → Deliver → Verify, with a boundary that does not date: om
   owns the envelope and never an app's inner state (`docs/adr/0010-the-formula.md`). Two tests hold it: every command

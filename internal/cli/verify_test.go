@@ -101,12 +101,92 @@ func TestStartVerificationNamesTheContainerThatFailedAndWhy(t *testing.T) {
 		return
 	}
 	a.RunIn = func(c []string, dir string, env []string) (r state.Result) { return a.Run(c) }
-	if a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, map[string]any{}) {
+	if a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) {
 		t.Fatal("a failed container must fail the start")
 	}
 	for _, want := range []string{"db exited (1)", "password is not specified", "Likely: it wants a password", "app was not started: it waits for a service that failed"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in\n%s", want, out.String())
 		}
+	}
+}
+
+// A container that dies a second after it starts is "running" on the first look. om looks again, and a container that
+// failed and is running again with no health check is a restart loop, not a success.
+func TestStartVerificationCatchesAContainerThatCrashesAfterTheFirstLook(t *testing.T) {
+	looks := func(states ...string) (*App, *bytes.Buffer, *int) {
+		a, _, _, _ := bootStartApp(t)
+		var out bytes.Buffer
+		a.Out, a.Err = &out, &out
+		a.Sleep = func(time.Duration) {}
+		n := 0
+		a.Run = func(c []string) (r state.Result) {
+			if len(c) > 1 && c[1] == "logs" {
+				r.Stdout = "fatal: config file missing"
+				return
+			}
+			st := states[min(n, len(states)-1)]
+			n++
+			r.Stdout = `[{"Name":"ws_app","Service":"app",` + st + `}]`
+			return
+		}
+		a.RunIn = func(c []string, dir string, env []string) state.Result { return a.Run(c) }
+		return a, &out, &n
+	}
+	a, out, _ := looks(`"State":"running"`, `"State":"exited","ExitCode":3`)
+	if a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) || !strings.Contains(out.String(), "app exited (3)") {
+		t.Fatalf("a crash on the second look must fail the start:\n%s", out.String())
+	}
+	a, out, _ = looks(`"State":"restarting"`, `"State":"running"`, `"State":"running"`)
+	if a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) || !strings.Contains(out.String(), "app keeps restarting") {
+		t.Fatalf("a failed container that is running again with no health check keeps restarting:\n%s", out.String())
+	}
+	a, out, n := looks(`"State":"running"`)
+	if !a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) || *n != verifyLooks {
+		t.Fatalf("a steady container is looked at %d times and passes: looks=%d\n%s", verifyLooks, *n, out.String())
+	}
+	a, out, n = looks(`"State":"running","Health":"healthy"`)
+	if !a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) {
+		t.Fatalf("a healthy container passes:\n%s", out.String())
+	}
+}
+
+// ps must run with the environment `up` ran with: it carries COMPOSE_PROJECT_NAME, and without it compose looks for a
+// project named after the folder, finds no containers and the check passes without looking at anything.
+func TestStartVerificationAsksPsWithTheProjectsEnvironment(t *testing.T) {
+	a, _, _, _ := bootStartApp(t)
+	var out bytes.Buffer
+	a.Out, a.Err = &out, &out
+	a.Sleep = func(time.Duration) {}
+	var got []string
+	a.RunIn = func(c []string, dir string, env []string) (r state.Result) {
+		got = env
+		r.Stdout = `[{"Name":"ws_app","Service":"app","State":"running"}]`
+		return
+	}
+	a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, []string{"COMPOSE_PROJECT_NAME=ws"}, map[string]any{})
+	if len(got) != 1 || got[0] != "COMPOSE_PROJECT_NAME=ws" {
+		t.Fatalf("ps ran with %v", got)
+	}
+}
+
+func TestStartVerificationReportsOnlyThisFoldersContainersAndEachLogLineOnce(t *testing.T) {
+	a, _, _, _ := bootStartApp(t)
+	var out bytes.Buffer
+	a.Out, a.Err = &out, &out
+	a.Sleep = func(time.Duration) {}
+	a.RunIn = func(c []string, dir string, env []string) (r state.Result) {
+		r.Stdout = `[{"Name":"ws_app","Service":"app","State":"exited","ExitCode":3},{"Name":"ws_other","Service":"other","State":"exited","ExitCode":1}]`
+		return
+	}
+	a.Run = func(c []string) (r state.Result) {
+		r.Stdout = "boom\nboom\nboom\nlast words"
+		return
+	}
+	cfg := map[string]any{"services": map[string]any{"app": map[string]any{}}}
+	a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, cfg)
+	got := out.String()
+	if strings.Contains(got, "other") || !strings.Contains(got, "boom (×3)") || strings.Count(got, "boom") != 1 || !strings.Contains(got, "last words") {
+		t.Fatalf("only this folder's container, and each line once:\n%s", got)
 	}
 }
