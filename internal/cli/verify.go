@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Chitakasa/om/internal/py"
 )
@@ -172,11 +173,70 @@ func (a *App) containerListeners(rt, name string) (listening, bool) {
 // verifyLooks is how many times om looks at a started project before it calls a container with no health check well.
 const verifyLooks = 3
 
+// A container that failed and runs again is well once it has stayed up: running on stableLooks looks in a row and, when
+// the engine says when it started, for at least stableFor. One that keeps failing (failLimit failed looks) is a loop.
+const (
+	stableLooks = 3
+	stableFor   = 5 * time.Second
+	failLimit   = 4
+)
+
+// restartPolicy is what the compose file says about restarting a service: "" when it does not say, "?" when om has no
+// file to read (so a failed container may still come back).
+func restartPolicy(cfg map[string]any, svc string) string {
+	services, _ := cfg["services"].(map[string]any)
+	if len(services) == 0 {
+		return "?"
+	}
+	m, _ := services[svc].(map[string]any)
+	p, _ := m["restart"].(string)
+	return p
+}
+
+// upSince asks the engine when a container started; false when it cannot say.
+func (a *App) upSince(rt, name string) (time.Time, bool) {
+	r := a.Run([]string{rt, "inspect", "-f", "{{.State.StartedAt}}", name})
+	if r.Code != 0 {
+		return time.Time{}, false
+	}
+	txt := strings.TrimSpace(r.Stdout)
+	for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999999 -0700 MST"} {
+		if t, err := time.Parse(layout, txt); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
 // verifyProject waits for the project's containers to settle and reports each one that did not come up, or that came up
-// and does not answer where it says it listens. It returns false when something failed.
+// and does not answer where it says it listens. It returns false when something failed. A container that fails once and
+// then stays up, as many apps do while they wait for their database, is not a failure.
 func (a *App) verifyProject(rt, dir string, psCmd []string, env []string, cfg map[string]any) bool {
 	var ss []svcState
 	seen := map[string]svcState{} // a container seen failed on any look, even if it was running on the next
+	bad := map[string]int{}       // how many looks found it failed
+	streak := map[string]int{}    // how many looks in a row found it running
+	stable := func(s svcState) bool {
+		if s.State != "running" || s.Health == "unhealthy" || streak[s.Service] < stableLooks {
+			return false
+		}
+		if since, ok := a.upSince(rt, s.Name); ok && a.Now().Sub(since) < stableFor {
+			return false
+		}
+		return true
+	}
+	// recovering: a container that failed may still come back, so om keeps looking.
+	recovering := func() bool {
+		for _, s := range ss {
+			if _, was := seen[s.Service]; !was || bad[s.Service] >= failLimit || stable(s) {
+				continue
+			}
+			if s.State == "running" || s.State == "restarting" || restartPolicy(cfg, s.Service) != "" && restartPolicy(cfg, s.Service) != "no" {
+				return true
+			}
+		}
+		return false
+	}
 	for i := 0; i < 24; i++ {
 		r := a.RunIn(psCmd, dir, env) // the same environment as `up`: it names the compose project, or ps finds nothing
 		if r.Code != 0 {
@@ -184,20 +244,27 @@ func (a *App) verifyProject(rt, dir string, psCmd []string, env []string, cfg ma
 		}
 		ss = ownServices(parsePS(r.Stdout), cfg)
 		for _, s := range ss {
-			if s.failed() {
+			switch {
+			case s.failed():
 				seen[s.Service] = s
+				bad[s.Service]++
+				streak[s.Service] = 0
+			case s.State == "running":
+				streak[s.Service]++
+			default:
+				streak[s.Service] = 0
 			}
 		}
-		// A container that crashes a moment after it starts is "running" on the first look, so look a few times (about
-		// six seconds) before calling anything settled, unless something has already failed.
-		if len(ss) == 0 || (settled(ss) && (i+1 >= verifyLooks || len(seen) > 0)) {
+		// A container that crashes a moment after it starts is "running" on the first look, so look a few times before
+		// calling anything settled; one that failed is given the time to come back.
+		if len(ss) == 0 || (settled(ss) && !recovering() && (i+1 >= verifyLooks || len(seen) > 0)) {
 			break
 		}
 		a.Sleep(2 * 1e9)
 	}
-	// One that failed and is "running" again, with no health check to say it is well, is a restart loop.
+	// One that failed and is running again, with no health check to say it is well, is a loop unless it has stayed up.
 	for i, s := range ss {
-		if prev, ok := seen[s.Service]; ok && !s.failed() && s.State == "running" && s.Health != "healthy" {
+		if prev, ok := seen[s.Service]; ok && !s.failed() && s.State == "running" && s.Health != "healthy" && !stable(s) {
 			prev.State = "restarting"
 			ss[i] = prev
 		}

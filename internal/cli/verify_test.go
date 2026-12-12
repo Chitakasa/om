@@ -138,9 +138,15 @@ func TestStartVerificationCatchesAContainerThatCrashesAfterTheFirstLook(t *testi
 	if a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) || !strings.Contains(out.String(), "app exited (3)") {
 		t.Fatalf("a crash on the second look must fail the start:\n%s", out.String())
 	}
+	// Fails once, then stays up (an app waiting for its database): not a failure, and no rollback for it.
 	a, out, _ = looks(`"State":"restarting"`, `"State":"running"`, `"State":"running"`)
-	if a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) || !strings.Contains(out.String(), "app keeps restarting") {
-		t.Fatalf("a failed container that is running again with no health check keeps restarting:\n%s", out.String())
+	if !a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) {
+		t.Fatalf("a container that failed once and has stayed up is well:\n%s", out.String())
+	}
+	// A loop: it is "running" on some looks and dead on the others, and it never stays up.
+	a, out, _ = looks(`"State":"running"`, `"State":"exited","ExitCode":3`, `"State":"running"`, `"State":"exited","ExitCode":3`, `"State":"running"`, `"State":"exited","ExitCode":3`, `"State":"running"`, `"State":"exited","ExitCode":3`)
+	if a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) {
+		t.Fatalf("a container that keeps dying is a failure:\n%s", out.String())
 	}
 	a, out, n := looks(`"State":"running"`)
 	if !a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{}) || *n != verifyLooks {
@@ -196,5 +202,36 @@ func TestRestoreRefusesWhenItCannotStopTheServicesFirst(t *testing.T) {
 	err := restoreRefusal(errors.New("web: compose config failed"))
 	if err == nil || !strings.Contains(err.Error(), "Not restored") || !strings.Contains(err.Error(), "web: compose config failed") || !strings.Contains(err.Error(), "om stop") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// With a restart policy, one look at "exited" is not the end: the engine brings it back, and om waits for that. Without
+// one, nothing will, and it is reported at once.
+func TestStartVerificationWaitsForARestartPolicyButNotForNothing(t *testing.T) {
+	run := func(restart string, states ...string) (bool, string) {
+		a, _, _, _ := bootStartApp(t)
+		var out bytes.Buffer
+		a.Out, a.Err = &out, &out
+		sleeps := 0
+		a.Sleep = func(time.Duration) { sleeps++ }
+		n := 0
+		a.Run = func(c []string) (r state.Result) { return }
+		a.RunIn = func(c []string, dir string, env []string) (r state.Result) {
+			r.Stdout = `[{"Name":"ws_app","Service":"app",` + states[min(n, len(states)-1)] + `}]`
+			n++
+			return
+		}
+		svc := map[string]any{}
+		if restart != "" {
+			svc["restart"] = restart
+		}
+		ok := a.verifyProject("podman", t.TempDir(), []string{"podman", "ps"}, nil, map[string]any{"services": map[string]any{"app": svc}})
+		return ok, out.String()
+	}
+	if ok, out := run("unless-stopped", `"State":"exited","ExitCode":1`, `"State":"restarting"`, `"State":"running"`); !ok {
+		t.Fatalf("it exited once, the policy brought it back and it stayed up:\n%s", out)
+	}
+	if ok, out := run("", `"State":"exited","ExitCode":1`, `"State":"running"`); ok || !strings.Contains(out, "app exited (1)") {
+		t.Fatalf("with no restart policy nothing brings it back: reported at once\n%s", out)
 	}
 }

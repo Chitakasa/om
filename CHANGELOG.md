@@ -18,6 +18,9 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   after it starts is "running" on the first look), reports only the folder's own containers, and prints each distinct log
   line once with a count. Run for real against five throwaway apps (one that crashes, one reachable only on 127.0.0.1,
   one that waits for a missing database, one that cannot write its folder, one healthy): each failure was named with a cause.
+- A container that fails once and then stays up (many apps do, while they wait for their database) is not a failure, so
+  `om sync` and `om update` no longer take it for a failed update: om gives a failed container with a restart policy time
+  to come back, and calls it a restart loop only when it keeps failing or never stays up (3 looks in a row, 5 seconds).
 
 ### The formula (2026-12-12)
 - `docs/DESIGN.md` states what om is as one formula, Gate → Derive → Deliver → Verify, with a boundary that does not date: om
