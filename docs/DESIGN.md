@@ -216,7 +216,8 @@ No setting overrides these.
 ## The formula
 
 **om(declaration) = Gate → Derive → Deliver → Verify.** Everything om does is one of these on what the user declared
-(compose files and labels), or acts on the host only when asked, or is about om itself. `internal/cli/stages.go` tags
+(compose files and labels), or is om's own lifecycle and settings (`setup`, `upgrade`, `uninstall`, `config`), or an
+interface that shows or reads (`docs`, `version`, `completion`, `ui`). `internal/cli/stages.go` tags
 every command with its stage and a test fails for one that has none; decision: `docs/adr/0010-the-formula.md`.
 
 - **Declare.** The compose file and its labels are the only source of facts about an app. om holds no knowledge of any
@@ -225,7 +226,8 @@ every command with its stage and a test fails for one that has none; decision: `
   consent: asked once, written into the file, tied to what was seen, logged.
 - **Derive.** What the declaration implies but does not spell out (pins, networks, routes, secret values) is worked out
   by om, by one ladder: stored, else built from other values, else generated. Nobody types what a machine can make.
-- **Deliver.** Each resource reaches the app in a generic form (a file, a network, a route) that the app can use.
+- **Deliver.** Each resource reaches the app in a generic form (a file, a network, a route) that the app can use, and
+  the same declaration reaches the host when asked: at boot, on a timer, in the firewall.
 - **Verify.** After delivery om reads the engine's own facts (state, exit code, health, listening ports) and explains a
   failure from that evidence.
 

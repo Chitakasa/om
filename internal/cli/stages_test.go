@@ -11,12 +11,12 @@ import (
 
 // Every command says which stage of the formula it belongs to, and no tag outlives its command.
 func TestEveryCommandHasAStage(t *testing.T) {
-	known := map[string]bool{stageDeclare: true, stageGate: true, stageDerive: true, stageDeliver: true, stageVerify: true, stageHost: true, stageAbout: true}
+	known := map[string]bool{stageDeclare: true, stageGate: true, stageDerive: true, stageDeliver: true, stageVerify: true, stageLife: true, stageFace: true}
 	seen := map[string]bool{}
 	for _, c := range commands {
 		seen[c.Name] = true
 		if s, ok := stageOf[c.Name]; !ok || !known[s] {
-			t.Errorf("om %s: add it to stageOf (internal/cli/stages.go): declare, gate, derive, deliver, verify, host or about", c.Name)
+			t.Errorf("om %s: add it to stageOf (internal/cli/stages.go): declare, gate, derive, deliver, verify, lifecycle or interface", c.Name)
 		}
 	}
 	for name := range stageOf {
