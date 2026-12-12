@@ -208,7 +208,12 @@ func (e *Engine) EnsureNetwork(rt, name string, internal bool) bool {
 	if internal {
 		cmd = append(cmd, "--internal")
 	}
-	return e.Run(append(cmd, name)).Code == 0
+	r := e.Run(append(cmd, name))
+	if r.Code == 0 {
+		return true
+	}
+	// A check that failed once (the engine busy) and then "already exists": the network is there, which is all that was asked.
+	return strings.Contains(strings.ToLower(r.Stderr+r.Stdout), "exists")
 }
 
 // NetworkIsInternal reports whether the network has no route out.

@@ -192,6 +192,20 @@ func TestConnectRouterReportsRealFailures(t *testing.T) {
 	if got := e.ConnectRouter("podman", []string{"ok"}); len(got) != 0 {
 		t.Fatalf("already-connected is not a failure: %v", got)
 	}
+	// The first check failed (the engine was busy) and the create says the network exists: it is there, not a failure.
+	e.Run = func(c []string) state.Result {
+		k := strings.Join(c, " ")
+		switch {
+		case strings.HasPrefix(k, "podman network inspect"):
+			return state.Result{Code: 1, Stderr: "Error: database is locked"}
+		case k == "podman network create --internal busy_net":
+			return state.Result{Code: 125, Stderr: "Error: network name busy_net already used: network already exists"}
+		}
+		return state.Result{}
+	}
+	if got := e.ConnectRouter("podman", []string{"busy"}); len(got) != 0 {
+		t.Fatalf("a network that already exists is not a failure: %v", got)
+	}
 }
 
 func zombieEngine(t *testing.T) (*Engine, *[][]string, string, string) {

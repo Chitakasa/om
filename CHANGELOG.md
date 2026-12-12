@@ -7,6 +7,10 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### A network that exists is not a failure (2026-12-12)
+- When the engine was busy for one call, om could print "Could not attach to <workspace>_net" for a network that was there:
+  its check failed once and the create then said it exists. That answer now counts as success.
+
 ### The core says so before it restarts (2026-12-12)
 - When a newly installed om finds that the core's program files changed, it now prints "⚠ This om changed the core's
   program files: restarting the core now" before it recreates the core, not only "restarted the core" after. Your
