@@ -11,14 +11,21 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 - When a newly installed om finds that the core's program files changed, it now prints "⚠ This om changed the core's
   program files: restarting the core now" before it recreates the core, not only "restarted the core" after. Your
   services keep running; their addresses pause for a few seconds.
+- The same for a restart that compose decides on from this om's settings: a dry run names the containers it would recreate
+  before it does (when the compose in use has no dry run, it stays silent). `om upgrade` now says that the next om
+  command may restart the core, and that `om core restart` does it now.
+- A second core (`OM_CORE_PREFIX`) is now its own compose project (`<prefix>_core`). Before, it shared the project `core`
+  with the first core, and its `om core start` stopped and removed the first core's containers. Found on a real engine;
+  the first core keeps its project name, so nothing is orphaned by the upgrade.
 
 ### The proof: the engine is broken at every call a command makes (2026-12-12)
 - `docs/adr/0011-the-proof.md` states six promises (honest, scoped, evidence, gated, idempotent, reversible) and checks
   them for `start`, `stop` and the commands that only read, by breaking a stand-in engine at each call
   (`OM_PROOF=1 go test ./internal/cli -run TestProof`), and the same for `sync`, `rollback`, `restore` and `update`
   (`update` at every 4th call). What is not covered is listed in the ADR.
-- Three more proofs: a start of what is already up recreates and stops nothing, and an `om update` or an `om sync` never
-  delivers a file the gate refuses, at every engine call (68, 69 and 130 of them). All three held.
+- More proofs, each at every engine call: a start of what is already up, a stop of what is stopped and a sync with nothing
+  new disturb nothing, and an `om update` or an `om sync` never delivers a file the gate refuses; `om update` at all 93
+  of its calls; and every proof again with two neighbouring calls failing together (`OM_PROOF_PAIRS=1`). All held.
 - `om start` no longer says "✓ running" for a folder it could not look at: it says it could not check. `om update` no
   longer ends with "all healthy" when a source refresh or a rebuild failed: it names the folder and exits 1.
 - `om stop` no longer says "stopped" when `compose down` failed: it names the folder and the cause, exits 1, and leaves

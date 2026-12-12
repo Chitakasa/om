@@ -114,7 +114,11 @@ func (c *Core) CoreCompose(runtime string, args ...string) ([]string, error) {
 	if _, err := os.Stat(file); err != nil {
 		file = filepath.Join(c.D.Core, "docker-compose.yml")
 	}
-	return append([]string{runtime, "compose", "--env-file", c.D.RuntimeEnv, "-f", file, "-f", c.D.PortsFile, "-f", c.D.MountsFile}, args...), nil
+	cmd := []string{runtime, "compose"}
+	if state.CorePrefix != "om" { // a second core is its own compose project: one project would make each core's `up --remove-orphans` remove the other's containers
+		cmd = append(cmd, "-p", state.CorePrefix+"_core")
+	}
+	return append(append(cmd, "--env-file", c.D.RuntimeEnv, "-f", file, "-f", c.D.PortsFile, "-f", c.D.MountsFile), args...), nil
 }
 
 // RootfulProblem is why om stops on an engine that runs as root: the core's containers drop every capability, so

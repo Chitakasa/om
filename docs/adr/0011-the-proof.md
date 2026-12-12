@@ -27,8 +27,9 @@ Where an engine fact cannot be read, a command may say less (3), never more (1).
 **Method.** The engine is replaced by a stand-in (`testdata/e2e/fakeengine`) that keeps containers and networks and can
 break at the k-th call (`FAKE_FAIL_AT=k`). A command makes a finite number of calls, so the proof runs it once for each
 k and checks the promises after each run (`internal/cli/proof_test.go`, run with `OM_PROOF=1`). That covers every single
-failure of one call inside the command, not a sample of them. Two calls failing together, and an engine that answers
-wrongly instead of failing, are not covered. A stand-in is only as faithful as its code, so the same
+failure of one call inside the command, not a sample of them. Two neighbouring calls failing together (`FAKE_FAIL_AT=k,j`,
+`OM_PROOF_PAIRS=1`, every second pair) were run for every proof below and all held. An engine that answers wrongly
+instead of failing, and two calls far apart failing together, are not covered. A stand-in is only as faithful as its code, so the same
 promises are checked against a real engine before a release.
 
 **Where it stands (2026-12-12).**
@@ -36,15 +37,15 @@ promises are checked against a real engine before a release.
 | Command | Promises checked at every call point | Found and fixed |
 |---|---|---|
 | `start` (and `restart`) | 1, 2, 3, 4, 5 (also a start of what is already up, which disturbs nothing at any call) | "✓ running" was printed for a folder om had not been able to look at |
-| `stop` | 1, 2, 3 | a failed `compose down` was ignored and om printed "stopped" |
-| `sync` | 1, 2, 3, 4 (a refused commit is never delivered), and 6 (a release that does not come up is rolled back) | none |
+| `stop` | 1, 2, 3, 5 (a stop of what is stopped changes nothing) | a failed `compose down` was ignored and om printed "stopped" |
+| `sync` | 1, 2, 3, 4 (a refused commit is never delivered), 5 (a sync with nothing new makes no engine call), and 6 (a release that does not come up is rolled back) | none |
 | `rollback` | 1, 2, 3 | none |
 | `restore` | 1, 2, 3 (a service that did not start again is named) | none |
-| `update` | 1, 2, 3 at every 4th call point and the rebuild step at its call; 4 (a refused file is never delivered) at every call | a failed source refresh or rebuild ended with "all healthy" and exit 0 |
+| `update` | 1, 2, 3 at every call point (93) and the rebuild step at its call; 4 (a refused file is never delivered) at every call | a failed source refresh or rebuild ended with "all healthy" and exit 0 |
 | `status`, `ports`, `routes`, `logs`, `core status`, `doctor`, `check`, `secrets list`, `policy check`, `labels` | 2 (nothing changes) | none |
 
-Not covered: promise 5 (idempotent) for the commands after `start`, `update` at every call point (it takes about 40
-minutes), and any command not listed. Nothing in om or its docs may claim
+Not covered: promise 5 (idempotent) for `rollback`, `restore` and `update` (each changes what it runs by its
+nature), two calls far apart failing together, and any command not listed. Nothing in om or its docs may claim
 more than this table.
 
 ## Consequences
@@ -57,4 +58,8 @@ more than this table.
   so the hand-edited goldens stay as they are.
 - The stand-in does not prove behaviour that only a real engine has (timing, restart policies, image pulls). Those stay
   covered by the real-engine runs and the verification of `om start`.
-- The next work is the rows of "Not covered", and the same promises against a real engine.
+- The real engine found what the stand-in could not: a second core (`OM_CORE_PREFIX`) shared the first core's compose
+  project, so its `om core start` removed the first core's containers. Fixed (the second core is `<prefix>_core`), with a
+  unit test and a dry run on the real engine. The panel's `--make-secrets` button, `om start --make-secrets` and its
+  refusal when a service has data were checked on a real engine too.
+- The next work is the rows of "Not covered".

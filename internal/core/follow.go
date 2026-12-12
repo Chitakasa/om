@@ -83,6 +83,7 @@ func (c *Core) Follow(runtime string) (string, error) {
 		did = "the dashboard now runs this om"
 	}
 	if c.Running(runtime) { // a core that is down is the self-heal's to bring back
+		c.warnOfRecreate(runtime)
 		ok, err := c.Up(runtime, false, true)
 		if err != nil {
 			return "", err
@@ -92,4 +93,39 @@ func (c *Core) Follow(runtime string) (string, error) {
 		}
 	}
 	return did, nil
+}
+
+// wouldRecreate names the core containers compose would recreate for what is rendered now, from a dry run that changes
+// nothing; empty when the engine cannot say (an old compose has no dry run), which is never a reason to stop.
+func (c *Core) wouldRecreate(runtime string) []string {
+	cmd, err := c.CoreCompose(runtime, "--dry-run", "up", "-d", "--remove-orphans")
+	if err != nil {
+		return nil
+	}
+	r := c.RunDir(cmd, c.D.Core)
+	if r.Code != 0 {
+		return nil
+	}
+	var names []string
+	for _, line := range strings.Split(r.Stdout+"\n"+r.Stderr, "\n") {
+		f := strings.Fields(line)
+		for i := 0; i+2 < len(f); i++ {
+			if f[i] == "Container" && strings.HasPrefix(f[i+2], "Recreate") {
+				names = append(names, f[i+1])
+				break
+			}
+		}
+	}
+	return names
+}
+
+// warnOfRecreate says, before compose does it, which core containers this om's settings make it recreate.
+func (c *Core) warnOfRecreate(runtime string) {
+	if _, err := c.WriteRuntimeFiles(runtime); err != nil {
+		return
+	}
+	if names := c.wouldRecreate(runtime); len(names) > 0 {
+		c.p("\033[33m⚠ This om's settings change %s: restarting %s now. Your services keep running; the core's addresses do not answer for a few seconds.\033[0m",
+			strings.Join(names, ", "), map[bool]string{true: "it", false: "them"}[len(names) == 1])
+	}
 }

@@ -113,9 +113,9 @@ func main() {
 		os.Exit(1)
 	}
 	// FAKE_FAIL_AT=<k> makes the k-th call (counted in $FAKE_STATE/calls, version checks excluded) fail as an engine
-	// does when it breaks mid-command; k=0 only counts. Unset, nothing changes: the goldens never set it.
+	// does when it breaks mid-command; "<k>,<j>" fails two calls together; k=0 only counts. Unset, nothing changes: the goldens never set it.
 	if k, set := os.LookupEnv("FAKE_FAIL_AT"); set && len(args) > 0 && args[0] != "--version" && args[0] != "version" {
-		if n := countCall(); fmt.Sprint(n) == k {
+		if n := countCall(); failsAt(k, n) {
 			fmt.Fprintln(os.Stderr, "Error: injected failure")
 			os.Exit(1)
 		}
@@ -609,4 +609,14 @@ func countCall() int {
 		return 0
 	}
 	return int(st.Size())
+}
+
+// failsAt reports whether call n is one of the numbers in the list k ("5" or "5,6").
+func failsAt(k string, n int) bool {
+	for _, f := range strings.Split(k, ",") {
+		if f == fmt.Sprint(n) {
+			return true
+		}
+	}
+	return false
 }

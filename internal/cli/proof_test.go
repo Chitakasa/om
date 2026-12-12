@@ -19,7 +19,8 @@ import (
 // The proof of the formula (docs/adr/0011-the-proof.md): om is Gate → Derive → Deliver → Verify, and om is never the
 // cause of a problem it could have seen. The engine is a stand-in that breaks at the k-th call, for every k a command
 // makes. For each k the properties below must hold. The calls of a command are finite, so this is exhaustive over what
-// om can do, not a sample. It takes minutes, so it runs with OM_PROOF=1 (OM_PROOF_STEP=n tries every n-th call).
+// om can do, not a sample. It takes minutes, so it runs with OM_PROOF=1 (OM_PROOF_STEP=n tries every n-th call);
+// OM_PROOF_PAIRS=1 fails two neighbouring calls together instead of one.
 //
 //	honest   om says it worked only if every declared service is running afterwards (the engine's own facts)
 //	evidence when it did not work, om says so and prints what it saw
@@ -235,7 +236,11 @@ func (p *proofRun) sweep(base string, args []string, check verdict) {
 			sort.Strings(names)
 			t.Logf("before call %d: %s", k, strings.Join(names, " "))
 		}
-		out, code := p.om(strconv.Itoa(k), args...)
+		at := strconv.Itoa(k)
+		if os.Getenv("OM_PROOF_PAIRS") != "" { // two calls failing together: this one and the next
+			at += "," + strconv.Itoa(k+1)
+		}
+		out, code := p.om(at, args...)
 		if code == 0 {
 			worked++
 		} else {
@@ -843,6 +848,63 @@ func TestProofASyncNeverDeliversARefusedFile(t *testing.T) {
 		}
 		if code == 0 && p.head() != before {
 			return "gate", "om exited 0 and moved to a commit whose file the gate refuses"
+		}
+		return "", ""
+	})
+}
+
+// Idempotent, under a fault: a stop of a workspace that is already stopped starts nothing and removes nothing.
+func TestProofAStopOfWhatIsStoppedDisturbsNothing(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	if out, code := p.om("", "stop"); code != 0 {
+		t.Fatalf("stop (exit %d):\n%s", code, out)
+	}
+	want := p.ids()
+	base := p.snapshot()
+	p.sweep(base, []string{"stop"}, func(code int, out string, s proofState) (string, string) {
+		got := p.ids()
+		if len(got) != len(want) {
+			return "idempotent", fmt.Sprintf("containers were %v and are now %v after a stop of what was stopped", want, got)
+		}
+		for n, v := range want {
+			if got[n] != v {
+				return "idempotent", fmt.Sprintf("%s was %s and is now %s after a stop of what was stopped", n, v, got[n])
+			}
+		}
+		return "", ""
+	})
+}
+
+// Idempotent, under a fault: a sync of a workspace that is already on what the remote has changes nothing.
+func TestProofASyncOfWhatIsSyncedDisturbsNothing(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	ws := filepath.Join(p.out, "ws")
+	remote := filepath.Join(p.out, "remote.git")
+	p.sh(p.out, "git", "init", "-q", "--bare", remote)
+	p.sh(ws, "git", "remote", "add", "origin", remote)
+	p.sh(ws, "git", "push", "-q", "-u", "origin", "main")
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	if out, code := p.om("", "sync"); code != 0 {
+		t.Fatalf("sync (exit %d):\n%s", code, out)
+	}
+	want, head := p.ids(), p.head()
+	base := p.snapshot()
+	p.sweep(base, []string{"sync"}, func(code int, out string, s proofState) (string, string) {
+		if p.head() != head {
+			return "idempotent", "the workspace moved off " + head + " on a sync with nothing new"
+		}
+		got := p.ids()
+		for n, v := range want {
+			if got[n] != v {
+				return "idempotent", fmt.Sprintf("%s was %s and is now %s after a sync with nothing new", n, v, got[n])
+			}
 		}
 		return "", ""
 	})
