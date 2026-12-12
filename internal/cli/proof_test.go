@@ -722,3 +722,128 @@ func TestProofASyncThatDoesNotComeUpGoesBack(t *testing.T) {
 		}
 	}
 }
+
+// ids says which container is which: its engine id and state, for every container the workspace declares.
+func (p *proofRun) ids() map[string]string {
+	m := map[string]string{}
+	for n, c := range p.readState().Containers {
+		if !strings.HasPrefix(n, "om_") && n != "bystander" {
+			m[n] = c.ID + "/" + c.State
+		}
+	}
+	return m
+}
+
+// privileged is the text of a service's compose file with a privileged line the gate refuses.
+func privileged(t *testing.T, b []byte) []byte {
+	t.Helper()
+	text := strings.Replace(string(b), "    image:", "    privileged: true\n    image:", 1)
+	if text == string(b) {
+		t.Fatalf("no image line to put privileged next to:\n%s", b)
+	}
+	return []byte(text)
+}
+
+// Idempotent, under a fault: a start of what is already up never takes down or recreates what runs, however the
+// engine breaks while it checks.
+func TestProofAStartOfWhatIsUpDisturbsNothing(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	want := p.ids()
+	base := p.snapshot()
+	p.sweep(base, []string{"start"}, func(code int, out string, s proofState) (string, string) {
+		for n, v := range want {
+			c := s.Containers[n]
+			if c == nil || c.ID+"/"+c.State != v {
+				return "idempotent", fmt.Sprintf("%s was %s and a start of what was up left it %+v", n, v, c)
+			}
+		}
+		return "", ""
+	})
+}
+
+// Gated, for `om update`: a file the laws refuse, written after the service came up, is never delivered.
+func TestProofAnUpdateNeverDeliversARefusedFile(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	f := filepath.Join(p.out, "ws", "services", "worker", "compose.yml")
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(f, privileged(t, b), 0o644)
+	want := p.ids()["demo-worker-1"]
+	if want == "" {
+		for n, v := range p.ids() {
+			if strings.Contains(n, "worker") {
+				want = v
+			}
+		}
+	}
+	if want == "" {
+		t.Fatalf("no worker container after start: %v", p.ids())
+	}
+	base := p.snapshot()
+	p.sweep(base, []string{"update"}, func(code int, out string, s proofState) (string, string) {
+		for n, v := range p.ids() {
+			if strings.Contains(n, "worker") && v != want {
+				return "gate", n + " was " + want + " and is now " + v + ": a privileged service reached the engine"
+			}
+		}
+		return "", ""
+	})
+}
+
+// Gated, for `om sync`: a commit upstream whose file the laws refuse is never delivered.
+func TestProofASyncNeverDeliversARefusedFile(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	ws := filepath.Join(p.out, "ws")
+	remote := filepath.Join(p.out, "remote.git")
+	p.sh(p.out, "git", "init", "-q", "--bare", remote)
+	p.sh(ws, "git", "remote", "add", "origin", remote)
+	p.sh(ws, "git", "push", "-q", "-u", "origin", "main")
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	ws2 := filepath.Join(p.out, "ws2")
+	p.sh(p.out, "git", "clone", "-q", "-b", "main", remote, ws2)
+	f := filepath.Join(ws2, "services", "worker", "compose.yml")
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(f, privileged(t, b), 0o644)
+	p.sh(ws2, "git", "config", "user.email", "t@t")
+	p.sh(ws2, "git", "config", "user.name", "t")
+	p.sh(ws2, "git", "commit", "-qam", "a privileged worker")
+	p.sh(ws2, "git", "push", "-q", "origin", "main")
+	before := p.head()
+	want := map[string]string{}
+	for n, v := range p.ids() {
+		if strings.Contains(n, "worker") {
+			want[n] = v
+		}
+	}
+	if len(want) == 0 {
+		t.Fatalf("no worker container after start: %v", p.ids())
+	}
+	base := p.snapshot()
+	p.sweep(base, []string{"sync"}, func(code int, out string, s proofState) (string, string) {
+		for n, v := range p.ids() {
+			if w, ok := want[n]; ok && v != w {
+				return "gate", n + " was " + w + " and is now " + v + ": a privileged service reached the engine"
+			}
+		}
+		if code == 0 && p.head() != before {
+			return "gate", "om exited 0 and moved to a commit whose file the gate refuses"
+		}
+		return "", ""
+	})
+}

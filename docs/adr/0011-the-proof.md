@@ -35,16 +35,16 @@ promises are checked against a real engine before a release.
 
 | Command | Promises checked at every call point | Found and fixed |
 |---|---|---|
-| `start` (and `restart`) | 1, 2, 3, 4, 5 | "✓ running" was printed for a folder om had not been able to look at |
+| `start` (and `restart`) | 1, 2, 3, 4, 5 (also a start of what is already up, which disturbs nothing at any call) | "✓ running" was printed for a folder om had not been able to look at |
 | `stop` | 1, 2, 3 | a failed `compose down` was ignored and om printed "stopped" |
-| `sync` | 1, 2, 3, and 6 (a release that does not come up is rolled back) | none |
+| `sync` | 1, 2, 3, 4 (a refused commit is never delivered), and 6 (a release that does not come up is rolled back) | none |
 | `rollback` | 1, 2, 3 | none |
 | `restore` | 1, 2, 3 (a service that did not start again is named) | none |
-| `update` | 1, 2, 3, at every 4th call point; the rebuild step at its call | a failed source refresh or rebuild ended with "all healthy" and exit 0 |
+| `update` | 1, 2, 3 at every 4th call point and the rebuild step at its call; 4 (a refused file is never delivered) at every call | a failed source refresh or rebuild ended with "all healthy" and exit 0 |
 | `status`, `ports`, `routes`, `logs`, `core status`, `doctor`, `check`, `secrets list`, `policy check`, `labels` | 2 (nothing changes) | none |
 
-Not covered: promise 5 (idempotent) for the commands after `start`, promise 4 (gated) for `update` and `sync` as such,
-`update` at every call point (it takes about 40 minutes), and any command not listed. Nothing in om or its docs may claim
+Not covered: promise 5 (idempotent) for the commands after `start`, `update` at every call point (it takes about 40
+minutes), and any command not listed. Nothing in om or its docs may claim
 more than this table.
 
 ## Consequences

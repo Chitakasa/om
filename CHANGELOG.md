@@ -17,6 +17,8 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   them for `start`, `stop` and the commands that only read, by breaking a stand-in engine at each call
   (`OM_PROOF=1 go test ./internal/cli -run TestProof`), and the same for `sync`, `rollback`, `restore` and `update`
   (`update` at every 4th call). What is not covered is listed in the ADR.
+- Three more proofs: a start of what is already up recreates and stops nothing, and an `om update` or an `om sync` never
+  delivers a file the gate refuses, at every engine call (68, 69 and 130 of them). All three held.
 - `om start` no longer says "✓ running" for a folder it could not look at: it says it could not check. `om update` no
   longer ends with "all healthy" when a source refresh or a rebuild failed: it names the folder and exits 1.
 - `om stop` no longer says "stopped" when `compose down` failed: it names the folder and the cause, exits 1, and leaves
