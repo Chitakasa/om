@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### The core says so before it restarts (2026-12-12)
+- When a newly installed om finds that the core's program files changed, it now prints "⚠ This om changed the core's
+  program files: restarting the core now" before it recreates the core, not only "restarted the core" after. Your
+  services keep running; their addresses pause for a few seconds.
+
 ### The proof: the engine is broken at every call a command makes (2026-12-12)
 - `docs/adr/0011-the-proof.md` states six promises (honest, scoped, evidence, gated, idempotent, reversible) and checks
   them for `start`, `stop` and the commands that only read, by breaking a stand-in engine at each call

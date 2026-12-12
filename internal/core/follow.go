@@ -65,6 +65,7 @@ func (c *Core) Follow(runtime string) (string, error) {
 	had, err := os.ReadFile(c.markFile())
 	if err == nil && strings.TrimSpace(string(had)) != strings.TrimSpace(mark) && c.Running(runtime) {
 		state.WriteAtomic(c.markFile(), mark) // one attempt per change: a core that fails is the self-heal's to retry
+		c.p("\033[33m⚠ This om changed the core's program files: restarting the core now. Your services keep running; their addresses do not answer for a few seconds.\033[0m")
 		ok, err := c.Up(runtime, true, true)
 		if err != nil {
 			return "", err
