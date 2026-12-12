@@ -219,6 +219,7 @@ No setting overrides these.
 (compose files and labels), or is om's own lifecycle and settings (`setup`, `upgrade`, `uninstall`, `config`), or an
 interface that shows or reads (`docs`, `version`, `completion`, `ui`). `internal/cli/stages.go` tags
 every command with its stage and a test fails for one that has none; decision: `docs/adr/0010-the-formula.md`.
+What it promises, and how that is checked by breaking the engine at every call a command makes: `docs/adr/0011-the-proof.md`.
 
 - **Declare.** The compose file and its labels are the only source of facts about an app. om holds no knowledge of any
   product (a test fails if its code names one outside an example or the catalog).

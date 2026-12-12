@@ -118,3 +118,28 @@ func TestFileLockExclusive(t *testing.T) {
 		t.Fatal(n.Load())
 	}
 }
+
+func TestCoreNamesAreTodaysByDefaultAndAPrefixIsChecked(t *testing.T) {
+	if CorePrefix != "om" || CorePrefixError != "" {
+		t.Skip("OM_CORE_PREFIX is set in this environment")
+	}
+	for got, want := range map[string]string{Edge: "om_caddy", Router: "om_router", Egress: "om_egress", StreamEdge: "om_stream_edge",
+		StreamRouter: "om_stream_router", Sockguard: "om_sockguard", Dashboard: "om_dashboard", CoreNet: "om_core_net", RouterSock: "om_router_sock"} {
+		if got != want {
+			t.Errorf("default name %q, want %q", got, want)
+		}
+	}
+	for _, v := range []string{"omt", "t1", "a", "abcdefghijkl"} {
+		if p, e := corePrefix(v); p != v || e != "" {
+			t.Errorf("%q must be accepted: %q %q", v, p, e)
+		}
+	}
+	for _, v := range []string{"Om", "1om", "om_x", "om-x", "abcdefghijklm", "om/x", "om x", "ö", "..", "-f"} {
+		if _, e := corePrefix(v); e == "" {
+			t.Errorf("%q must be refused", v)
+		}
+	}
+	if p, e := corePrefix(""); p != "om" || e != "" {
+		t.Errorf("unset is the default: %q %q", p, e)
+	}
+}

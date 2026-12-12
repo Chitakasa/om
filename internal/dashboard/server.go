@@ -381,7 +381,7 @@ func (s *Server) systemStats() *py.Object {
 			continue
 		}
 		usage := it.usage
-		if strings.HasPrefix(it.key, "om_") || strings.HasPrefix(it.key, "om-") {
+		if strings.HasPrefix(it.key, corePrefix()+"_") || strings.HasPrefix(it.key, "om-") {
 			if v, ok := anon[it.key]; ok {
 				usage = v
 			} else {
@@ -961,7 +961,7 @@ func shownName(raw, clean string, labels map[string]string) string {
 func (s *Server) serviceEntry(c map[string]any, slots map[string]int) *Service {
 	raw := containerName(c)
 	labels := labelMap(c)
-	if strings.ToLower(lbl(labels, "dashboard.hide", "")) == "true" || raw == "om_caddy" || raw == "om_dashboard" || raw == "om_router" {
+	if strings.ToLower(lbl(labels, "dashboard.hide", "")) == "true" || raw == corePrefix()+"_caddy" || raw == corePrefix()+"_dashboard" || raw == corePrefix()+"_router" {
 		return nil
 	}
 	if strings.ToLower(lbl(labels, "om.core", "")) == "true" && labels["dashboard.name"] == "" {
@@ -1805,3 +1805,12 @@ var (
 		"/api/wallpaper/current", "/api/wallpaper/preview_host", "/api/wallpapers", "/api/wallpapers/browse", "/opensearch.xml", "/healthz", "/api/health"}
 	PostRoutes = []string{"/api/wallpaper/upload", "/api/wallpaper/set", "/api/wallpaper/settings", "/api/wallpaper/favorite", "/api/wallpaper/folder"}
 )
+
+// corePrefix starts the names of the core's containers: OM_CORE_PREFIX, which the core's compose file hands this
+// container (the same value om checked), or "om".
+func corePrefix() string {
+	if v := os.Getenv("OM_CORE_PREFIX"); v != "" {
+		return v
+	}
+	return "om"
+}

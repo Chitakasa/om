@@ -4,18 +4,18 @@
 
 networks:
   default:
-    name: om_core_net
+    name: ${OM_CORE_PREFIX:-om}_core_net
 
 volumes:
   # Holds om_sockguard's filtered engine socket; shared only with the dashboard.
   om_engine_ro:
-    name: om_engine_ro
+    name: ${OM_CORE_PREFIX:-om}_engine_ro
   # Holds the router's only listener (a unix socket); shared only with the edge.
   om_router_sock:
-    name: om_router_sock
+    name: ${OM_CORE_PREFIX:-om}_router_sock
   # Holds stream router unix sockets; shared only with the stream edge.
   om_stream_sock:
-    name: om_stream_sock
+    name: ${OM_CORE_PREFIX:-om}_stream_sock
 
 x-hardened: &hardened
   read_only: true
@@ -32,7 +32,7 @@ services:
   caddy:
     <<: *hardened
     image: docker.io/library/caddy:2.11.7@sha256:3095ad245c353e3bdb27a38f22a095c1cfa9e295ab21c0214c3e72b0e2960525
-    container_name: om_caddy
+    container_name: ${OM_CORE_PREFIX:-om}_caddy
     mem_limit: 256m
     pids_limit: 256
     restart: unless-stopped
@@ -71,7 +71,7 @@ services:
   router:
     <<: *hardened
     image: docker.io/library/caddy:2.11.7@sha256:3095ad245c353e3bdb27a38f22a095c1cfa9e295ab21c0214c3e72b0e2960525
-    container_name: om_router
+    container_name: ${OM_CORE_PREFIX:-om}_router
     mem_limit: 128m
     pids_limit: 128
     restart: unless-stopped
@@ -102,7 +102,7 @@ services:
     <<: *hardened
     # Built by `om core start` from core/egress/Containerfile (Squid on a pinned Alpine); the tag is a hash of it.
     image: ${OM_EGRESS_IMAGE:?run om core start}
-    container_name: om_egress
+    container_name: ${OM_CORE_PREFIX:-om}_egress
     mem_limit: 128m
     pids_limit: 128
     restart: unless-stopped
@@ -131,7 +131,7 @@ services:
   sockguard:
     <<: *hardened
     image: docker.io/library/caddy:2.11.7@sha256:3095ad245c353e3bdb27a38f22a095c1cfa9e295ab21c0214c3e72b0e2960525
-    container_name: om_sockguard
+    container_name: ${OM_CORE_PREFIX:-om}_sockguard
     mem_limit: 128m
     pids_limit: 128
     restart: unless-stopped
@@ -158,7 +158,7 @@ services:
   dashboard:
     <<: *hardened
     image: docker.io/library/alpine:3.24@sha256:71e9b7bae160ba167fa17414401b94cbcdaf3c32feeab9298bd794a2a0614c35
-    container_name: om_dashboard
+    container_name: ${OM_CORE_PREFIX:-om}_dashboard
     mem_limit: 128m
     pids_limit: 128
     restart: unless-stopped
@@ -172,6 +172,7 @@ services:
       - OM_PRIVATE_PORT_BASE=${OM_PRIVATE_PORT_BASE:?run om core start}
       - OM_PUBLIC_PORT_BASE=${OM_PUBLIC_PORT_BASE:?run om core start}
       - OM_ENGINE_SOCKET_PATH=/run/om-engine/engine.sock
+      - OM_CORE_PREFIX=${OM_CORE_PREFIX:-om}
     depends_on:
       - sockguard
     volumes:
@@ -198,7 +199,7 @@ services:
   stream_edge:
     <<: *hardened
     image: docker.io/library/haproxy:3.0-alpine@sha256:35114f41284747c8b460babd0c082d5d8e0268218b167240f47d15d0474b718b
-    container_name: om_stream_edge
+    container_name: ${OM_CORE_PREFIX:-om}_stream_edge
     mem_limit: 128m
     pids_limit: 128
     restart: unless-stopped
@@ -222,7 +223,7 @@ services:
   stream_router:
     <<: *hardened
     image: docker.io/library/haproxy:3.0-alpine@sha256:35114f41284747c8b460babd0c082d5d8e0268218b167240f47d15d0474b718b
-    container_name: om_stream_router
+    container_name: ${OM_CORE_PREFIX:-om}_stream_router
     mem_limit: 128m
     pids_limit: 128
     restart: unless-stopped

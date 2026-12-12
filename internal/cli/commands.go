@@ -97,6 +97,7 @@ var commands = []*Command{
 		Args: []Arg{
 			{Dest: "target", Nargs: "?", Help: "One service or project (default: all of them)"},
 			{Flags: []string{"--build"}, Dest: "build", Action: "store_true", Help: "Rebuild images of services with a build: section"},
+			{Flags: []string{"--make-secrets"}, Dest: "make_secrets", Action: "store_true", Help: "With no terminal (the control panel): make a strong password for each secret that has none yet. Refused when the service already has data"},
 		},
 	},
 	{

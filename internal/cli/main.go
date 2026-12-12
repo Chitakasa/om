@@ -70,6 +70,15 @@ func (a *App) ensureStateMigrated() error {
 // Dispatch runs one parsed command.
 func (a *App) Dispatch(ns Namespace) error {
 	cmd := ns.Str("command")
+	if state.CorePrefixError != "" {
+		return Die("%s", state.CorePrefixError)
+	}
+	if state.CorePrefix != "om" {
+		switch cmd {
+		case "firewall", "boot", "autosync", "schedule", "setup", "upgrade", "uninstall":
+			return Die("`om %s` changes this machine, which every om core shares: it is not available while OM_CORE_PREFIX=%s is set. Unset it to run it.", cmd, state.CorePrefix)
+		}
+	}
 	root, _ := a.workspaceRoot()
 	switch cmd {
 	case "version", "completion", "uninstall", "upgrade", "setup":

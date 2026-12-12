@@ -63,7 +63,7 @@ var panelRules = map[string]panelRule{
 	"core watch":   {class: pTerminal, only: none, reason: "runs until it is stopped (the boot timer starts it)", about: "Restart a container the moment its process dies"},
 	"core status":  {class: pRead, only: none, about: "The core's containers and their state"},
 
-	"start":   {class: pChange, ws: "need"},
+	"start":   {class: pChange, ws: "need", raise: map[string]localui.Class{"make_secrets": pDanger}},
 	"stop":    {class: pChange, ws: "need", raise: map[string]localui.Class{"all": pDanger}},
 	"down":    {class: pDanger, ws: "need"},
 	"restart": {class: pChange, ws: "need"},

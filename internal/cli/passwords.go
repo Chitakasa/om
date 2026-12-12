@@ -62,7 +62,7 @@ func (a *App) writeSecret(root, rt, dir, name string, value []byte) error {
 // finds a value missing (a machine that was never given the encrypted file) must not make a new password, which would
 // no longer match what an existing database was created with. It returns false when it cannot.
 func (a *App) makePasswords(root, rt, dir string, names []string) bool {
-	if root == "" || !a.Interactive {
+	if root == "" || (!a.Interactive && !a.makeSecrets) {
 		return false
 	}
 	project := filepath.Base(dir)
@@ -93,4 +93,34 @@ func (a *App) passwordHint(project string, names []string) {
 	for _, n := range names {
 		a.p("        om secrets set %s/%s     (add --generate for a random password)", project, n)
 	}
+}
+
+// existingData names the data a service already keeps: a named volume the engine has, or a writable bind folder that
+// is not empty. A password made now would not match what an existing database was created with, so a person's
+// `--make-secrets` is refused while any is found.
+func (a *App) existingData(rt string, cfg map[string]any) []string {
+	var found []string
+	vols, _ := cfg["volumes"].(map[string]any)
+	for _, k := range sortedKeys(vols) {
+		spec, _ := vols[k].(map[string]any)
+		if name, _ := spec["name"].(string); name != "" && a.Run([]string{rt, "volume", "inspect", name}).Code == 0 {
+			found = append(found, k)
+		}
+	}
+	services, _ := cfg["services"].(map[string]any)
+	for _, s := range sortedKeys(services) {
+		svc, _ := services[s].(map[string]any)
+		list, _ := svc["volumes"].([]any)
+		for _, v := range list {
+			m, _ := v.(map[string]any)
+			src, _ := m["source"].(string)
+			if m["type"] != "bind" || src == "" || m["read_only"] == true {
+				continue
+			}
+			if entries, err := os.ReadDir(src); err == nil && len(entries) > 0 {
+				found = append(found, filepath.Base(src))
+			}
+		}
+	}
+	return found
 }

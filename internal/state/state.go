@@ -53,16 +53,42 @@ const (
 	VPNHTTPSPort = 444
 )
 
+// CorePrefix starts the name of every core container, network and volume (om_caddy, om_core_net, ...). OM_CORE_PREFIX
+// gives a second core its own names, so it can run beside the first without touching it; unset, it is "om". A value
+// that is not a short lowercase word is never used: CorePrefixError says so, and om refuses to run, because falling back
+// to "om" would reach the other core.
+var CorePrefix, CorePrefixError = corePrefix(os.Getenv("OM_CORE_PREFIX"))
+
+func corePrefix(v string) (string, string) {
+	if v == "" {
+		return "om", ""
+	}
+	if len(v) > 12 || v[0] < 'a' || v[0] > 'z' {
+		return "om", "OM_CORE_PREFIX must be 1 to 12 lowercase letters or digits, starting with a letter"
+	}
+	for _, c := range v {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+			return "om", "OM_CORE_PREFIX must be 1 to 12 lowercase letters or digits, starting with a letter"
+		}
+	}
+	return v, ""
+}
+
 // Core container names.
-const (
-	Router       = "om_router"
-	Egress       = "om_egress"
-	Edge         = "om_caddy"
-	StreamEdge   = "om_stream_edge"
-	StreamRouter = "om_stream_router"
+var (
+	Router       = CorePrefix + "_router"
+	Egress       = CorePrefix + "_egress"
+	Edge         = CorePrefix + "_caddy"
+	StreamEdge   = CorePrefix + "_stream_edge"
+	StreamRouter = CorePrefix + "_stream_router"
+	Sockguard    = CorePrefix + "_sockguard"
+	Dashboard    = CorePrefix + "_dashboard"
+	// The core's network and volumes.
+	CoreNet    = CorePrefix + "_core_net"
+	RouterSock = CorePrefix + "_router_sock"
 )
 
-var CoreContainers = []string{Edge, Router, Egress, "om_sockguard", "om_dashboard", StreamEdge, StreamRouter}
+var CoreContainers = []string{Edge, Router, Egress, Sockguard, Dashboard, StreamEdge, StreamRouter}
 
 // RetiredContainers are parts removed by ADR 0003; `om core start` deletes them if they still exist.
 var RetiredContainers = []string{"om_wg", "om_gate", "portainer"}

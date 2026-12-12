@@ -1760,7 +1760,6 @@ podman compose -f OUT/ws/services/worker/compose.yml down
 podman compose -f OUT/ws/services/web/compose.yml down
 podman compose -f OUT/ws/projects/proj/compose.yml down
 podman compose -f OUT/ws/services/api/compose.yml down
-podman exec om_egress squid -k reconfigure -f /etc/om-egress/squid.conf
 podman info --format {{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_caddy
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_router

@@ -214,7 +214,7 @@ func (a *App) docEdgeIsolated(rt string) docResult {
 	}
 	var extra []string
 	for n := range nets {
-		if n != "om_core_net" {
+		if n != state.CoreNet {
 			extra = append(extra, n)
 		}
 	}
@@ -315,7 +315,7 @@ func (a *App) docRouterToken(rt string) docResult {
 		return dr(docFail, "the router listens on the network: containers can connect to it", "om core restart (core/caddy/router/Caddyfile binds a unix socket only)")
 	}
 	r := a.Run([]string{rt, "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
-		"-v", "om_router_sock:/run/om-router:ro", "-v", a.probeMount(), a.probeImage(), probeBin, "probe", "router"})
+		"-v", state.RouterSock + ":/run/om-router:ro", "-e", "OM_CORE_PREFIX=" + state.CorePrefix, "-v", a.probeMount(), a.probeImage(), probeBin, "probe", "router"})
 	if py.Strip(r.Stdout) == "refused" {
 		return dr(docPass, "router listens on no network; on its socket it refuses requests without the edge token", "")
 	}
@@ -324,7 +324,7 @@ func (a *App) docRouterToken(rt string) docResult {
 }
 
 func (a *App) docEngineFilter(rt string) docResult {
-	r := a.Run([]string{rt, "exec", "om_dashboard", probeBin, "probe", "sock"})
+	r := a.Run([]string{rt, "exec", state.Dashboard, probeBin, "probe", "sock"})
 	if strings.Join(strings.Fields(r.Stdout), " ") == "0 200 403" {
 		return dr(docPass, "dashboard has read-only engine access (writes → 403, no raw socket)", "")
 	}
@@ -407,7 +407,7 @@ func (a *App) probeNetwork(rt, netName string, rules map[string]egress.Rule, hos
 			proxy = "refused"
 		}
 	}
-	cmd := []string{rt, "run", "--rm", "--network", netName, "--read-only", "--cap-drop", "ALL", "-v", a.probeMount(), a.probeImage(), probeBin, "probe", "egress", probeTarget(members, rules)}
+	cmd := []string{rt, "run", "--rm", "--network", netName, "--read-only", "--cap-drop", "ALL", "-e", "OM_CORE_PREFIX=" + state.CorePrefix, "-v", a.probeMount(), a.probeImage(), probeBin, "probe", "egress", probeTarget(members, rules)}
 	r := a.Run(append(cmd, hosts...))
 	want := "blocked blocked blocked " + proxy + " blocked"
 	if strings.Join(strings.Fields(r.Stdout), " ") != want {
@@ -575,7 +575,7 @@ func (a *App) docProjectIsolation(rt string) docResult {
 			if ip == "" {
 				continue
 			}
-			r := a.Run([]string{rt, "run", "--rm", "--network", an, "--read-only", "--cap-drop", "ALL", "-v", a.probeMount(), a.probeImage(), probeBin, "probe", "isolation", target, ip})
+			r := a.Run([]string{rt, "run", "--rm", "--network", an, "--read-only", "--cap-drop", "ALL", "-e", "OM_CORE_PREFIX=" + state.CorePrefix, "-v", a.probeMount(), a.probeImage(), probeBin, "probe", "isolation", target, ip})
 			pairs++
 			if strings.Join(strings.Fields(r.Stdout), " ") != "blocked blocked" {
 				bad = append(bad, fmt.Sprintf("%s → %s: %s", an, target, py.Repr(firstNonEmpty(py.Strip(r.Stdout), tail(py.Strip(r.Stderr), 120)))))
@@ -625,6 +625,11 @@ func (a *App) docGenerations(string) docResult {
 	}
 	if len(bad) > 0 {
 		return dr(docFail, "generation log broken: "+strings.Join(bad, "; "), "om fsck in that workspace; the state dir may have been edited")
+	}
+	for _, k := range []string{"OM_POLICY", "OM_SIGNED"} {
+		if strings.EqualFold(a.Settings().Get(k, ""), "warn") {
+			weak = append(weak, k+"=warn: the gate reports instead of refusing")
+		}
 	}
 	if len(weak) > 0 {
 		return dr(docWarn, strings.Join(weak, "; "), "commit (signed) and `om start`; then OM_SIGNED=enforce in om.env")
@@ -1241,11 +1246,11 @@ func (a *App) docStreamIsolation(rt string) docResult {
 				others = append(others, fmt.Sprintf("%s_%s:%d", ows, osvc, cp))
 			}
 		}
-		args := []string{state.StreamEdge + ":22000", state.StreamRouter + ":1"}
+		args := []string{state.StreamEdge + ":" + strconv.Itoa(state.StreamPortBase), state.StreamRouter + ":1"}
 		if len(others) > 0 {
 			args = append(args, others[0])
 		}
-		cmd := []string{rt, "run", "--rm", "--network", netName, "--read-only", "--cap-drop", "ALL", "-v", a.probeMount(), a.probeImage(), probeBin, "probe", "stream"}
+		cmd := []string{rt, "run", "--rm", "--network", netName, "--read-only", "--cap-drop", "ALL", "-e", "OM_CORE_PREFIX=" + state.CorePrefix, "-v", a.probeMount(), a.probeImage(), probeBin, "probe", "stream"}
 		st := strings.Fields(a.Run(append(cmd, args...)).Stdout)
 		if len(st) == 0 {
 			continue

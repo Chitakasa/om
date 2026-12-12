@@ -295,6 +295,13 @@ func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[st
 		up = append(up, "--build")
 	}
 	if missing := secrets.Missing(cfg); len(missing) > 0 {
+		if !a.Interactive && a.makeSecrets {
+			if data := a.existingData(rt, cfg); len(data) > 0 {
+				a.p("    \033[31m✗ %s already has data (%s): a new password would not match it, so none is made. Give each one with `om secrets set`.\033[0m", filepath.Base(dir), strings.Join(data, ", "))
+				a.passwordHint(filepath.Base(dir), missing)
+				return false
+			}
+		}
 		if !a.makePasswords(rootOf(dir), rt, dir, missing) {
 			a.p("    \033[31m✗ %s needs passwords or keys that have no value yet (%s), so it is not started. Give each one:\033[0m", filepath.Base(dir), strings.Join(missing, ", "))
 			a.passwordHint(filepath.Base(dir), missing)
@@ -330,9 +337,14 @@ func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[st
 		a.p("    \033[31m❌ Failed to start %s:\033[0m\n%s", filepath.Base(dir), lastRunes(py.Strip(res.Stderr), 1500))
 		return false
 	}
-	if !a.verifyProject(rt, dir, append(workspace.Compose(rt, composeFile, extra...), "ps", "-a", "--format", "json"), env, cfg) {
+	ok, seen := a.verifyProjectSeen(rt, dir, append(workspace.Compose(rt, composeFile, extra...), "ps", "-a", "--format", "json"), env, cfg)
+	if !ok {
 		a.p("    \033[31m❌ %s did not come up as asked\033[0m", filepath.Base(dir))
 		return false
+	}
+	if services, _ := cfg["services"].(map[string]any); !seen && len(services) > 0 { // om saw nothing: it does not say "running"
+		a.p("    \033[33m⚠ %s was started, but om could not check that it is running: `om status`\033[0m", filepath.Base(dir))
+		return true
 	}
 	a.p("    \033[32m✓ %s running\033[0m", filepath.Base(dir))
 	return true
@@ -474,6 +486,7 @@ func genNumber(g map[string]any) int {
 }
 
 func (a *App) cmdStart(root string, ns Namespace) error {
+	a.makeSecrets = ns.Bool("make_secrets")
 	ok, err := a.startWorkspace(root, ns.Str("target"), ns.Bool("build"), "start")
 	if err != nil {
 		return err
@@ -520,10 +533,22 @@ func (a *App) cmdStop(root string, ns Namespace, stopAll bool) error {
 		return nil
 	}
 	a.p("\n\033[1m🛑 Stopping User Workloads [%s]...\033[0m", strings.ToUpper(wsID))
+	var failed []string
 	for _, t := range targets {
 		a.p("  ■ Stopping %s...", filepath.Base(t.Dir))
 		cf, _ := workspace.FindComposeFile(t.Dir)
-		a.RunIn(workspace.Compose(rt, cf, "down"), t.Dir, env)
+		if r := a.RunIn(workspace.Compose(rt, cf, "down"), t.Dir, env); r.Code != 0 {
+			why := py.Strip(r.Stderr)
+			if why == "" {
+				why = py.Strip(r.Stdout)
+			}
+			a.p("    \033[31m✗ %s was not stopped: %s\033[0m", filepath.Base(t.Dir), lastRunes(why, 200))
+			failed = append(failed, filepath.Base(t.Dir))
+		}
+	}
+	if len(failed) > 0 { // nothing after this may pretend they are down: their secrets stay, and so does the core
+		a.p("\033[31m✗ Still running: %s. Run `om status`, then `om stop` again.\033[0m\n", strings.Join(failed, ", "))
+		return Exit(1)
 	}
 	if ns.Str("target") == "" {
 		a.Age.Wipe(wsID) // decrypted copies live only while the workspace runs
@@ -878,9 +903,11 @@ func (a *App) cmdUpdate(root string, ns Namespace) error {
 			return nil
 		}
 	}
+	var notUpdated []string // what om was asked to bring up to date and could not: the end must not say all is well
 	for _, t := range targets {
 		if err := a.refreshSource(t.Dir, false); err != nil {
 			a.p("    \033[31m❌ %s: %s\033[0m", filepath.Base(t.Dir), err)
+			notUpdated = append(notUpdated, filepath.Base(t.Dir))
 		}
 	}
 	a.p("  ⬇ Checking registries for newer digests...")
@@ -909,6 +936,7 @@ func (a *App) cmdUpdate(root string, ns Namespace) error {
 					out = r.Stdout
 				}
 				a.p("    \033[31m❌ build failed: %s\033[0m", lastRunes(py.Strip(out), 500))
+				notUpdated = append(notUpdated, filepath.Base(t.Dir))
 			}
 		}
 	}
@@ -923,6 +951,10 @@ func (a *App) cmdUpdate(root string, ns Namespace) error {
 	}
 	a.p("  Health check...")
 	if a.gitSync().SyntheticHealthCheck(a.gitSync().WorkspaceVhosts(wsID), 60*time.Second) {
+		if len(notUpdated) > 0 {
+			a.p("\033[31m✗ Not updated: %s (see above). The rest is running and healthy.\033[0m", strings.Join(notUpdated, ", "))
+			return Exit(1)
+		}
 		a.p("\033[32m✓ All services healthy.\033[0m")
 		return nil
 	}

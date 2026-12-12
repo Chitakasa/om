@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/Chitakasa/om/internal/state"
 )
 
 // DashboardBinName is the file in <state>/bin that the dashboard container runs.
@@ -78,10 +80,10 @@ func (c *Core) RefreshDashboard(runtime string) bool {
 	if changed, err := c.installDashboardBinaryChanged(); err != nil || !changed {
 		return false
 	}
-	if !c.Eng.ContainerRunning(runtime, "om_dashboard") {
+	if !c.Eng.ContainerRunning(runtime, state.Dashboard) {
 		return false
 	}
-	return c.Run(c.Eng.Lifecycle(runtime, "restart", "om_dashboard")).Code == 0
+	return c.Run(c.Eng.Lifecycle(runtime, "restart", state.Dashboard)).Code == 0
 }
 
 // dynamicELF reports an ELF program that needs a dynamic loader (a PT_INTERP header): built with cgo, it runs on the

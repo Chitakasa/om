@@ -19,9 +19,9 @@ import (
 	"github.com/Chitakasa/om/internal/workspace"
 )
 
-var coreRoles = [][2]string{{"om_caddy", "edge proxy"}, {"om_router", "internal router"}, {"om_egress", "outbound allow-list proxy"},
-	{"om_sockguard", "read-only engine filter"}, {"om_stream_edge", "raw TCP edge"}, {"om_stream_router", "raw TCP router"},
-	{"om_dashboard", "dashboard  http://localhost/"}}
+var coreRoles = [][2]string{{state.Edge, "edge proxy"}, {state.Router, "internal router"}, {state.Egress, "outbound allow-list proxy"},
+	{state.Sockguard, "read-only engine filter"}, {state.StreamEdge, "raw TCP edge"}, {state.StreamRouter, "raw TCP router"},
+	{state.Dashboard, "dashboard  http://localhost/"}}
 
 var stateBadges = map[string]string{"absent": "\033[90m⚪ Offline\033[0m", "running": "\033[32m🟢 Running\033[0m",
 	"crashed": "\033[31m❌ Crashed\033[0m", "stopped": "\033[33m⏹ Stopped\033[0m"}
@@ -246,7 +246,7 @@ func (a *App) cmdStatus(root string, ns Namespace) error {
 		a.cmdList(ns)
 	}
 	var steps [][2]string
-	if stateOf(states, "om_caddy") != "running" {
+	if stateOf(states, state.Edge) != "running" {
 		steps = append(steps, [2]string{"om core start", "the edge proxy and dashboard are not running"})
 	}
 	if root == "" {
@@ -599,14 +599,14 @@ func (a *App) cmdNetwork(root string, ns Namespace) error {
 		for _, m := range members {
 			role := "service"
 			switch m {
-			case "om_router":
+			case state.Router:
 				role = "router (accepts only edge-signed requests)"
-			case "om_egress":
+			case state.Egress:
 				role = "egress proxy (only listed hosts, per service)"
 			}
 			a.p("  • %s %s", ljust(m, 28), role)
 		}
-		if !has["om_router"] {
+		if !has[state.Router] {
 			a.p("  \033[31m⚠ om_router is not attached — run `om start` or `om core start`.\033[0m")
 		}
 		if a.Eng.NetworkIsInternal(rt, net) {
@@ -614,7 +614,7 @@ func (a *App) cmdNetwork(root string, ns Namespace) error {
 		} else {
 			a.p("  \033[33m⚠ open: containers can reach the internet and the LAN — `om network harden`\033[0m")
 		}
-		if has["om_caddy"] {
+		if has[state.Edge] {
 			a.p("  \033[31m⚠ om_caddy (edge) is attached to this network — containers can reach the private tier. Run `om core restart`.\033[0m")
 		}
 	}

@@ -29,12 +29,14 @@ import (
 	"github.com/Chitakasa/om/internal/state"
 )
 
+// Container is the proxy's container name (om_egress, or the second core's own).
+var Container = state.Egress
+
 const (
-	Container = "om_egress"
-	Port      = 3128
-	Internet  = "internet"
-	Learn     = "learn" // allow any public host and record it, to find out what a service needs
-	Audit     = "audit" // allow any public host permanently and continuously record it
+	Port     = 3128
+	Internet = "internet"
+	Learn    = "learn" // allow any public host and record it, to find out what a service needs
+	Audit    = "audit" // allow any public host permanently and continuously record it
 
 	DefaultLearnTTL = 86400 // 24 hours
 )

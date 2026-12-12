@@ -134,8 +134,11 @@ var (
 	reInfo  = regexp.MustCompile(`(?m)^podman info --format .*\n`)
 	// the look at what a start brought up (verify.go): Go only
 	reVerifyPS = regexp.MustCompile(`(?m)^podman compose .* ps -a --format json\n`)
-	reProbeRun = regexp.MustCompile(`(?m)^podman (run|exec) .*( python3 -c |/om-dashboard probe ).*\n`)
-	rePyRow    = regexp.MustCompile(`(?m)^  PASS  Python .*\n`)
+	// The fake engine's `compose ps` lists names, not the JSON compose prints, so om cannot look and says so
+	// (verify.go); the goldens recorded "running" without looking.
+	reUnobserved = regexp.MustCompile(`(?m)^    ⚠ (\S+) was started, but om could not check that it is running: .*\n`)
+	reProbeRun   = regexp.MustCompile(`(?m)^podman (run|exec) .*( python3 -c |/om-dashboard probe ).*\n`)
+	rePyRow      = regexp.MustCompile(`(?m)^  PASS  Python .*\n`)
 )
 
 // sortRuns puts each run of consecutive lines that start with prefix in order: both programs print some listings in
@@ -162,6 +165,7 @@ func sortRuns(s, prefix string) string {
 // run inside containers (om probe instead of python3 -c), the dashboard binary om now installs, and `podman info`
 // (om asks once per run, Python again whenever its cache missed).
 func normalizeEngine(s string) string {
+	s = reUnobserved.ReplaceAllString(s, "    ✓ $1 running\n")
 	s = dropGoOnly(reProbeRun.ReplaceAllString(reInfo.ReplaceAllString(reVerifyPS.ReplaceAllString(unversioned(s), ""), ""), ""))
 	s = rePyRow.ReplaceAllString(s, "")
 	s = reHostRows.ReplaceAllString(s, "")

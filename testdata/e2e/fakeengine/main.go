@@ -107,6 +107,19 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Cannot connect to Podman: the engine is not running")
 		os.Exit(125)
 	}
+	// FAKE_FAIL_MATCH=<text> makes every call whose arguments contain the text fail (the goldens never set it).
+	if m := os.Getenv("FAKE_FAIL_MATCH"); m != "" && strings.Contains(strings.Join(args, " "), m) {
+		fmt.Fprintln(os.Stderr, "Error: injected failure")
+		os.Exit(1)
+	}
+	// FAKE_FAIL_AT=<k> makes the k-th call (counted in $FAKE_STATE/calls, version checks excluded) fail as an engine
+	// does when it breaks mid-command; k=0 only counts. Unset, nothing changes: the goldens never set it.
+	if k, set := os.LookupEnv("FAKE_FAIL_AT"); set && len(args) > 0 && args[0] != "--version" && args[0] != "version" {
+		if n := countCall(); fmt.Sprint(n) == k {
+			fmt.Fprintln(os.Stderr, "Error: injected failure")
+			os.Exit(1)
+		}
+	}
 	load()
 	defer save()
 	if len(args) == 0 {
@@ -131,6 +144,15 @@ func main() {
 		image(args[1:])
 	case "images":
 		images(args[1:])
+	case "run": // FAKE_TAR: the backup helper, which really packs and unpacks the folders it is given (the goldens leave it unset)
+		if os.Getenv("FAKE_TAR") != "" {
+			fakeTar(args)
+		}
+	case "exec": // FAKE_EXEC_CADDYFILE: the edge holds the Caddyfile om gave it, so it is not stale (the goldens leave it unset)
+		if n := len(args); os.Getenv("FAKE_EXEC_CADDYFILE") != "" && n >= 4 && args[n-2] == "cat" && args[n-1] == "/etc/caddy/Caddyfile" {
+			b, _ := os.ReadFile(filepath.Join(os.Getenv("OM_HOME"), "core", "caddy", "Caddyfile"))
+			fmt.Print(string(b))
+		}
 	case "logs":
 		name := args[len(args)-1]
 		if _, ok := st.Containers[name]; !ok {
@@ -567,4 +589,24 @@ func images(args []string) {
 		}
 		fmt.Println(render(format, map[string]any{"ID": digest(r)[7:19], "Repository": name, "Tag": tag, "Size": "10MB"}))
 	}
+}
+
+// countCall records one more call and returns how many there have been (one byte appended per call: the size is the count).
+func countCall() int {
+	dir := os.Getenv("FAKE_STATE")
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	os.MkdirAll(dir, 0o755)
+	f, err := os.OpenFile(filepath.Join(dir, "calls"), os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	f.Write([]byte{'.'})
+	st, err := f.Stat()
+	if err != nil {
+		return 0
+	}
+	return int(st.Size())
 }

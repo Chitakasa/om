@@ -1,0 +1,724 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The proof of the formula (docs/adr/0011-the-proof.md): om is Gate → Derive → Deliver → Verify, and om is never the
+// cause of a problem it could have seen. The engine is a stand-in that breaks at the k-th call, for every k a command
+// makes. For each k the properties below must hold. The calls of a command are finite, so this is exhaustive over what
+// om can do, not a sample. It takes minutes, so it runs with OM_PROOF=1 (OM_PROOF_STEP=n tries every n-th call).
+//
+//	honest   om says it worked only if every declared service is running afterwards (the engine's own facts)
+//	evidence when it did not work, om says so and prints what it saw
+//	scope    what the command was not asked to touch is untouched (a bystander container and network stay as they were)
+
+type proofContainer struct {
+	ID      string `json:"id"`
+	Image   string `json:"image"`
+	Name    string `json:"name"`
+	State   string `json:"state"`
+	Project string `json:"project"`
+}
+
+type proofState struct {
+	Containers map[string]*proofContainer `json:"containers"`
+	Networks   map[string]map[string]any  `json:"networks"`
+	Images     map[string]bool            `json:"images"`
+	Seq        int                        `json:"seq"`
+	NetSeq     int                        `json:"netseq"`
+}
+
+type proofRun struct {
+	extra   []string // more environment for the next runs
+	t       *testing.T
+	out     string // the scratch folder everything lives in
+	bin     string
+	fake    string
+	port    string
+	repo    string
+	runtime string
+}
+
+func (p *proofRun) env(failAt string) []string {
+	e := append(os.Environ(), covEnv()...)
+	e = append(e, "HOME="+filepath.Join(p.out, "home"), "OM_HOME="+filepath.Join(p.out, "home", ".om"), "NO_COLOR=1",
+		"PATH="+p.fake+":"+os.Getenv("PATH"), "FAKE_LOG="+filepath.Join(p.out, "engine.log"), "FAKE_STATE="+filepath.Join(p.out, "fakestate"),
+		"OM_RUNTIME=podman", "FAKE_EXEC_CADDYFILE=1", "FAKE_SCOPED_DOWN=1", "FAKE_ONLY_SERVICES=1", "FAKE_TAR=1", "FAKE_CRASH_IMAGES=1", "FAKE_RECREATE_ON_CHANGE=1", "FAKE_PS_JSON=1", "XDG_CONFIG_HOME="+filepath.Join(p.out, "home", ".config"), "XDG_DATA_HOME="+filepath.Join(p.out, "home", ".local", "share"),
+		"XDG_STATE_HOME="+filepath.Join(p.out, "home", ".local", "state"), "XDG_RUNTIME_DIR="+p.runtime, "OM_UPDATE_CHECK=off",
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_DISCOVERY_ACROSS_FILESYSTEM=1")
+	if failAt != "" {
+		e = append(e, "FAKE_FAIL_AT="+failAt)
+	}
+	e = append(e, p.extra...)
+	return e
+}
+
+func (p *proofRun) om(failAt string, args ...string) (string, int) {
+	cmd := exec.Command(p.bin, args...)
+	cmd.Dir = filepath.Join(p.out, "ws")
+	cmd.Env = p.env(failAt)
+	b, err := cmd.CombinedOutput()
+	code := 0
+	if ee, ok := err.(*exec.ExitError); ok {
+		code = ee.ExitCode()
+	} else if err != nil {
+		p.t.Fatalf("om %v: %v", args, err)
+	}
+	return string(b), code
+}
+
+func (p *proofRun) sh(dir string, name string, args ...string) {
+	p.t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Env = p.env("")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		p.t.Fatalf("%s %v: %v\n%s", name, args, err, b)
+	}
+}
+
+// workspace makes the folder every trial starts from: two services, committed.
+func (p *proofRun) workspace() {
+	root := p.out
+	os.RemoveAll(root)
+	for _, d := range []string{"home/.om", "ws", "fakestate"} {
+		os.MkdirAll(filepath.Join(root, d), 0o755)
+	}
+	for _, f := range []string{"core", "docs", "README.md"} {
+		p.sh(root, "cp", "-r", filepath.Join(p.repo, f), filepath.Join(root, "home", ".om"))
+	}
+	ws := filepath.Join(root, "ws")
+	p.sh(ws, "git", "init", "-q", "-b", "main", ".")
+	p.sh(ws, "git", "config", "user.email", "t@t")
+	p.sh(ws, "git", "config", "user.name", "t")
+	for _, c := range [][]string{{"config", "set", "OM_LAN_IP=off"}, {"config", "set", "OM_HTTP_PORT=" + p.port}, {"config", "set", "OM_HTTPS_PORT=18443"},
+		{"init", "demo"}, {"add", "web", "--port", "8080"}, {"add", "worker", "--no-web"}} {
+		if out, code := p.om("", c...); code != 0 {
+			p.t.Fatalf("setup om %v: exit %d\n%s", c, code, out)
+		}
+	}
+	p.sh(ws, "git", "add", "-A")
+	p.sh(ws, "git", "commit", "-qm", "init")
+}
+
+func (p *proofRun) readState() proofState {
+	var s proofState
+	b, err := os.ReadFile(filepath.Join(p.out, "fakestate", "state.json"))
+	if err == nil {
+		json.Unmarshal(b, &s)
+	}
+	return s
+}
+
+// bystander puts a container and a network into the engine that om was never asked about.
+func (p *proofRun) bystander() {
+	path := filepath.Join(p.out, "fakestate", "state.json")
+	raw := map[string]any{}
+	if b, err := os.ReadFile(path); err == nil {
+		json.Unmarshal(b, &raw) // every field the engine keeps stays as it was
+	}
+	sub := func(k string) map[string]any {
+		m, _ := raw[k].(map[string]any)
+		if m == nil {
+			m = map[string]any{}
+			raw[k] = m
+		}
+		return m
+	}
+	sub("containers")["bystander"] = map[string]any{"name": "bystander", "state": "running", "project": "other"}
+	sub("networks")["bystander_net"] = map[string]any{"name": "bystander_net", "project": "other"}
+	b, _ := json.Marshal(raw)
+	os.WriteFile(path, b, 0o644)
+}
+
+func (p *proofRun) calls() int {
+	st, err := os.Stat(filepath.Join(p.out, "fakestate", "calls"))
+	if err != nil {
+		return 0
+	}
+	return int(st.Size())
+}
+
+func newProof(t *testing.T) *proofRun {
+	if os.Getenv("OM_PROOF") == "" {
+		t.Skip("the proof runs om once per engine call (minutes): OM_PROOF=1")
+	}
+	if runtime.GOOS != "linux" {
+		t.Skip("the fake engine is an executable")
+	}
+	for _, tool := range []string{"bash", "git", "go", "cp"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("no " + tool)
+		}
+	}
+	tmp := t.TempDir()
+	p := &proofRun{t: t, out: filepath.Join(tmp, "OUT"), bin: filepath.Join(tmp, "om"), fake: filepath.Join(tmp, "fakebin"), runtime: t.TempDir()}
+	p.repo, _ = filepath.Abs("../..")
+	if out, err := buildOm(p.bin).CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	if out, err := exec.Command("bash", "../../testdata/e2e/fakebin.sh", p.fake).CombinedOutput(); err != nil {
+		t.Fatalf("fake engine: %v\n%s", err, out)
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.port = strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	l.Close()
+	srv := exec.Command(filepath.Join(p.fake, "podman"), "__serve", p.port)
+	srv.Env = p.env("")
+	if err := srv.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Process.Kill(); srv.Wait() })
+	return p
+}
+
+// snapshot and restore return the whole scratch folder (om's state, the workspace, the engine's) to what it was.
+func (p *proofRun) snapshot() string {
+	tar := filepath.Join(filepath.Dir(p.out), "base.tar")
+	p.sh(filepath.Dir(p.out), "tar", "-cf", tar, "-C", p.out, ".")
+	return tar
+}
+
+func (p *proofRun) restore(tar string) {
+	os.RemoveAll(p.out)
+	os.MkdirAll(p.out, 0o755)
+	p.sh(filepath.Dir(p.out), "tar", "-xf", tar, "-C", p.out)
+}
+
+// verdict says which property a run broke ("" when none) and why.
+type verdict func(code int, out string, after proofState) (prop, why string)
+
+// sweep breaks the engine at each of the command's calls, from the state in base, and collects every property broken.
+func (p *proofRun) sweep(base string, args []string, check verdict) {
+	t := p.t
+	t.Helper()
+	p.restore(base)
+	p.om("0", args...) // counts the calls of a healthy run
+	total := p.calls()
+	if os.Getenv("OM_PROOF_VERBOSE") != "" {
+		log, _ := os.ReadFile(filepath.Join(p.out, "engine.log"))
+		t.Logf("engine calls of om %s:\n%s", strings.Join(args, " "), tail(string(log), 3000))
+	}
+	step, _ := strconv.Atoi(os.Getenv("OM_PROOF_STEP"))
+	if step < 1 {
+		step = 1
+	}
+	var bad []string
+	worked, refused := 0, 0
+	for k := 1; k <= total; k += step {
+		p.restore(base)
+		p.bystander()
+		if os.Getenv("OM_PROOF_VERBOSE") != "" {
+			b, _ := os.ReadFile(filepath.Join(p.out, "fakestate", "state.json"))
+			var raw proofState
+			json.Unmarshal(b, &raw)
+			var names []string
+			for n, c := range raw.Containers {
+				names = append(names, n+"="+c.State)
+			}
+			sort.Strings(names)
+			t.Logf("before call %d: %s", k, strings.Join(names, " "))
+		}
+		out, code := p.om(strconv.Itoa(k), args...)
+		if code == 0 {
+			worked++
+		} else {
+			refused++
+		}
+		s := p.readState()
+		if os.Getenv("OM_PROOF_VERBOSE") != "" {
+			var st []string
+			for n, c := range s.Containers {
+				st = append(st, n+"="+c.State)
+			}
+			sort.Strings(st)
+			t.Logf("call %d: exit %d; containers %s", k, code, strings.Join(st, " "))
+			lg, _ := os.ReadFile(filepath.Join(p.out, "engine.log"))
+			lines := strings.Split(strings.TrimSpace(string(lg)), "\n")
+			if len(lines) > 6 {
+				lines = lines[len(lines)-6:]
+			}
+			for i := range lines {
+				if len(lines[i]) > 110 {
+					lines[i] = lines[i][:60] + "…" + lines[i][len(lines[i])-45:]
+				}
+			}
+			t.Logf("last calls:\n%s\n%s", strings.Join(lines, "\n"), out)
+		}
+		prop, why := check(code, out, s)
+		if prop == "" {
+			if c := s.Containers["bystander"]; c == nil || c.State != "running" || s.Networks["bystander_net"] == nil {
+				prop, why = "scope", "the bystander container or network was touched"
+			} else if code != 0 && !strings.ContainsAny(out, "✗⚠") && !strings.Contains(strings.ToLower(out), "not ") && !strings.Contains(strings.ToLower(out), "error") {
+				prop, why = "evidence", fmt.Sprintf("om exited %d and printed nothing that says why", code)
+			}
+		}
+		if prop != "" {
+			bad = append(bad, fmt.Sprintf("call %d broke it: %s: %s\n--- output ---\n%s", k, prop, why, tail(out, 600)))
+		}
+	}
+	t.Logf("om %s: %d engine calls; broken at each, %d worked anyway (the call was not needed), %d said they did not", strings.Join(args, " "), total, worked, refused)
+	if len(bad) > 0 {
+		t.Fatalf("%d of %d fault points broke a property:\n\n%s", len(bad), (total+step-1)/step, strings.Join(bad, "\n\n"))
+	}
+}
+
+// declared is the workspace's own containers once it is up.
+func (p *proofRun) declared() map[string]bool {
+	want := map[string]bool{}
+	for n, c := range p.readState().Containers {
+		if !strings.HasPrefix(n, "om_") && n != "bystander" && c.State == "running" {
+			want[n] = true
+		}
+	}
+	return want
+}
+
+func TestProofStartAtEveryCallPoint(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	base := p.snapshot()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("a start with a healthy engine must work (exit %d):\n%s", code, out)
+	}
+	want := p.declared()
+	if len(want) < 2 {
+		t.Fatalf("the declared services should be running: %v", want)
+	}
+	p.sweep(base, []string{"start"}, func(code int, out string, s proofState) (string, string) {
+		if code != 0 {
+			return "", ""
+		}
+		var down []string
+		for n := range want { // honest: exit 0 only if every declared service is running
+			if c := s.Containers[n]; c == nil || c.State != "running" {
+				down = append(down, n)
+			}
+		}
+		sort.Strings(down)
+		if len(down) > 0 {
+			return "honest", "om exited 0 but " + strings.Join(down, ", ") + " is not running"
+		}
+		return "", ""
+	})
+}
+
+func TestProofStopAtEveryCallPoint(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("a start with a healthy engine must work (exit %d):\n%s", code, out)
+	}
+	want := p.declared()
+	core := map[string]bool{}
+	for n, c := range p.readState().Containers {
+		if strings.HasPrefix(n, "om_") && c.State == "running" {
+			core[n] = true
+		}
+	}
+	if len(want) < 2 {
+		t.Fatalf("the declared services should be running before stop: %v (engine: %+v)", want, p.readState().Containers)
+	}
+	base := p.snapshot()
+	p.sweep(base, []string{"stop"}, func(code int, out string, s proofState) (string, string) {
+		var still, hit []string
+		for n := range core { // scope: stopping the workspace leaves the core running
+			if c := s.Containers[n]; c == nil || c.State != "running" {
+				hit = append(hit, n)
+			}
+		}
+		sort.Strings(hit)
+		if len(hit) > 0 {
+			return "scope", "stop took down the core: " + strings.Join(hit, ", ")
+		}
+		if code == 0 { // honest: exit 0 only if no declared service is still running
+			for n := range want {
+				if c := s.Containers[n]; c != nil && c.State == "running" {
+					still = append(still, n)
+				}
+			}
+			sort.Strings(still)
+			if len(still) > 0 {
+				return "honest", "om exited 0 but " + strings.Join(still, ", ") + " is still running"
+			}
+		}
+		return "", ""
+	})
+}
+
+// Gated: a declaration the laws refuse never reaches the engine, however the engine breaks.
+func TestProofARefusedFileNeverReachesTheEngine(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	f := filepath.Join(p.out, "ws", "services", "worker", "compose.yml")
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Replace(string(b), "    image:", "    privileged: true\n    image:", 1)
+	if text == string(b) {
+		t.Fatalf("no image line to put privileged next to:\n%s", b)
+	}
+	os.WriteFile(f, []byte(text), 0o644)
+	base := p.snapshot()
+	p.sweep(base, []string{"start"}, func(code int, out string, s proofState) (string, string) {
+		for n := range s.Containers {
+			if strings.Contains(n, "worker") {
+				return "gate", n + " exists: a privileged service reached the engine"
+			}
+		}
+		return "", ""
+	})
+}
+
+// Idempotent: a second start of what is already up changes nothing (no container is made again).
+func TestProofStartingTwiceChangesNothing(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	ids := func() map[string]string {
+		m := map[string]string{}
+		for n, c := range p.readState().Containers {
+			m[n] = c.ID + "/" + c.State
+		}
+		return m
+	}
+	first := ids()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("second start (exit %d):\n%s", code, out)
+	}
+	second := ids()
+	if lg, err := os.ReadFile(filepath.Join(p.out, "engine.log")); err == nil {
+		for _, l := range strings.Split(string(lg), "\n") {
+			if strings.Contains(l, "force-recreate") || strings.Contains(l, " down") {
+				t.Log("engine call: ", tail(l, 160))
+			}
+		}
+	}
+	for n, v := range first {
+		if second[n] != v {
+			t.Errorf("%s was %s and is now %s after a second start", n, v, second[n])
+		}
+	}
+	if len(first) != len(second) {
+		t.Errorf("containers before %d, after %d", len(first), len(second))
+	}
+}
+
+// Scope, for every command that only reads: it changes nothing in the engine.
+func TestProofCommandsThatReadChangeNothing(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	snapshot := func() string {
+		s := p.readState()
+		var names []string
+		for n, c := range s.Containers {
+			names = append(names, n+"="+c.State+"/"+c.ID)
+		}
+		for n := range s.Networks {
+			names = append(names, "net:"+n)
+		}
+		sort.Strings(names)
+		return strings.Join(names, " ")
+	}
+	before := snapshot()
+	for _, args := range [][]string{{"status"}, {"status", "--json"}, {"ports"}, {"routes"}, {"logs", "web"}, {"core", "status"}, {"doctor"}, {"check"}, {"secrets", "list"}, {"policy", "check"}, {"labels"}} {
+		p.om("", args...)
+		if after := snapshot(); after != before {
+			t.Errorf("om %s changed the engine:\nbefore %s\nafter  %s", strings.Join(args, " "), before, after)
+			before = after
+		}
+	}
+}
+
+// Honest and scoped for `om update`: it says all is healthy only if every declared service is running afterwards.
+func TestProofUpdateAtEveryCallPoint(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	if out, code := p.om("", "add", "proj", "--project"); code != 0 { // a folder with a build: the update rebuilds
+		t.Fatalf("add proj (exit %d):\n%s", code, out)
+	}
+	p.sh(filepath.Join(p.out, "ws"), "git", "add", "-A")
+	p.sh(filepath.Join(p.out, "ws"), "git", "commit", "-qm", "proj")
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	want := p.declared()
+	base := p.snapshot()
+	out, code := p.om("", "update")
+	t.Logf("a healthy update: exit %d\n%s", code, tail(out, 1200))
+	p.sweep(base, []string{"update"}, func(code int, out string, s proofState) (string, string) {
+		if code != 0 {
+			return "", ""
+		}
+		if strings.Contains(out, "❌") { // a failure printed above an exit 0
+			return "honest", "om printed a failure and still exited 0"
+		}
+		var down []string
+		for n := range want {
+			if c := s.Containers[n]; c == nil || c.State != "running" {
+				down = append(down, n)
+			}
+		}
+		sort.Strings(down)
+		if len(down) > 0 {
+			return "honest", "om exited 0 but " + strings.Join(down, ", ") + " is not running"
+		}
+		return "", ""
+	})
+}
+
+// Honest: an update whose rebuild failed does not end with "all healthy".
+func TestProofAnUpdateThatCouldNotRebuildSaysSo(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	dir := filepath.Join(p.out, "ws", "services", "builder")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "Dockerfile"), []byte("FROM docker.io/library/alpine:3.22\nCMD [\"sleep\", \"1000\"]\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "compose.yml"), []byte("services:\n  builder:\n    build: .\n    expose:\n      - \"8080\"\n    labels:\n      - \"dashboard.name=Builder\"\n"), 0o644)
+	p.sh(filepath.Join(p.out, "ws"), "git", "add", "-A")
+	p.sh(filepath.Join(p.out, "ws"), "git", "commit", "-qm", "builder")
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	if out, code := p.om("", "update"); code != 0 || !strings.Contains(out, "Rebuilding builder") {
+		t.Fatalf("a healthy update rebuilds the folder with a build: (exit %d):\n%s", code, out)
+	}
+	p.extra = []string{"FAKE_FAIL_MATCH= build "}
+	out, code := p.om("", "update")
+	if code == 0 || !strings.Contains(out, "Not updated: builder") || strings.Contains(out, "All services healthy") {
+		t.Fatalf("a failed rebuild must be named and must not end well (exit %d):\n%s", code, out)
+	}
+}
+
+func (p *proofRun) head() string {
+	cmd := exec.Command("git", "rev-parse", "HEAD")
+	cmd.Dir = filepath.Join(p.out, "ws")
+	b, _ := cmd.Output()
+	return strings.TrimSpace(string(b))
+}
+
+// Honest for `om rollback`: exit 0 only if the workspace is on the earlier commit and every service is running.
+func TestProofRollbackAtEveryCallPoint(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	first := p.head()
+	f := filepath.Join(p.out, "ws", "services", "web", "compose.yml")
+	b, _ := os.ReadFile(f)
+	os.WriteFile(f, append(b, []byte("# a later change\n")...), 0o644)
+	p.sh(filepath.Join(p.out, "ws"), "git", "commit", "-qam", "later")
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("second start (exit %d):\n%s", code, out)
+	}
+	if p.head() == first {
+		t.Fatal("two different commits are needed")
+	}
+	want := p.declared()
+	base := p.snapshot()
+	if out, code := p.om("", "rollback"); code != 0 {
+		t.Fatalf("a healthy rollback must work (exit %d):\n%s", code, out)
+	}
+	if p.head() != first {
+		t.Fatalf("a healthy rollback must check out %s, it is on %s", first, p.head())
+	}
+	p.sweep(base, []string{"rollback"}, func(code int, out string, s proofState) (string, string) {
+		if code != 0 {
+			return "", ""
+		}
+		if p.head() != first {
+			return "honest", "om exited 0 but the workspace is not on the earlier commit"
+		}
+		var down []string
+		for n := range want {
+			if c := s.Containers[n]; c == nil || c.State != "running" {
+				down = append(down, n)
+			}
+		}
+		sort.Strings(down)
+		if len(down) > 0 {
+			return "honest", "om exited 0 but " + strings.Join(down, ", ") + " is not running"
+		}
+		return "", ""
+	})
+}
+
+func (p *proofRun) withData() {
+	ws := filepath.Join(p.out, "ws")
+	dir := filepath.Join(ws, "services", "store")
+	os.MkdirAll(filepath.Join(dir, "data"), 0o755)
+	os.WriteFile(filepath.Join(dir, "data", "rows.db"), []byte("the rows"), 0o644)
+	os.WriteFile(filepath.Join(dir, "compose.yml"), []byte("services:\n  store:\n    image: docker.io/library/nginx:alpine\n    expose:\n      - \"80\"\n    volumes:\n      - ./data:/data\n    labels:\n      - \"dashboard.name=Store\"\n"), 0o644)
+	os.WriteFile(filepath.Join(ws, ".gitignore"), []byte("services/store/data/\n"), 0o644)
+	p.sh(ws, "git", "add", "-A")
+	p.sh(ws, "git", "commit", "-qm", "store")
+}
+
+// Honest for `om restore`: exit 0 only if the data is back and the service is running again; and a restore that
+// cannot be done leaves the services as they were.
+func TestProofRestoreAtEveryCallPoint(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	p.withData()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	out, code := p.om("", "backup")
+	m := regexp.MustCompile(`Backup (\d{8}T\d{6}Z)`).FindStringSubmatch(out)
+	if code != 0 || m == nil {
+		t.Fatalf("backup (exit %d):\n%s", code, out)
+	}
+	stamp := m[1]
+	time.Sleep(1100 * time.Millisecond) // the safety backup a restore makes is named by the second
+	rows := filepath.Join(p.out, "ws", "services", "store", "data", "rows.db")
+	os.WriteFile(rows, []byte("lost"), 0o644) // what the restore is for
+	want := p.declared()
+	base := p.snapshot()
+	if out, code := p.om("", "restore", "--yes", stamp); code != 0 {
+		t.Fatalf("a healthy restore must work (exit %d):\n%s", code, out)
+	}
+	if b, _ := os.ReadFile(rows); string(b) != "the rows" {
+		t.Fatalf("a healthy restore must put the data back, found %q", b)
+	}
+	p.sweep(base, []string{"restore", "--yes", stamp}, func(code int, out string, s proofState) (string, string) {
+		b, _ := os.ReadFile(rows)
+		if code == 0 {
+			if string(b) != "the rows" {
+				return "honest", fmt.Sprintf("om exited 0 but the data is %q", b)
+			}
+			for n := range want { // the data is back; a service that did not start again must be named, not left unsaid
+				if c := s.Containers[n]; (c == nil || c.State != "running") && !(strings.Contains(out, "⚠") && strings.Contains(out, n)) {
+					return "evidence", "om exited 0 and " + n + " is not running, and om did not say so"
+				}
+			}
+		}
+		return "", ""
+	})
+}
+
+// Honest for `om sync`: exit 0 only if the workspace is on what the remote has and every service is running.
+func TestProofSyncAtEveryCallPoint(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	ws := filepath.Join(p.out, "ws")
+	remote := filepath.Join(p.out, "remote.git")
+	p.sh(p.out, "git", "init", "-q", "--bare", remote)
+	p.sh(ws, "git", "remote", "add", "origin", remote)
+	p.sh(ws, "git", "push", "-q", "-u", "origin", "main")
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	ws2 := filepath.Join(p.out, "ws2")
+	p.sh(p.out, "git", "clone", "-q", "-b", "main", remote, ws2)
+	f := filepath.Join(ws2, "services", "web", "compose.yml")
+	b, _ := os.ReadFile(f)
+	os.WriteFile(f, append(b, []byte("# changed upstream\n")...), 0o644)
+	p.sh(ws2, "git", "config", "user.email", "t@t")
+	p.sh(ws2, "git", "config", "user.name", "t")
+	p.sh(ws2, "git", "commit", "-qam", "upstream")
+	p.sh(ws2, "git", "push", "-q", "origin", "main")
+	cmd := exec.Command("git", "rev-parse", "HEAD")
+	cmd.Dir = ws2
+	hb, _ := cmd.Output()
+	upstream := strings.TrimSpace(string(hb))
+	want := p.declared()
+	base := p.snapshot()
+	if out, code := p.om("", "sync"); code != 0 || p.head() != upstream {
+		t.Fatalf("a healthy sync must pull %s and work (exit %d, on %s):\n%s", upstream, code, p.head(), out)
+	}
+	p.sweep(base, []string{"sync"}, func(code int, out string, s proofState) (string, string) {
+		if code != 0 {
+			return "", ""
+		}
+		if p.head() != upstream {
+			return "honest", "om exited 0 but the workspace is not on the remote's commit"
+		}
+		for n := range want {
+			if c := s.Containers[n]; c == nil || c.State != "running" {
+				return "honest", "om exited 0 but " + n + " is not running"
+			}
+		}
+		return "", ""
+	})
+}
+
+// Reversible: a sync whose new commit does not come up leaves the workspace on the commit that ran, with it running.
+func TestProofASyncThatDoesNotComeUpGoesBack(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	ws := filepath.Join(p.out, "ws")
+	remote := filepath.Join(p.out, "remote.git")
+	p.sh(p.out, "git", "init", "-q", "--bare", remote)
+	p.sh(ws, "git", "remote", "add", "origin", remote)
+	p.sh(ws, "git", "push", "-q", "-u", "origin", "main")
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	before := p.head()
+	images := map[string]string{}
+	for n, c := range p.readState().Containers {
+		images[n] = c.Image
+	}
+	ws2 := filepath.Join(p.out, "ws2")
+	p.sh(p.out, "git", "clone", "-q", "-b", "main", remote, ws2)
+	f := filepath.Join(ws2, "services", "web", "compose.yml")
+	b, _ := os.ReadFile(f)
+	text := regexp.MustCompile(`(?m)^(\s+image:).*$`).ReplaceAllString(string(b), "${1} docker.io/library/crashloop:1")
+	if text == string(b) {
+		t.Fatalf("no image line to change:\n%s", b)
+	}
+	os.WriteFile(f, []byte(text), 0o644)
+	p.sh(ws2, "git", "config", "user.email", "t@t")
+	p.sh(ws2, "git", "config", "user.name", "t")
+	p.sh(ws2, "git", "commit", "-qam", "a release that does not start")
+	p.sh(ws2, "git", "push", "-q", "origin", "main")
+	out, code := p.om("", "sync")
+	if os.Getenv("OM_PROOF_VERBOSE") != "" {
+		for n, c := range p.readState().Containers {
+			t.Logf("%s: %s %s", n, c.State, c.Image)
+		}
+		lg, _ := os.ReadFile(filepath.Join(p.out, "engine.log"))
+		for _, l := range strings.Split(string(lg), "\n") {
+			if strings.Contains(l, " up ") && strings.Contains(l, "web") {
+				t.Log(tail(l, 200))
+			}
+		}
+	}
+	if code == 0 {
+		t.Fatalf("a sync whose release does not come up must not succeed:\n%s", out)
+	}
+	if p.head() != before {
+		t.Errorf("the workspace is on %s, it ran %s before\n%s", p.head(), before, out)
+	}
+	for n, img := range images {
+		if strings.HasPrefix(n, "om_") {
+			continue
+		}
+		if c := p.readState().Containers[n]; c == nil || c.State != "running" || c.Image != img {
+			t.Errorf("%s should run %s again: %+v\n%s", n, img, c, out)
+		}
+	}
+}

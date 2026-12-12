@@ -61,13 +61,14 @@ om add [name] [--interactive] [--from FROM] [--run RUN] [--ai] [--yes] [--label 
 Start services (and the core if needed)
 
 ```text
-om start [target] [--build]
+om start [target] [--build] [--make-secrets]
 ```
 
 | Argument | Meaning |
 | :--- | :--- |
 | `target` | One service or project (default: all of them) |
 | `--build` | Rebuild images of services with a build: section |
+| `--make-secrets` | With no terminal (the control panel): make a strong password for each secret that has none yet. Refused when the service already has data |
 
 ### `om stop`
 

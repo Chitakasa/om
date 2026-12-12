@@ -149,3 +149,145 @@ func TestSecretsShowPrintsAStoredSecretThroughTheCommand(t *testing.T) {
 		t.Fatalf("a missing secret must say so, not look for an old file: %v %q", err, out.String())
 	}
 }
+
+func TestDoctorSaysSoWhenAGateIsLowered(t *testing.T) {
+	a, _, _, _ := bootStartApp(t)
+	if r := a.docGenerations(""); strings.Contains(r.msg, "=warn") {
+		t.Fatalf("a default install must not say a gate is lowered: %q", r.msg)
+	}
+	os.MkdirAll(filepath.Dir(a.D.UserEnv), 0o755)
+	os.WriteFile(a.D.UserEnv, []byte("OM_POLICY=warn\nOM_SIGNED=warn\n"), 0o644)
+	r := a.docGenerations("")
+	if r.status != docWarn || !strings.Contains(r.msg, "OM_POLICY=warn") || !strings.Contains(r.msg, "OM_SIGNED=warn") {
+		t.Fatalf("a lowered gate must be a warning that names it: %+v", r)
+	}
+}
+
+// Invariant 2: om touches only what it was asked to touch. Stopping one folder runs `down` for that folder's file and
+// nothing else: no other folder, and not the core.
+func TestStoppingOneFolderTouchesOnlyThatFolder(t *testing.T) {
+	a, started, _, _ := bootStartApp(t)
+	var out bytes.Buffer
+	a.Out, a.Err = &out, &out
+	var calls [][]string
+	var dirs []string
+	a.RunIn = func(c []string, dir string, env []string) state.Result {
+		calls = append(calls, c)
+		dirs = append(dirs, dir)
+		return state.Result{}
+	}
+	root, _ := a.Reg.Read()["ws"]["path"].(string)
+	if err := a.cmdStop(root, Namespace{"target": "plain"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("one folder, one down; got %d calls: %v", len(calls), calls)
+	}
+	joined := strings.Join(calls[0], " ")
+	if !strings.Contains(joined, filepath.Join("services", "plain")) || !strings.HasSuffix(joined, "down") {
+		t.Fatalf("not a down of the plain folder: %s", joined)
+	}
+	for _, other := range []string{"early", "late", "never", "while", "om_caddy", "om_router"} {
+		if strings.Contains(joined, other) || strings.Contains(dirs[0], other) {
+			t.Fatalf("stopping plain touched %s: %s in %s", other, joined, dirs[0])
+		}
+	}
+	if len(*started) != 0 {
+		t.Fatalf("nothing else may be started: %v", *started)
+	}
+}
+
+func TestPasswordsWithNoTerminalNeedAPersonsFlagAndNoExistingData(t *testing.T) {
+	a, _, _, _ := bootStartApp(t)
+	var out bytes.Buffer
+	a.Out, a.Err = &out, &out
+	a.Interactive = false
+	a.Age.Run = func([]string) state.Result { return state.Result{} }
+	a.Age.Exec = func(cmd []string, stdin []byte) (int, []byte, string) {
+		if strings.Contains(strings.Join(cmd, " "), "age-keygen") {
+			return 0, []byte("# public key: age1abc\nAGE-SECRET-KEY-1\n"), ""
+		}
+		return 0, []byte("ENCRYPTED"), ""
+	}
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".om"), 0o755)
+	dir := filepath.Join(root, "services", "app")
+	os.MkdirAll(dir, 0o755)
+	if a.makePasswords(root, "podman", dir, []string{"db_password"}) {
+		t.Fatal("a scheduled start with no terminal must never make a password")
+	}
+	a.makeSecrets = true
+	if !a.makePasswords(root, "podman", dir, []string{"db_password"}) {
+		t.Fatalf("a person's --make-secrets makes it:\n%s", out.String())
+	}
+
+	// Data the service already keeps: a named volume the engine has, a writable folder with files in it.
+	data := filepath.Join(root, "data")
+	os.MkdirAll(data, 0o755)
+	os.WriteFile(filepath.Join(data, "PG_VERSION"), []byte("16"), 0o644)
+	empty := filepath.Join(root, "empty")
+	os.MkdirAll(empty, 0o755)
+	a.Run = func(c []string) state.Result {
+		if strings.Join(c, " ") == "podman volume inspect ws_db" {
+			return state.Result{}
+		}
+		return state.Result{Code: 1}
+	}
+	cfg := map[string]any{
+		"volumes": map[string]any{"db": map[string]any{"name": "ws_db"}, "other": map[string]any{"name": "ws_other"}},
+		"services": map[string]any{"app": map[string]any{"volumes": []any{
+			map[string]any{"type": "bind", "source": data},
+			map[string]any{"type": "bind", "source": empty},
+			map[string]any{"type": "bind", "source": data, "read_only": true},
+		}}},
+	}
+	got := a.existingData("podman", cfg)
+	if strings.Join(got, ",") != "db,data" {
+		t.Fatalf("data found: %v", got)
+	}
+	if got := a.existingData("podman", map[string]any{}); len(got) != 0 {
+		t.Fatalf("no data, none found: %v", got)
+	}
+}
+
+// A second core (OM_CORE_PREFIX) must never reach the first: a bad prefix is refused, not replaced by "om", and the
+// commands that change the whole machine are not available while it is set.
+func TestASecondCoreNeverReachesTheFirst(t *testing.T) {
+	oldP, oldE := state.CorePrefix, state.CorePrefixError
+	defer func() { state.CorePrefix, state.CorePrefixError = oldP, oldE }()
+	a, _, _, _ := bootStartApp(t)
+	var out bytes.Buffer
+	a.Out, a.Err = &out, &out
+
+	state.CorePrefix, state.CorePrefixError = "om", "OM_CORE_PREFIX must be 1 to 12 lowercase letters or digits, starting with a letter"
+	if err := a.Dispatch(Namespace{"command": "status"}); err == nil || !strings.Contains(err.Error(), "OM_CORE_PREFIX") {
+		t.Fatalf("a bad prefix must stop everything: %v", err)
+	}
+	state.CorePrefix, state.CorePrefixError = "omt", ""
+	for _, c := range []string{"firewall", "boot", "autosync", "schedule", "setup", "upgrade", "uninstall"} {
+		if err := a.Dispatch(Namespace{"command": c}); err == nil || !strings.Contains(err.Error(), "changes this machine") {
+			t.Errorf("%s must be refused for a second core: %v", c, err)
+		}
+	}
+}
+
+// Invariant 1: om never says it stopped what it could not stop.
+func TestStopSaysSoWhenAFolderWillNotStop(t *testing.T) {
+	a, _, _, _ := bootStartApp(t)
+	var out bytes.Buffer
+	a.Out, a.Err = &out, &out
+	a.RunIn = func(c []string, dir string, env []string) state.Result {
+		if strings.HasSuffix(strings.Join(c, " "), "down") && strings.HasSuffix(dir, "plain") {
+			return state.Result{Code: 125, Stderr: "Error: cannot remove container"}
+		}
+		return state.Result{}
+	}
+	root, _ := a.Reg.Read()["ws"]["path"].(string)
+	err := a.cmdStop(root, Namespace{"target": nil}, false)
+	if err == nil {
+		t.Fatalf("a stop that failed must not succeed:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), "User workloads stopped") || !strings.Contains(out.String(), "plain was not stopped: Error: cannot remove container") {
+		t.Fatalf("it must name the folder and the cause:\n%s", out.String())
+	}
+}

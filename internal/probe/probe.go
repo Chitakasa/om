@@ -31,7 +31,7 @@ func Run(args []string, out, errOut io.Writer, getenv func(string) string) int {
 	case "sock":
 		line, err = Sock(getenv("OM_ENGINE_SOCKET_PATH"))
 	case "egress":
-		line = Egress(args[1:], "om_egress:3128")
+		line = Egress(args[1:], corePrefix()+"_egress:3128")
 	case "isolation":
 		if len(args) != 3 {
 			fmt.Fprintln(errOut, "usage: om probe isolation <name> <ip>")
@@ -61,7 +61,7 @@ func Router(sock string) (string, error) {
 	}
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(5 * time.Second))
-	if _, err := c.Write([]byte("GET / HTTP/1.1\r\nHost: x\r\nX-Om-Upstream: om_dashboard:80\r\n\r\n")); err != nil {
+	if _, err := c.Write([]byte("GET / HTTP/1.1\r\nHost: x\r\nX-Om-Upstream: " + corePrefix() + "_dashboard" + ":80\r\n\r\n")); err != nil {
 		return "", err
 	}
 	buf := make([]byte, 64)
@@ -101,7 +101,7 @@ func Sock(sock string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	post, err := unixStatus(sock, "POST", "/containers/om_dashboard/kill")
+	post, err := unixStatus(sock, "POST", "/containers/"+corePrefix()+"_dashboard"+"/kill")
 	if err != nil {
 		return "", err
 	}
@@ -228,4 +228,12 @@ func streamOne(host string, port int) string {
 		return "refused"
 	}
 	return "unreachable"
+}
+
+// corePrefix starts the names of the core's containers: OM_CORE_PREFIX (doctor passes it to every probe container), or "om".
+func corePrefix() string {
+	if v := os.Getenv("OM_CORE_PREFIX"); v != "" {
+		return v
+	}
+	return "om"
 }

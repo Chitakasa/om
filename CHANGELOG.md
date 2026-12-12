@@ -7,6 +7,21 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### The proof: the engine is broken at every call a command makes (2026-12-12)
+- `docs/adr/0011-the-proof.md` states six promises (honest, scoped, evidence, gated, idempotent, reversible) and checks
+  them for `start`, `stop` and the commands that only read, by breaking a stand-in engine at each call
+  (`OM_PROOF=1 go test ./internal/cli -run TestProof`), and the same for `sync`, `rollback`, `restore` and `update`
+  (`update` at every 4th call). What is not covered is listed in the ADR.
+- `om start` no longer says "✓ running" for a folder it could not look at: it says it could not check. `om update` no
+  longer ends with "all healthy" when a source refresh or a rebuild failed: it names the folder and exits 1.
+- `om stop` no longer says "stopped" when `compose down` failed: it names the folder and the cause, exits 1, and leaves
+  the secrets and the core alone.
+- `om start --make-secrets` (the control panel's way to make missing passwords; refused when the service already has
+  data), a secret written in the compose file (`content:`) is refused like a plaintext file, `om doctor` warns when
+  `OM_POLICY` or `OM_SIGNED` is `warn`, and `OM_CORE_PREFIX` gives a second core its own container, network and volume
+  names (default `om`; `om firewall`, `boot`, `autosync`, `schedule`, `setup`, `upgrade` and `uninstall` refuse while it is
+  set, because they change the whole machine).
+
 ### om is never the cause of a problem it could have seen (2026-12-12)
 - `om restore` no longer goes on when it cannot list the services that use the data: it changes nothing and says so (it used
   to warn and restore under running services). `om backup` and `om restore` check that the services they started again

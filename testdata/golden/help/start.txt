@@ -1,8 +1,10 @@
-usage: om start [-h] [--build] [target]
+usage: om start [-h] [--build] [--make-secrets] [target]
 
 positional arguments:
-  target      One service or project (default: all of them)
+  target          One service or project (default: all of them)
 
 options:
-  -h, --help  show this help message and exit
-  --build     Rebuild images of services with a build: section
+  -h, --help      show this help message and exit
+  --build         Rebuild images of services with a build: section
+  --make-secrets  With no terminal (the control panel): make a strong password for each secret
+                  that has none yet. Refused when the service already has data

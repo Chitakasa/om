@@ -244,9 +244,9 @@ func (a *App) announceImageUpdates(done string) string {
 func (a *App) coreStatus(rt string) {
 	a.p("\n\033[1mGLOBAL CORE\033[0m  (om %s, %s)", state.Version, rt)
 	a.p("%s", strings.Repeat("═", 78))
-	roles := [][2]string{{"om_caddy", "Edge proxy (front door)"}, {"om_router", "Internal router"}, {"om_egress", "Outbound allow-list proxy"},
-		{"om_sockguard", "Read-only engine filter"}, {"om_stream_edge", "Raw TCP edge"}, {"om_stream_router", "Raw TCP router"},
-		{"om_dashboard", "Universal dashboard"}}
+	roles := [][2]string{{state.Edge, "Edge proxy (front door)"}, {state.Router, "Internal router"}, {state.Egress, "Outbound allow-list proxy"},
+		{state.Sockguard, "Read-only engine filter"}, {state.StreamEdge, "Raw TCP edge"}, {state.StreamRouter, "Raw TCP router"},
+		{state.Dashboard, "Universal dashboard"}}
 	for _, r := range roles {
 		st := "\033[31m⏹ Stopped\033[0m"
 		if a.Eng.ContainerRunning(rt, r[0]) {

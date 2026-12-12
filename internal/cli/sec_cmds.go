@@ -83,10 +83,10 @@ func (a *App) cmdAuth(ns Namespace) error {
 	if pw != a.ReadPassword("Repeat password: ") {
 		return Die("Passwords do not match.")
 	}
-	if !a.Eng.ContainerRunning(rt, "om_caddy") {
+	if !a.Eng.ContainerRunning(rt, state.Edge) {
 		return Die("The edge proxy must be running (om core start).")
 	}
-	r := state.Run([]string{rt, "exec", "-i", "om_caddy", "caddy", "hash-password"}, state.WithStdin(pw+"\n"))
+	r := state.Run([]string{rt, "exec", "-i", state.Edge, "caddy", "hash-password"}, state.WithStdin(pw+"\n"))
 	hashed := ""
 	if r.Code == 0 && py.Strip(r.Stdout) != "" {
 		ls := py.SplitLines(py.Strip(r.Stdout))

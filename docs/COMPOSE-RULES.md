@@ -87,7 +87,8 @@ imported file).
     app at it with the image's `*_FILE` variable (only if the image documents it). om asks the user for each one when
     the app is added or started (om makes a strong random one itself), so never tell the user to run a command. Declare the file as
     `./secrets/NAME` and never create it: om refuses a secret that already exists as a plain file next to the compose
-    file.
+    file. Declare it with `file:` only: om also refuses a secret written in the file itself (`content:`), and a
+    secret read from `environment:` is not om's to store or build.
 
     ```yaml
     environment:

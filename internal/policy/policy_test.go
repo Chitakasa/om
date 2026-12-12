@@ -370,3 +370,17 @@ func TestAYesCoversOnlyWhatWasApproved(t *testing.T) {
 		t.Errorf("a waiver written by hand, with no fingerprint, holds: %+v", v)
 	}
 }
+
+func TestASecretWrittenInTheComposeFileIsRefusedWithoutEchoingIt(t *testing.T) {
+	cfg := map[string]any{"secrets": map[string]any{
+		"inline":  map[string]any{"content": "hunter2-value"},
+		"fromenv": map[string]any{"environment": "DB_PASSWORD"},
+	}}
+	got := SecretFindings(cfg)
+	if len(got) != 1 || !strings.Contains(got[0], "inline") || !strings.Contains(got[0], "content:") {
+		t.Fatalf("only the inline secret is refused: %v", got)
+	}
+	if strings.Contains(strings.Join(got, " "), "hunter2-value") {
+		t.Fatalf("the secret's value must never be printed: %v", got)
+	}
+}

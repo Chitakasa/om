@@ -70,6 +70,7 @@ type App struct {
 	In  *bufio.Reader
 
 	Interactive bool // stdin is a terminal
+	makeSecrets bool // `om start --make-secrets`: a person asked for missing passwords with no terminal (the control panel)
 	// OtherLoginUsers lists the other human accounts on this machine (replaced in tests; the default reads /etc/passwd).
 	OtherLoginUsers func() []string
 	StderrTTY       bool

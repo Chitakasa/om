@@ -189,6 +189,13 @@ func loadConfig(ca composeArgs) (map[string]any, string, bool) {
 			}
 			svc["environment"] = m
 		}
+		if l, ok := svc["volumes"].([]any); ok && os.Getenv("FAKE_TAR") != "" { // short syntax to the long form compose prints
+			for i, e := range l {
+				if s, isStr := e.(string); isStr {
+					l[i] = longVolume(s, first)
+				}
+			}
+		}
 		if l, ok := svc["expose"].([]any); ok {
 			for i, e := range l {
 				l[i] = fmt.Sprint(e)
@@ -270,15 +277,27 @@ func compose(args []string) {
 		fmt.Println(string(b))
 	case "up":
 		composeUp(ca, cfg, project)
-	case "down":
+	case "down": // only the services these files declare, as compose does; the project's networks go with the last of them
+		declared := asMap(cfg["services"])
+		if os.Getenv("FAKE_SCOPED_DOWN") == "" { // the goldens were recorded with a down that takes the whole project
+			declared = nil
+		}
+		left := 0
 		for _, c := range sortedContainers() {
-			if c.Project == project {
+			if c.Project != project {
+				continue
+			}
+			if _, ok := declared[c.Labels["com.docker.compose.service"]]; ok || len(declared) == 0 {
 				delete(st.Containers, c.Name)
+			} else {
+				left++
 			}
 		}
-		for n, nw := range st.Networks {
-			if nw.Project == project {
-				delete(st.Networks, n)
+		if left == 0 {
+			for n, nw := range st.Networks {
+				if nw.Project == project {
+					delete(st.Networks, n)
+				}
 			}
 		}
 	case "stop", "start", "restart":
@@ -300,10 +319,27 @@ func compose(args []string) {
 			}
 		}
 	case "ps":
-		for _, c := range sortedContainers() {
-			if c.Project == project {
-				fmt.Println(c.Name)
+		asJSON := false // FAKE_PS_JSON: what `compose ps --format json` really prints (the goldens expect names only)
+		for i, a := range ca.rest {
+			if os.Getenv("FAKE_PS_JSON") == "" {
+				break
 			}
+			asJSON = asJSON || (a == "--format" && i+1 < len(ca.rest) && ca.rest[i+1] == "json")
+		}
+		for _, c := range sortedContainers() {
+			if c.Project != project {
+				continue
+			}
+			if !asJSON {
+				fmt.Println(c.Name)
+				continue
+			}
+			code := 0
+			if c.State == "exited" && strings.Contains(c.Image, "crashloop") {
+				code = 1
+			}
+			b, _ := json.Marshal(map[string]any{"Name": c.Name, "Service": c.Labels["com.docker.compose.service"], "State": c.State, "ExitCode": code, "Health": ""})
+			fmt.Println(string(b))
 		}
 	case "pull", "build":
 		for _, raw := range asMap(cfg["services"]) {
@@ -358,7 +394,7 @@ func composeUp(ca composeArgs, cfg map[string]any, project string) {
 		svc := asMap(asMap(cfg["services"])[name])
 		cname := fmt.Sprint(orStr(svc["container_name"], project+"-"+name+"-1"))
 		old, exists := st.Containers[cname]
-		if exists && !force {
+		if exists && !force && !(os.Getenv("FAKE_RECREATE_ON_CHANGE") != "" && old.Image != fmt.Sprint(svc["image"])) { // compose makes a service again when its image changed
 			old.State = "running"
 			continue
 		}
@@ -387,6 +423,9 @@ func composeUp(ca composeArgs, cfg map[string]any, project string) {
 				ip = fmt.Sprint(m["ipv4_address"])
 			}
 			c.Networks[real] = ip
+		}
+		if os.Getenv("FAKE_CRASH_IMAGES") != "" && strings.Contains(c.Image, "crashloop") { // an image whose process dies at once
+			c.State = "exited"
 		}
 		st.Images[c.Image] = true
 		st.Containers[cname] = c
@@ -442,7 +481,7 @@ func composeCore(ca composeArgs) {
 				continue
 			}
 			if m := containerR.FindStringSubmatch(line); m != nil {
-				cur.container = m[1]
+				cur.container, _ = interpolate(m[1], nil)
 			}
 			if m := imageRE.FindStringSubmatch(line); m != nil {
 				cur.image = m[1]
@@ -480,6 +519,9 @@ func composeCore(ca composeArgs) {
 				c.State = "running"
 			}
 		case "up":
+			if only := serviceArgs(ca.rest); os.Getenv("FAKE_ONLY_SERVICES") != "" && len(only) > 0 && !only[s.name] {
+				continue // `up caddy` brings up caddy, not the rest of the file
+			}
 			force := false
 			for _, a := range ca.rest {
 				force = force || a == "--force-recreate"

@@ -212,6 +212,13 @@ func (a *App) upSince(rt, name string) (time.Time, bool) {
 // and does not answer where it says it listens. It returns false when something failed. A container that fails once and
 // then stays up, as many apps do while they wait for their database, is not a failure.
 func (a *App) verifyProject(rt, dir string, psCmd []string, env []string, cfg map[string]any) bool {
+	ok, _ := a.verifyProjectSeen(rt, dir, psCmd, env, cfg)
+	return ok
+}
+
+// verifyProjectSeen is verifyProject, and also says whether it saw any of the folder's containers: when it could not
+// (the engine answered nothing), the caller must not say the folder is running.
+func (a *App) verifyProjectSeen(rt, dir string, psCmd []string, env []string, cfg map[string]any) (bool, bool) {
 	var ss []svcState
 	seen := map[string]svcState{} // a container seen failed on any look, even if it was running on the next
 	bad := map[string]int{}       // how many looks found it failed
@@ -240,7 +247,7 @@ func (a *App) verifyProject(rt, dir string, psCmd []string, env []string, cfg ma
 	for i := 0; i < 24; i++ {
 		r := a.RunIn(psCmd, dir, env) // the same environment as `up`: it names the compose project, or ps finds nothing
 		if r.Code != 0 {
-			return true // no report to judge by: say nothing
+			return true, false // no report to judge by
 		}
 		ss = ownServices(parsePS(r.Stdout), cfg)
 		for _, s := range ss {
@@ -325,7 +332,7 @@ func (a *App) verifyProject(rt, dir string, psCmd []string, env []string, cfg ma
 			}
 		}
 	}
-	return ok
+	return ok, len(ss) > 0
 }
 
 // ownServices keeps the containers of this compose file: every folder of a workspace shares one compose project, so ps

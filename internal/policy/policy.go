@@ -568,6 +568,11 @@ func SecretFindings(cfg map[string]any) []string {
 	sort.Strings(names)
 	for _, name := range names {
 		spec, _ := secrets[name].(map[string]any)
+		// `content:` writes the value into the compose file itself, which is committed: the same plaintext as a file.
+		if py.Truthy(spec["content"]) {
+			out = append(out, "secret "+name+": its value is written in the compose file (content:) — `om secrets set <project>/"+name+"`, then remove it")
+			continue
+		}
 		file := ""
 		if f := spec["file"]; py.Truthy(f) {
 			file = py.Str(f)
