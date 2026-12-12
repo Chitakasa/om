@@ -391,6 +391,8 @@ c http://localhost/ ; c http://<ws>.<svc>.localhost/ ; c http://<lan-ip>/<public
 
 From **another device on the LAN** (the firewall doesn't filter the host's own traffic), every port except 80/443 should time out: `nc -vz -w3 <lan-ip> 9000`.
 
+A **second core** for testing (`OM_CORE_PREFIX=<word>`, with its own `OM_STATE_DIR`, `OM_CONFIG_DIR` and ports) gets its own container, network and volume names and its own compose project (`<word>_core`), so it never touches the first core's containers; the first core's project stays `core`. Check a live run first with a dry run (`-p <word>_core --dry-run up -d --remove-orphans`), which must name no container of the first core. Commands that change the machine (`firewall`, `boot`, `autosync`, `schedule`, `setup`, `upgrade`, `uninstall`) refuse while a prefix is set.
+
 ---
 
 ## 12. Updates, limits and notifications
