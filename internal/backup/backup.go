@@ -383,6 +383,15 @@ func startAgain(e Engine, o Options, names []string) {
 	o.say("  ▶ Starting %s again", strings.Join(names, ", "))
 	if !e.Start(names) {
 		o.say("  ⚠ Could not start %s again: run `om start`", strings.Join(names, ", "))
+		return
+	}
+	// Started is not up: a container that cannot use what it was given dies a moment later, and "✓" must not be said then.
+	if e.Ready != nil {
+		for _, n := range names {
+			if !e.Ready(n) {
+				o.say("  ⚠ %s was started again but is not up: `om status`, and `om logs` for why", n)
+			}
+		}
 	}
 }
 

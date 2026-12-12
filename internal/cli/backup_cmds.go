@@ -514,8 +514,7 @@ func (a *App) cmdRestore(root string, ns Namespace) error {
 	rt := a.Runtime()
 	folders, err := a.backupFolders(root, "", rt)
 	if err != nil {
-		a.p("  \033[33m⚠ %s: services are not stopped first\033[0m", err)
-		folders = nil
+		return restoreRefusal(err)
 	}
 	a.p("\n  Restoring:")
 	if err := backup.Restore(a.backupEngine(rt), backup.Options{Workspace: wsID, Root: root, Out: a.Out}, dir, folders); err != nil {
@@ -531,4 +530,10 @@ func (a *App) cmdRestore(root string, ns Namespace) error {
 	}
 	a.p("  If a service was not running before, `om start` starts it on the restored data.")
 	return nil
+}
+
+// restoreRefusal is what om says when it cannot list the services that use the data: putting data under a service that
+// is running can corrupt it, so without that list nothing is changed.
+func restoreRefusal(cause error) error {
+	return Die("Not restored: om cannot tell which services use this data (%s), so it cannot stop them first.\n  Fix that, or stop the services with `om stop`, and run it again.", cause)
 }

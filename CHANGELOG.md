@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### om is never the cause of a problem it could have seen (2026-12-12)
+- `om restore` no longer goes on when it cannot list the services that use the data: it changes nothing and says so (it used
+  to warn and restore under running services). `om backup` and `om restore` check that the services they started again
+  are up, and name any that are not. A failed `om update` names `om rollback`.
+
 ### `om start` really checks what it started (2026-12-12)
 - The check after `compose up` asked compose for the containers without the workspace's project name, so it found none
   and passed. It now asks the way `up` did, looks about three times over six seconds (a container that dies a moment

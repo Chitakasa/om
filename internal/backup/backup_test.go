@@ -379,3 +379,21 @@ func TestListPruneResolve(t *testing.T) {
 		t.Error("a folder without a manifest is not a backup")
 	}
 }
+
+// "Started again" is not "up": a service that dies a moment after its data came back must be named, not passed.
+func TestCreateSaysSoWhenAServiceIsNotUpAfterItStartedAgain(t *testing.T) {
+	root := workspace(t)
+	f := &fakeEngine{running: map[string]bool{"ws_db": true, "ws_web": true}}
+	e := f.engine()
+	e.Ready = func(c string) bool { return c != "ws_db" }
+	var out strings.Builder
+	o := opts(t, root)
+	o.Out = &out
+	folders := []Folder{{Name: "app", Containers: []string{"ws_db", "ws_web"}, Config: cfg(root)}}
+	if _, _, err := Create(e, o, folders, inGit(root)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "ws_db was started again but is not up") || strings.Contains(out.String(), "ws_web was started again") {
+		t.Fatalf("only the service that is not up is named:\n%s", out.String())
+	}
+}

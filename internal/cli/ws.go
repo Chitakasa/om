@@ -918,6 +918,7 @@ func (a *App) cmdUpdate(root string, ns Namespace) error {
 		return err
 	}
 	if !ok {
+		a.p("  The new images did not come up. Back to the ones that ran: om rollback")
 		return Exit(1)
 	}
 	a.p("  Health check...")
@@ -925,6 +926,7 @@ func (a *App) cmdUpdate(root string, ns Namespace) error {
 		a.p("\033[32m✓ All services healthy.\033[0m")
 		return nil
 	}
+	a.p("  Back to the images that ran: om rollback")
 	return Exit(1)
 }
 

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -188,5 +189,12 @@ func TestStartVerificationReportsOnlyThisFoldersContainersAndEachLogLineOnce(t *
 	got := out.String()
 	if strings.Contains(got, "other") || !strings.Contains(got, "boom (×3)") || strings.Count(got, "boom") != 1 || !strings.Contains(got, "last words") {
 		t.Fatalf("only this folder's container, and each line once:\n%s", got)
+	}
+}
+
+func TestRestoreRefusesWhenItCannotStopTheServicesFirst(t *testing.T) {
+	err := restoreRefusal(errors.New("web: compose config failed"))
+	if err == nil || !strings.Contains(err.Error(), "Not restored") || !strings.Contains(err.Error(), "web: compose config failed") || !strings.Contains(err.Error(), "om stop") {
+		t.Fatalf("got %v", err)
 	}
 }
