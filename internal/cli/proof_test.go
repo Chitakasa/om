@@ -991,6 +991,15 @@ func TestProofCoreCommandsAtEveryCallPoint(t *testing.T) {
 					}
 				}
 				if code != 0 {
+					if c.down { // not stopped: a stop marker left behind keeps `om core heal` from reviving what still runs
+						if _, err := os.Stat(filepath.Join(p.out, "home", ".local", "state", "om", "data", "stopped")); err == nil {
+							for n := range up {
+								if r := s.Containers[n]; r != nil && r.State == "running" {
+									return "honest", "om said the core was not stopped but left the stop marker, so heal ignores " + n
+								}
+							}
+						}
+					}
 					return "", ""
 				}
 				if strings.Contains(out, "✗") { // a failure printed above an exit 0

@@ -22,7 +22,7 @@ func followsInstall(ns Namespace) bool {
 // replaces it, while the scheduled jobs, the dashboard's copy and the core made from the old one belong to this one.
 // It says what it did; later reports that the self-heal job rewrote its own unit and containers wait for its next run.
 func (a *App) followInstall(inJob bool) (note string, later bool) {
-	if !a.D.Embedded {
+	if !a.D.Embedded || state.CorePrefix != "om" { // a second core is a test: it never rewrites the machine's scheduled jobs
 		return "", false
 	}
 	st, err := os.Stat(a.Exe)

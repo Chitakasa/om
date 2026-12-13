@@ -7,6 +7,11 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Found on a real engine (2026-12-13)
+- A failed `om core stop` no longer leaves the "stopped on purpose" mark behind: the core still ran, and `om core heal`
+  ignored a dead container until the next `om core start`.
+- A second core (`OM_CORE_PREFIX`) no longer rewrites the machine's scheduled jobs to point at its own `om`.
+
 ### Every command is in the proof (2026-12-13)
 - `om preview rm` keeps the preview and says so when its containers could not be stopped, instead of deleting the
   worktree under a running container.

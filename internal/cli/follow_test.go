@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Chitakasa/om/internal/state"
 )
 
 func TestOnlyAccountsOfTheContainersCanWrite(t *testing.T) {
@@ -33,5 +35,21 @@ func TestFollowInstallOnlyOncePerBinary(t *testing.T) {
 	}
 	if followsInstall(Namespace{"command": "status", "json": true}) || !followsInstall(Namespace{"command": "start"}) {
 		t.Error("which commands follow")
+	}
+}
+
+func TestASecondCoreNeverFollowsTheInstall(t *testing.T) {
+	a := sandboxApp(t)
+	a.D.Embedded = true
+	a.Exe = filepath.Join(t.TempDir(), "om")
+	os.WriteFile(a.Exe, []byte("one"), 0o755)
+	old := state.CorePrefix
+	state.CorePrefix = "tst"
+	defer func() { state.CorePrefix = old }()
+	if note, later := a.followInstall(false); note != "" || later {
+		t.Error(note, later)
+	}
+	if _, err := os.Stat(filepath.Join(a.D.Data, "followed")); err == nil {
+		t.Error("a second core wrote the stamp that says this om followed the install")
 	}
 }

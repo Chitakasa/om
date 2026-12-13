@@ -373,7 +373,11 @@ func (c *Core) Down(runtime string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return c.RunTTY(cmd, c.D.Core) == 0, nil
+	if c.RunTTY(cmd, c.D.Core) != 0 {
+		os.Remove(c.D.StopMarker) // not stopped: a marker left behind would keep `om core heal` from reviving what runs
+		return false, nil
+	}
+	return true, nil
 }
 
 // Running reports that every core container runs.
