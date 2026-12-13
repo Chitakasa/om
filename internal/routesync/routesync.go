@@ -37,6 +37,9 @@ type Syncer struct {
 	Eng    *engine.Engine
 	Stream *stream.Stream
 	Out    io.Writer
+	// StreamFailed is set when the last sync could not validate the raw TCP routes: the HTTP routes were still written,
+	// but a caller that is about to say "done" must not.
+	StreamFailed bool
 	// Run runs `compose config` (policy.DefaultRun, or a double).
 	Run policy.RunFunc
 	// VPNAllow is OM_VPN_ALLOW (what `om.net.allow=vpn` means).
@@ -578,9 +581,11 @@ func (s *Syncer) sync(root, runtime string, reload bool, configs map[string]map[
 	slots, assigned := s.assignPorts(wsID, services, cands)
 	expected, netPolicies, noLog := s.httpRoutes(wsID, services, slots)
 	active := s.streamRoutes(wsID, cands, assigned, netPolicies, noLog)
+	s.StreamFailed = false
 	if ok, problems, err := s.Stream.SyncRoutes(wsID, active, runtime); err != nil {
 		return false, err
 	} else if !ok {
+		s.StreamFailed = true
 		for _, p := range problems {
 			s.println("  \033[31m✗ Stream config validation failed: " + p + "\033[0m")
 		}

@@ -471,22 +471,30 @@ func (c *Core) WriteRuntimeFiles(runtime string) (settings.Resolved, error) {
 
 // ReloadCaddy validates, then hot-reloads the edge route table (recreating the edge if its Caddyfile mount is
 // stale). ws is only for the caller's records.
+// ReloadCaddy makes the edge take the routes; it says whether it did.
 func (c *Core) ReloadCaddy(runtime, ws string, quiet bool) bool {
+	applied, _ := c.ReloadCaddyReport(runtime, ws, quiet)
+	return applied
+}
+
+// ReloadCaddyReport is ReloadCaddy and also says whether the edge was running: a false answer from an edge that is
+// not running is no failure (the routes apply at its next start), from one that runs it is.
+func (c *Core) ReloadCaddyReport(runtime, ws string, quiet bool) (applied, edgeRunning bool) {
 	st := c.Run([]string{runtime, "container", "inspect", "--format", "{{.State.Running}}", state.Edge})
 	if st.Code != 0 || py.Strip(st.Stdout) != "true" {
 		if !quiet {
 			c.p("\033[33mℹ Edge proxy is not running; routes apply on next `om core start`.\033[0m")
 		}
-		return false
+		return false, false
 	}
 	if c.caddyfileStale(runtime) {
 		if _, err := c.WriteRuntimeFiles(runtime); err != nil {
 			c.p("\033[31mEdge recreate failed:\033[0m %s", err)
-			return false
+			return false, true
 		}
 		cmd, err := c.CoreCompose(runtime, "up", "-d", "--force-recreate", "caddy")
 		if err != nil {
-			return false
+			return false, true
 		}
 		r := c.RunDir(cmd, c.D.Core)
 		ok := r.Code == 0
@@ -501,7 +509,7 @@ func (c *Core) ReloadCaddy(runtime, ws string, quiet bool) bool {
 				c.p("\033[31mEdge recreate failed:\033[0m %s", lastRunes(py.Strip(out), 800))
 			}
 		}
-		return ok
+		return ok, true
 	}
 	val := c.Run([]string{runtime, "exec", state.Edge, "caddy", "validate", "--config", "/etc/caddy/Caddyfile"})
 	if val.Code != 0 {
@@ -519,17 +527,17 @@ func (c *Core) ReloadCaddy(runtime, ws string, quiet bool) bool {
 			lines = []string{py.Strip(text)}
 		}
 		c.p("\033[31m✗ Caddy config invalid — live routes left unchanged:\033[0m %s", lastRunes(lines[len(lines)-1], 600))
-		return false
+		return false, true
 	}
 	res := c.Run([]string{runtime, "exec", state.Edge, "caddy", "reload", "--config", "/etc/caddy/Caddyfile"})
 	if res.Code == 0 {
 		if !quiet {
 			c.p("\033[32m✓ Caddy route table hot-reloaded (zero downtime).\033[0m")
 		}
-		return true
+		return true, true
 	}
 	c.p("\033[31mCaddy reload error: %s\033[0m", lastRunes(py.Strip(res.Stderr), 600))
-	return false
+	return false, true
 }
 
 // caddyfileStale: a single-file bind mount pins the inode: editors that replace the file leave the container

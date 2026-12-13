@@ -7,6 +7,18 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### More of the proof: the core and the workspace commands (2026-12-13)
+- `om core stop`, `om stop --all`, `om down` and `om uninstall` say "was not stopped" and exit 1 when `compose down` fails;
+  `uninstall` then removes nothing.
+- `om core reload`, `om reload` exit 1 when the edge did not take the routes or the stream config did not validate, and
+  `om start` ends with a warning instead of "✓ live" in those cases, and when it could not confirm a service runs.
+- `om core heal` exits 1 when the core did not restart (a timer then shows the unit as failed).
+- `om disable` keeps the service enabled when it could not stop it; `om remove` keeps the folder when it could not stop
+  the service; `om network harden` changes nothing when the engine cannot read the network; `om rename` exits 1 when what
+  was running did not start again.
+- The proof now covers the core commands and the workspace commands (`docs/adr/0011-the-proof.md`), with two faults
+  together far apart and with an engine that answers nothing.
+
 ### A network that exists is not a failure (2026-12-12)
 - When the engine was busy for one call, om could print "Could not attach to <workspace>_net" for a network that was there:
   its check failed once and the create then said it exists. That answer now counts as success.

@@ -530,7 +530,12 @@ func (a *App) cmdFsck(root string, ns Namespace) error {
 
 func (a *App) hardenNetwork(root, wsID, rt string) bool {
 	net := wsID + "_net"
-	if a.Eng.NetworkIsInternal(rt, net) {
+	internal, known := a.Eng.NetworkInternal(rt, net)
+	if !known {
+		a.p("\033[31m✗ Cannot read %s from the engine, so nothing was changed. Run `om doctor`, then try again.\033[0m", net)
+		return false
+	}
+	if internal {
 		a.p("\033[32m✓ %s is already internal.\033[0m", net)
 		return true
 	}

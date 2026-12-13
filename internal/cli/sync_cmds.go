@@ -369,7 +369,9 @@ func (a *App) cmdReload(root string, ns Namespace) error {
 		return err
 	}
 	a.Syncer.SyncCaddyRoutes(root, rt, false, nil)
-	a.Core.ReloadCaddy(rt, wsID, false)
+	if applied, edgeRunning := a.Core.ReloadCaddyReport(rt, wsID, false); (!applied && edgeRunning) || a.Syncer.StreamFailed {
+		return Exit(1) // the routes did not all reach the edge: it said why above
+	}
 	return nil
 }
 

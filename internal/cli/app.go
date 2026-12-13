@@ -64,6 +64,8 @@ func (a ansiStripper) Write(p []byte) (int, error) {
 
 // App is the whole program with its dependencies. NewApp wires the real ones; tests build their own.
 type App struct {
+	unchecked []string // folders a start brought up but could not confirm running: the last line must not say "live"
+
 	D   state.Dirs
 	Out io.Writer
 	Err io.Writer

@@ -218,8 +218,18 @@ func (e *Engine) EnsureNetwork(rt, name string, internal bool) bool {
 
 // NetworkIsInternal reports whether the network has no route out.
 func (e *Engine) NetworkIsInternal(rt, name string) bool {
+	internal, _ := e.NetworkInternal(rt, name)
+	return internal
+}
+
+// NetworkInternal is NetworkIsInternal and also says whether the engine answered: a network that could not be read
+// is not an open one, and a caller that is about to remove it must not take one for the other.
+func (e *Engine) NetworkInternal(rt, name string) (internal, known bool) {
 	r := e.Run([]string{rt, "network", "inspect", "--format", "{{.Internal}}", name})
-	return r.Code == 0 && strings.ToLower(py.Strip(r.Stdout)) == "true"
+	if r.Code != 0 {
+		return false, false
+	}
+	return strings.ToLower(py.Strip(r.Stdout)) == "true", true
 }
 
 // NetworkSubnet returns the IPv4 subnet CIDR (e.g. "10.89.12.0/24") of the network, or "".

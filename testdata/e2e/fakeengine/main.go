@@ -120,6 +120,13 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	// FAKE_EMPTY_AT=<k>[,<j>…] makes the k-th call answer with nothing and exit 0, doing nothing: an engine that is
+	// there but silent (a call that was lost). Unset, nothing changes: the goldens never set it.
+	if k, set := os.LookupEnv("FAKE_EMPTY_AT"); set && len(args) > 0 && args[0] != "--version" && args[0] != "version" {
+		if n := countCall(); failsAt(k, n) {
+			os.Exit(0)
+		}
+	}
 	load()
 	defer save()
 	if len(args) == 0 {

@@ -27,12 +27,15 @@ Where an engine fact cannot be read, a command may say less (3), never more (1).
 **Method.** The engine is replaced by a stand-in (`testdata/e2e/fakeengine`) that keeps containers and networks and can
 break at the k-th call (`FAKE_FAIL_AT=k`). A command makes a finite number of calls, so the proof runs it once for each
 k and checks the promises after each run (`internal/cli/proof_test.go`, run with `OM_PROOF=1`). That covers every single
-failure of one call inside the command, not a sample of them. Two neighbouring calls failing together (`FAKE_FAIL_AT=k,j`,
-`OM_PROOF_PAIRS=1`, every second pair) were run for every proof below and all held. An engine that answers wrongly
-instead of failing, and two calls far apart failing together, are not covered. A stand-in is only as faithful as its code, so the same
+failure of one call inside the command, not a sample of them. Two calls failing together were run for every proof below
+and all held: neighbours (`OM_PROOF_PAIRS=1`, every second pair) and calls seven apart (`OM_PROOF_PAIRS=7`, every fifth).
+An engine that answers wrongly instead of failing was run too: `OM_PROOF_EMPTY=1` makes the k-th call answer nothing and
+exit 0 (`FAKE_EMPTY_AT`). One limit stays: for `core stop`, `down`, `stop --all`, `deinit` and `restore`, om takes an exit 0
+from the engine at its word; when that call did nothing, om says "stopped" or "restored" and is wrong, and only a second
+look at the engine (more calls) would tell. `restore` still takes its undo copy first. A stand-in is only as faithful as its code, so the same
 promises are checked against a real engine before a release.
 
-**Where it stands (2026-12-12).**
+**Where it stands (2026-12-13).**
 
 | Command | Promises checked at every call point | Found and fixed |
 |---|---|---|
@@ -42,10 +45,15 @@ promises are checked against a real engine before a release.
 | `rollback` | 1, 2, 3 | none |
 | `restore` | 1, 2, 3 (a service that did not start again is named) | none |
 | `update` | 1, 2, 3 at every call point (93) and the rebuild step at its call; 4 (a refused file is never delivered) at every call | a failed source refresh or rebuild ended with "all healthy" and exit 0 |
+| `core start`, `stop`, `restart`, `reload`, `update`, `heal` | 1, 2 (the workspaces' containers are untouched), 3, and for `reload` that nothing is recreated | `core stop` (also `stop --all`, `uninstall`) printed "stopped" when `compose down` failed; `core reload` exited 0 after "Caddy config invalid"; `core heal` printed "FAILED to restart" and exited 0 |
+| `reload` | 1, 2, 3 (ids unchanged) | exit 0 after a failed route reload or a stream config that did not validate; `start` said "✓ live" in the same cases and when it could not confirm a service ran |
+| `disable`, `enable`, `remove` | 1, 2, 3 | `disable` wrote its marker when the service had not stopped; `remove` moved the folder to the trash while the container ran |
+| `down`, `stop --all`, `network harden`, `edit`, `egress apply`, `deinit`, `rename`, `backup` | 1, 2, 3 (a failed backup never leaves services stopped; `rename` names what did not start again) | `network harden` stopped the workspace and recreated its network when the engine could not read it; `rename` exited 0 when the restart after it failed |
 | `status`, `ports`, `routes`, `logs`, `core status`, `doctor`, `check`, `secrets list`, `policy check`, `labels` | 2 (nothing changes) | none |
 
 Not covered: promise 5 (idempotent) for `rollback`, `restore` and `update` (each changes what it runs by its
-nature), two calls far apart failing together, and any command not listed. Nothing in om or its docs may claim
+nature), the exit-0-that-did-nothing limit above, and any command not listed (`lock`, `run`, `preview`, `autosync`,
+`boot`, `firewall`, `add --start` and the panel's own commands are not in the table). Nothing in om or its docs may claim
 more than this table.
 
 ## Consequences

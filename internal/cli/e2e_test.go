@@ -137,8 +137,11 @@ var (
 	// The fake engine's `compose ps` lists names, not the JSON compose prints, so om cannot look and says so
 	// (verify.go); the goldens recorded "running" without looking.
 	reUnobserved = regexp.MustCompile(`(?m)^    ⚠ (\S+) was started, but om could not check that it is running: .*\n`)
-	reProbeRun   = regexp.MustCompile(`(?m)^podman (run|exec) .*( python3 -c |/om-dashboard probe ).*\n`)
-	rePyRow      = regexp.MustCompile(`(?m)^  PASS  Python .*\n`)
+	// The same fake engine: the last line of a start then says what om could confirm, not "live". Both are read as one.
+	reLiveLine = regexp.MustCompile(`(?m)^✓ User workloads live \(generation (\d+)\)\. Access via: .*\n`)
+	reNotSure  = regexp.MustCompile(`(?m)^⚠ Generation (\d+) started, but om could not confirm that .* is running: .*\n`)
+	reProbeRun = regexp.MustCompile(`(?m)^podman (run|exec) .*( python3 -c |/om-dashboard probe ).*\n`)
+	rePyRow    = regexp.MustCompile(`(?m)^  PASS  Python .*\n`)
 )
 
 // sortRuns puts each run of consecutive lines that start with prefix in order: both programs print some listings in
@@ -166,6 +169,7 @@ func sortRuns(s, prefix string) string {
 // (om asks once per run, Python again whenever its cache missed).
 func normalizeEngine(s string) string {
 	s = reUnobserved.ReplaceAllString(s, "    ✓ $1 running\n")
+	s = reNotSure.ReplaceAllString(reLiveLine.ReplaceAllString(s, "generation $1 started\n"), "generation $1 started\n")
 	s = dropGoOnly(reProbeRun.ReplaceAllString(reInfo.ReplaceAllString(reVerifyPS.ReplaceAllString(unversioned(s), ""), ""), ""))
 	s = rePyRow.ReplaceAllString(s, "")
 	s = reHostRows.ReplaceAllString(s, "")

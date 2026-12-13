@@ -344,6 +344,7 @@ func (a *App) startProject(rt, wsID string, env []string, dir string, cfg map[st
 	}
 	if services, _ := cfg["services"].(map[string]any); !seen && len(services) > 0 { // om saw nothing: it does not say "running"
 		a.p("    \033[33m⚠ %s was started, but om could not check that it is running: `om status`\033[0m", filepath.Base(dir))
+		a.unchecked = append(a.unchecked, filepath.Base(dir))
 		return true
 	}
 	a.p("    \033[32m✓ %s running\033[0m", filepath.Base(dir))
@@ -377,6 +378,7 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 		return false, err
 	}
 	rt := a.Runtime()
+	a.unchecked = nil
 	allowed, signer, dirty := a.checkSignature(root, wsID, kind)
 	if !allowed {
 		a.Gen.Record(wsID, root, kind, "refused", "")
@@ -442,7 +444,8 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 		}
 	}
 	a.checkDataFolders(rt, root, cfgOnly, env) // after the start: the images are here
-	a.Core.ReloadCaddy(rt, wsID, false)
+	routesApplied, edgeRunning := a.Core.ReloadCaddyReport(rt, wsID, false)
+	routesApplied = routesApplied || !edgeRunning // an edge that is not running takes them at its next start
 	a.warnExposedPorts(rt, wsID)
 	for _, problem := range links.Sync(links.Runner(a.Run), rt) {
 		if strings.HasPrefix(problem, wsID+"/") || strings.Contains(problem, "="+wsID+"/") {
@@ -472,6 +475,14 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 	if !ok {
 		a.p("\n\033[31m✗ Generation %d failed: a service above did not start (what ran before it keeps running).\033[0m\n", genNumber(gen))
 		return false, nil
+	}
+	if !routesApplied || a.Syncer.StreamFailed {
+		a.p("\n\033[33m⚠ The services run (generation %d), but their routes did not all reach the edge (see above): run `om reload`.\033[0m\n", genNumber(gen))
+		return ok, nil
+	}
+	if len(a.unchecked) > 0 { // started, not confirmed: say that, not "live"
+		a.p("\n\033[33m⚠ Generation %d started, but om could not confirm that %s is running: `om status`.\033[0m\n", genNumber(gen), strings.Join(a.unchecked, ", "))
+		return ok, nil
 	}
 	a.p("\n\033[32m✓ User workloads live (generation %d). Access via: %s\033[0m\n", genNumber(gen), a.BaseURL(wsID+".<service>.localhost"))
 	return ok, nil
@@ -555,7 +566,9 @@ func (a *App) cmdStop(root string, ns Namespace, stopAll bool) error {
 		a.Egress.RenderWorkspace(rt, wsID, map[string]egress.Rule{}, true, nil)
 	}
 	if stopAll {
-		a.Core.Down(rt)
+		if err := a.stopCore(rt); err != nil {
+			return err
+		}
 		a.p("\033[32m✓ Workspace and Global Core stopped.\033[0m\n")
 	} else {
 		a.p("\033[32m✓ User workloads stopped. Dashboard remains live at %s/\033[0m\n", a.BaseURL(""))
@@ -1002,7 +1015,10 @@ func (a *App) cmdDisable(root string, ns Namespace) error {
 	wsID, _ := workspace.WorkspaceID(root)
 	env := a.wsEnv(root, wsID, rt)
 	cf, _ := workspace.FindComposeFile(dir)
-	a.RunIn(workspace.Compose(rt, cf, "down"), dir, env)
+	if r := a.RunIn(workspace.Compose(rt, cf, "down"), dir, env); r.Code != 0 {
+		a.p("\033[31m✗ %s was not stopped, so it is not disabled: %s\033[0m", filepath.Base(dir), lastRunes(py.Strip(r.Stderr+r.Stdout), 300))
+		return Exit(1)
+	}
 	os.WriteFile(filepath.Join(dir, ".omignore"), []byte("disabled by `om disable`; remove with `om enable`\n"), 0o644)
 	a.Syncer.SyncCaddyRoutes(root, rt, true, nil)
 	active := map[string]egress.Rule{}
@@ -1074,8 +1090,11 @@ func (a *App) cmdRemove(root string, ns Namespace) error {
 	if !ns.Bool("yes") && !a.Confirm(question) {
 		return Die("Aborted.")
 	}
-	if r := a.RunIn(workspace.Compose(rt, cf, down...), dir, env); r.Code != 0 && len(down) > 1 {
-		return Die("The volumes could not be deleted, the service is kept:\n%s", py.Strip(r.Stderr))
+	if r := a.RunIn(workspace.Compose(rt, cf, down...), dir, env); r.Code != 0 {
+		if len(down) > 1 {
+			return Die("The volumes could not be deleted, the service is kept:\n%s", py.Strip(r.Stderr))
+		}
+		return Die("%s could not be stopped, so it is kept and nothing is removed (start the engine, or stop it by hand):\n%s", filepath.Base(dir), py.Strip(r.Stderr+r.Stdout))
 	}
 	workspace.HideLocalFiles(root)
 	trash := filepath.Join(root, ".om", "trash", a.Now().Format("20060102-150405"))

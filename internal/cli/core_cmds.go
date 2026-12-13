@@ -65,8 +65,8 @@ func (a *App) cmdCore(ns Namespace) error {
 		a.p("\033[32m✓ Global Core is live: %s/\033[0m", a.BaseURL(""))
 	case "stop":
 		a.p("\033[1m🛑 Stopping Global Core...\033[0m")
-		if _, err := a.Core.Down(rt); err != nil {
-			return Die("%s", err)
+		if err := a.stopCore(rt); err != nil {
+			return err
 		}
 		a.p("\033[32m✓ Global Core stopped.\033[0m")
 	case "restart":
@@ -106,7 +106,9 @@ func (a *App) cmdCore(ns Namespace) error {
 			return Die("%s", err)
 		}
 		if len(removed) == 0 {
-			a.Core.ReloadCaddy(rt, "", false)
+			if applied, edgeRunning := a.Core.ReloadCaddyReport(rt, "", false); !applied && edgeRunning {
+				return Exit(1) // the edge runs and the routes did not reach it: it said why above
+			}
 		}
 	case "watch":
 		return Exit(a.Core.Watch(rt, -1))
@@ -207,6 +209,9 @@ func (a *App) coreHeal(rt string) error {
 		}
 		a.p("%s", done)
 	}
+	if strings.Contains(done, "FAILED to restart") { // the timer's unit then shows as failed, as it should
+		return Exit(1)
+	}
 	return nil
 }
 
@@ -292,4 +297,17 @@ func sortedSet(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// stopCore brings the core down and says plainly when it did not: a failed `compose down` is not "stopped".
+func (a *App) stopCore(rt string) error {
+	ok, err := a.Core.Down(rt)
+	if err != nil {
+		return Die("%s", err)
+	}
+	if !ok {
+		a.p("\033[31m✗ The Global Core was not stopped: `compose down` failed. Run `om doctor`, then try again.\033[0m")
+		return Exit(1)
+	}
+	return nil
 }

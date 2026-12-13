@@ -20,7 +20,8 @@ import (
 // cause of a problem it could have seen. The engine is a stand-in that breaks at the k-th call, for every k a command
 // makes. For each k the properties below must hold. The calls of a command are finite, so this is exhaustive over what
 // om can do, not a sample. It takes minutes, so it runs with OM_PROOF=1 (OM_PROOF_STEP=n tries every n-th call);
-// OM_PROOF_PAIRS=1 fails two neighbouring calls together instead of one.
+// OM_PROOF_PAIRS=d fails two calls together, this one and the one d later (1: neighbours); OM_PROOF_EMPTY=1 makes the
+// engine answer nothing and exit 0 instead of failing.
 //
 //	honest   om says it worked only if every declared service is running afterwards (the engine's own facts)
 //	evidence when it did not work, om says so and prints what it saw
@@ -43,6 +44,7 @@ type proofState struct {
 }
 
 type proofRun struct {
+	trusts  bool     // the command takes the engine at its word: an exit 0 that did nothing is not caught (stated in ADR 0011)
 	extra   []string // more environment for the next runs
 	t       *testing.T
 	out     string // the scratch folder everything lives in
@@ -61,7 +63,11 @@ func (p *proofRun) env(failAt string) []string {
 		"XDG_STATE_HOME="+filepath.Join(p.out, "home", ".local", "state"), "XDG_RUNTIME_DIR="+p.runtime, "OM_UPDATE_CHECK=off",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_DISCOVERY_ACROSS_FILESYSTEM=1")
 	if failAt != "" {
-		e = append(e, "FAKE_FAIL_AT="+failAt)
+		if os.Getenv("OM_PROOF_EMPTY") != "" { // the engine answers nothing and exits 0, instead of failing
+			e = append(e, "FAKE_EMPTY_AT="+failAt)
+		} else {
+			e = append(e, "FAKE_FAIL_AT="+failAt)
+		}
 	}
 	e = append(e, p.extra...)
 	return e
@@ -237,8 +243,12 @@ func (p *proofRun) sweep(base string, args []string, check verdict) {
 			t.Logf("before call %d: %s", k, strings.Join(names, " "))
 		}
 		at := strconv.Itoa(k)
-		if os.Getenv("OM_PROOF_PAIRS") != "" { // two calls failing together: this one and the next
-			at += "," + strconv.Itoa(k+1)
+		if v := os.Getenv("OM_PROOF_PAIRS"); v != "" { // two calls failing together: this one and the one d later
+			d, _ := strconv.Atoi(v)
+			if d < 1 {
+				d = 1
+			}
+			at += "," + strconv.Itoa(k+d)
 		}
 		out, code := p.om(at, args...)
 		if code == 0 {
@@ -266,7 +276,10 @@ func (p *proofRun) sweep(base string, args []string, check verdict) {
 			}
 			t.Logf("last calls:\n%s\n%s", strings.Join(lines, "\n"), out)
 		}
-		prop, why := check(code, out, s)
+		prop, why := "", ""
+		if !(p.trusts && os.Getenv("OM_PROOF_EMPTY") != "") {
+			prop, why = check(code, out, s)
+		}
 		if prop == "" {
 			if c := s.Containers["bystander"]; c == nil || c.State != "running" || s.Networks["bystander_net"] == nil {
 				prop, why = "scope", "the bystander container or network was touched"
@@ -310,6 +323,9 @@ func TestProofStartAtEveryCallPoint(t *testing.T) {
 		if code != 0 {
 			return "", ""
 		}
+		if strings.Contains(out, "✓ User workloads live") && strings.Contains(out, "✗") { // live said above a failure
+			return "honest", "om said the workloads are live and printed a failure"
+		}
 		var down []string
 		for n := range want { // honest: exit 0 only if every declared service is running
 			if c := s.Containers[n]; c == nil || c.State != "running" {
@@ -317,7 +333,9 @@ func TestProofStartAtEveryCallPoint(t *testing.T) {
 			}
 		}
 		sort.Strings(down)
-		if len(down) > 0 {
+		// a silent engine: om may say less than the truth ("could not confirm"), never "live"
+		said := strings.Contains(out, "could not confirm") && !strings.Contains(out, "User workloads live")
+		if len(down) > 0 && !said {
 			return "honest", "om exited 0 but " + strings.Join(down, ", ") + " is not running"
 		}
 		return "", ""
@@ -586,6 +604,7 @@ func (p *proofRun) withData() {
 // cannot be done leaves the services as they were.
 func TestProofRestoreAtEveryCallPoint(t *testing.T) {
 	p := newProof(t)
+	p.trusts = true // a silent engine is believed here: see the limit in ADR 0011
 	p.workspace()
 	p.withData()
 	if out, code := p.om("", "start"); code != 0 {
@@ -908,4 +927,249 @@ func TestProofASyncOfWhatIsSyncedDisturbsNothing(t *testing.T) {
 		}
 		return "", ""
 	})
+}
+
+// coreNames is the core's containers (om_*) that are running.
+func (p *proofRun) coreNames() map[string]bool {
+	m := map[string]bool{}
+	for n, c := range p.readState().Containers {
+		if strings.HasPrefix(n, "om_") && c.State == "running" {
+			m[n] = true
+		}
+	}
+	return m
+}
+
+// Honest and scoped for every `om core` command that changes the engine: exit 0 only if the core is in the state the
+// command names (running, or stopped), and the workspace's own containers are never recreated or stopped by it.
+func TestProofCoreCommandsAtEveryCallPoint(t *testing.T) {
+	type tc struct {
+		name    string
+		args    []string
+		stopped bool // start from a core that is stopped
+		down    bool // exit 0 means the core is stopped
+		same    bool // the core's containers keep their ids (nothing is recreated)
+	}
+	for _, c := range []tc{
+		{name: "start from running", args: []string{"core", "start"}},
+		{name: "start from stopped", args: []string{"core", "start"}, stopped: true},
+		{name: "stop", args: []string{"core", "stop"}, down: true},
+		{name: "restart", args: []string{"core", "restart"}},
+		{name: "reload", args: []string{"core", "reload"}, same: true},
+		{name: "update", args: []string{"core", "update"}},
+		{name: "heal", args: []string{"core", "heal"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newProof(t)
+			p.trusts = true // a silent engine is believed here: see the limit in ADR 0011
+			p.workspace()
+			if out, code := p.om("", "start"); code != 0 {
+				t.Fatalf("start (exit %d):\n%s", code, out)
+			}
+			up := p.coreNames()
+			if len(up) < 2 {
+				t.Fatalf("the core should be running after start: %v", up)
+			}
+			if c.stopped {
+				if out, code := p.om("", "core", "stop"); code != 0 {
+					t.Fatalf("core stop (exit %d):\n%s", code, out)
+				}
+			}
+			ws := p.ids()
+			coreIDs := map[string]string{}
+			for n, cc := range p.readState().Containers {
+				if strings.HasPrefix(n, "om_") {
+					coreIDs[n] = cc.ID
+				}
+			}
+			base := p.snapshot()
+			p.sweep(base, c.args, func(code int, out string, s proofState) (string, string) {
+				got := p.ids()
+				for n, v := range ws { // scope: the workspace's own containers are not the core command's to touch
+					if got[n] != v {
+						return "scope", fmt.Sprintf("%s was %s and is now %s", n, v, got[n])
+					}
+				}
+				if code != 0 {
+					return "", ""
+				}
+				if strings.Contains(out, "✗") { // a failure printed above an exit 0
+					return "honest", "om printed a failure and still exited 0"
+				}
+				for n := range up {
+					r := s.Containers[n] != nil && s.Containers[n].State == "running"
+					if c.down && r {
+						return "honest", "om exited 0 but " + n + " is still running"
+					}
+					if !c.down && !r {
+						return "honest", "om exited 0 but " + n + " is not running"
+					}
+					if c.same && s.Containers[n] != nil && s.Containers[n].ID != coreIDs[n] {
+						return "scope", n + " was recreated by a command that only reloads routes"
+					}
+				}
+				return "", ""
+			})
+		})
+	}
+}
+
+// Honest for `om reload`: exit 0 only if no failure was printed (the routes reached the edge), and nothing is recreated.
+func TestProofReloadAtEveryCallPoint(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	if out, code := p.om("", "start"); code != 0 {
+		t.Fatalf("start (exit %d):\n%s", code, out)
+	}
+	want := p.ids()
+	base := p.snapshot()
+	p.sweep(base, []string{"reload"}, func(code int, out string, s proofState) (string, string) {
+		for n, v := range p.ids() {
+			if want[n] != v {
+				return "scope", fmt.Sprintf("%s was %s and is now %s: a reload recreated it", n, want[n], v)
+			}
+		}
+		if code == 0 && strings.Contains(out, "✗") {
+			return "honest", "om printed a failure and still exited 0"
+		}
+		return "", ""
+	})
+}
+
+// runningWith says whether a workspace container whose name contains sub is running.
+func runningWith(s proofState, sub string) bool {
+	for n, c := range s.Containers {
+		if strings.Contains(n, sub) && !strings.HasPrefix(n, "om_") && n != "bystander" && c.State == "running" {
+			return true
+		}
+	}
+	return false
+}
+
+// Honest and scoped for the commands that stop, start or remove part of a workspace, or the whole of it.
+func TestProofWorkspaceCommandsAtEveryCallPoint(t *testing.T) {
+	type tc struct {
+		name string
+		pre  [][]string // healthy commands that bring the base state
+		args []string
+		data bool // a service with data in the workspace
+		// ok is the verdict for an exit 0 (the properties the command promises); others is what must not change
+		ok     func(s proofState, out string) string
+		others []string // service names whose containers keep their ids
+	}
+	web := func(want bool) func(proofState, string) string {
+		return func(s proofState, out string) string {
+			if runningWith(s, "web") != want {
+				return fmt.Sprintf("om exited 0 but web running is %v", !want)
+			}
+			return ""
+		}
+	}
+	for _, c := range []tc{
+		{name: "disable", args: []string{"disable", "web"}, ok: web(false), others: []string{"worker"}},
+		{name: "enable", pre: [][]string{{"disable", "web"}}, args: []string{"enable", "web"}, ok: web(true), others: []string{"worker"}},
+		{name: "remove", args: []string{"remove", "worker", "--yes"}, ok: func(s proofState, out string) string {
+			if runningWith(s, "worker") {
+				return "om exited 0 but worker is still running"
+			}
+			return ""
+		}, others: []string{"web"}},
+		{name: "down", args: []string{"down"}, ok: func(s proofState, out string) string {
+			for n, cc := range s.Containers {
+				if n != "bystander" && cc.State == "running" {
+					return "om exited 0 but " + n + " is still running"
+				}
+			}
+			return ""
+		}},
+		{name: "stop all", args: []string{"stop", "--all"}, ok: func(s proofState, out string) string {
+			for n, cc := range s.Containers {
+				if n != "bystander" && cc.State == "running" {
+					return "om exited 0 but " + n + " is still running"
+				}
+			}
+			return ""
+		}},
+		{name: "network harden", args: []string{"network", "harden"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string {
+			if !runningWith(s, "web") || !runningWith(s, "worker") {
+				return "om exited 0 but a service is not running"
+			}
+			return ""
+		}},
+		{name: "edit", args: []string{"edit", "web", "--desc", "changed"}, others: []string{"worker"}, ok: web(true)},
+		{name: "egress apply", args: []string{"egress", "apply"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string {
+			if !runningWith(s, "web") || !runningWith(s, "worker") {
+				return "om exited 0 but a service is not running"
+			}
+			return ""
+		}},
+		{name: "deinit", args: []string{"deinit", "--yes"}, ok: func(s proofState, out string) string {
+			for n, cc := range s.Containers {
+				if n != "bystander" && !strings.HasPrefix(n, "om_") && cc.State == "running" {
+					return "om exited 0 but " + n + " is still running"
+				}
+			}
+			if s.Networks["demo_net"] != nil && !strings.Contains(out, "demo_net") { // kept is fine when om says so
+				return "om exited 0 and the workspace network demo_net is still there, and om did not say so"
+			}
+			return ""
+		}},
+		{name: "rename", args: []string{"rename", "demo2", "--yes"}, ok: func(s proofState, out string) string {
+			if !runningWith(s, "web") || !runningWith(s, "worker") {
+				return "om exited 0 but a service is not running"
+			}
+			return ""
+		}},
+		{name: "backup", data: true, args: []string{"backup"}, ok: func(s proofState, out string) string {
+			if !regexp.MustCompile(`Backup \d{8}T\d{6}Z`).MatchString(out) {
+				return "om exited 0 and did not name the backup"
+			}
+			return ""
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newProof(t)
+			p.trusts = true // a silent engine is believed here: see the limit in ADR 0011
+			p.workspace()
+			if c.data {
+				p.withData()
+			}
+			if out, code := p.om("", "start"); code != 0 {
+				t.Fatalf("start (exit %d):\n%s", code, out)
+			}
+			for _, pre := range c.pre {
+				if out, code := p.om("", pre...); code != 0 {
+					t.Fatalf("%v (exit %d):\n%s", pre, code, out)
+				}
+			}
+			before := p.readState()
+			base := p.snapshot()
+			p.sweep(base, c.args, func(code int, out string, s proofState) (string, string) {
+				for n, v := range before.Containers {
+					for _, o := range c.others {
+						if strings.Contains(n, o) && !strings.HasPrefix(n, "om_") {
+							if now := s.Containers[n]; now == nil || now.ID != v.ID || now.State != v.State {
+								return "scope", n + " was touched by a command that was not about it"
+							}
+						}
+					}
+				}
+				if c.data && code != 0 { // a failed backup never leaves a service stopped
+					for n, v := range before.Containers {
+						if v.State == "running" && !strings.HasPrefix(n, "om_") && n != "bystander" {
+							if now := s.Containers[n]; now == nil || now.State != "running" {
+								return "scope", n + " was left stopped by a backup that failed"
+							}
+						}
+					}
+				}
+				if code == 0 {
+					if why := c.ok(s, out); why != "" {
+						return "honest", why
+					}
+				}
+				return "", ""
+			})
+		})
+	}
 }

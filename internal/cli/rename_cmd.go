@@ -212,9 +212,11 @@ func (a *App) cmdRename(root string, ns Namespace) error {
 	a.forgetWorkspace(rt, old, false)
 
 	a.p("\033[32m✓ Renamed %s to %s.\033[0m", old, id)
+	notStarted := false
 	if wasRunning {
 		if ok, err := a.startWorkspace(root, "", false, "start"); err != nil || !ok {
 			a.p("  \033[33m⚠ It did not start: see above, then run `om start`.\033[0m")
+			notStarted = true
 		}
 	}
 	a.p("  Commit the change: git add .om/config.json && git commit")
@@ -230,6 +232,9 @@ func (a *App) cmdRename(root string, ns Namespace) error {
 	}
 	if len(backup.List(a.backupBase(), old)) > 0 {
 		a.p("  Backups made as %s stay in %s and restore only under that name.", old, filepath.Join(a.backupBase(), old))
+	}
+	if notStarted { // renamed, but what was running is not: a script must be able to tell
+		return Exit(1)
 	}
 	return nil
 }

@@ -1201,7 +1201,7 @@ $ om reload
   ✗ Stream config validation failed: HAProxy engine validation error: Cannot connect to Podman: the engine is not running
   ✗ Stream config validation failed: HAProxy engine validation error: Cannot connect to Podman: the engine is not running
 ℹ Edge proxy is not running; routes apply on next `om core start`.
-rc=0
+rc=1
 $ om doctor
 
 om doctor  (om 1.0.0, podman)

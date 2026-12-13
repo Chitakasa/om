@@ -200,7 +200,9 @@ func (a *App) cmdUninstall(ns Namespace) error {
 	if !ns.Bool("yes") && !a.Confirm("Stop the Global Core and uninstall om? (workspaces are not touched)") {
 		return Die("Aborted.")
 	}
-	a.Core.Down(rt)
+	if err := a.stopCore(rt); err != nil { // nothing is removed while the core still runs
+		return err
+	}
 	a.Sched.AutosyncDisable()
 	a.Sched.BootDisable()
 	home, _ := os.UserHomeDir()
