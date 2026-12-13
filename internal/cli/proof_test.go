@@ -466,7 +466,7 @@ func TestProofCommandsThatReadChangeNothing(t *testing.T) {
 		return strings.Join(names, " ")
 	}
 	before := snapshot()
-	for _, args := range [][]string{{"status"}, {"status", "--json"}, {"ports"}, {"routes"}, {"logs", "web"}, {"core", "status"}, {"doctor"}, {"check"}, {"secrets", "list"}, {"policy", "check"}, {"labels"}} {
+	for _, args := range [][]string{{"status"}, {"status", "--json"}, {"ports"}, {"routes"}, {"logs", "web"}, {"core", "status"}, {"doctor"}, {"check"}, {"secrets", "list"}, {"policy", "check"}, {"labels"}, {"list"}, {"scripts"}, {"catalog"}, {"drift"}, {"log"}, {"fsck"}, {"scan"}, {"exposure"}, {"links"}, {"shell", "web", "true"}, {"network"}, {"public", "status"}, {"auth", "status"}, {"preview", "list"}, {"undeinit", "--list"}} {
 		p.om("", args...)
 		if after := snapshot(); after != before {
 			t.Errorf("om %s changed the engine:\nbefore %s\nafter  %s", strings.Join(args, " "), before, after)
@@ -1049,10 +1049,11 @@ func runningWith(s proofState, sub string) bool {
 // Honest and scoped for the commands that stop, start or remove part of a workspace, or the whole of it.
 func TestProofWorkspaceCommandsAtEveryCallPoint(t *testing.T) {
 	type tc struct {
-		name string
-		pre  [][]string // healthy commands that bring the base state
-		args []string
-		data bool // a service with data in the workspace
+		name   string
+		pre    [][]string // healthy commands that bring the base state
+		args   []string
+		data   bool   // a service with data in the workspace
+		branch string // a git branch to make first (for a preview)
 		// ok is the verdict for an exit 0 (the properties the command promises); others is what must not change
 		ok     func(s proofState, out string) string
 		others []string // service names whose containers keep their ids
@@ -1097,7 +1098,7 @@ func TestProofWorkspaceCommandsAtEveryCallPoint(t *testing.T) {
 			return ""
 		}},
 		{name: "edit", args: []string{"edit", "web", "--desc", "changed"}, others: []string{"worker"}, ok: web(true)},
-		{name: "egress apply", args: []string{"egress", "apply"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string {
+		{name: "egress apply", args: []string{"egress", "--apply"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string {
 			if !runningWith(s, "web") || !runningWith(s, "worker") {
 				return "om exited 0 but a service is not running"
 			}
@@ -1120,6 +1121,36 @@ func TestProofWorkspaceCommandsAtEveryCallPoint(t *testing.T) {
 			}
 			return ""
 		}},
+		{name: "restart one service", args: []string{"restart", "web"}, ok: web(true), others: []string{"worker"}},
+		{name: "restart with build", args: []string{"restart", "--build", "web"}, ok: web(true), others: []string{"worker"}},
+		{name: "dev", args: []string{"dev", "web"}, ok: web(true), others: []string{"worker"}},
+		{name: "lock", args: []string{"lock"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string { return "" }},
+		{name: "prune", args: []string{"prune", "-y"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string {
+			if !runningWith(s, "web") || !runningWith(s, "worker") {
+				return "om exited 0 but a service is not running"
+			}
+			return ""
+		}},
+		{name: "public enable", args: []string{"public", "enable"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string { return "" }},
+		{name: "auth off", args: []string{"auth", "off"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string { return "" }},
+		{name: "preview start", branch: "feature", args: []string{"preview", "feature"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string {
+			if c := s.Containers["demo--feature_web"]; c == nil || c.State != "running" {
+				return "om exited 0 but the preview's web is not running"
+			}
+			return ""
+		}},
+		{name: "preview rm", branch: "feature", pre: [][]string{{"preview", "feature"}}, args: []string{"preview", "rm", "feature"}, others: []string{"demo_worker", "demo_web"}, ok: func(s proofState, out string) string {
+			if c := s.Containers["demo--feature_web"]; c != nil && c.State == "running" {
+				return "om exited 0 but the preview is still running"
+			}
+			return ""
+		}},
+		{name: "add project", args: []string{"add", "proj", "--project"}, others: []string{"web", "worker"}, ok: func(s proofState, out string) string {
+			if !strings.Contains(out, "Scaffolded") {
+				return "om exited 0 and did not say it made the project"
+			}
+			return ""
+		}},
 		{name: "backup", data: true, args: []string{"backup"}, ok: func(s proofState, out string) string {
 			if !regexp.MustCompile(`Backup \d{8}T\d{6}Z`).MatchString(out) {
 				return "om exited 0 and did not name the backup"
@@ -1133,6 +1164,9 @@ func TestProofWorkspaceCommandsAtEveryCallPoint(t *testing.T) {
 			p.workspace()
 			if c.data {
 				p.withData()
+			}
+			if c.branch != "" {
+				p.sh(filepath.Join(p.out, "ws"), "git", "branch", c.branch)
 			}
 			if out, code := p.om("", "start"); code != 0 {
 				t.Fatalf("start (exit %d):\n%s", code, out)

@@ -60,7 +60,15 @@ func (a *App) removePreview(origin, pid, path, branch, rt string) error {
 		ts := workspace.DiscoverComposeDirs(path, "")
 		for i := len(ts) - 1; i >= 0; i-- {
 			cf, _ := workspace.FindComposeFile(ts[i].Dir)
-			a.RunIn(workspace.Compose(rt, cf, "down", "-v"), ts[i].Dir, env)
+			if r := a.RunIn(workspace.Compose(rt, cf, "down", "-v"), ts[i].Dir, env); r.Code != 0 {
+				// nothing is deleted while a container may still run: its compose file is what om stops it with
+				why := py.Strip(r.Stderr)
+				if why == "" {
+					why = py.Strip(r.Stdout)
+				}
+				a.p("\033[31m✗ Preview %s was not removed: %s could not be stopped (%s). Nothing was deleted; try again.\033[0m", pid, filepath.Base(ts[i].Dir), lastRunes(why, 200))
+				return Exit(1)
+			}
 		}
 	}
 	a.Age.Wipe(pid)

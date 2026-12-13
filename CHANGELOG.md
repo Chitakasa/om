@@ -7,6 +7,14 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Every command is in the proof (2026-12-13)
+- `om preview rm` keeps the preview and says so when its containers could not be stopped, instead of deleting the
+  worktree under a running container.
+- The proof covers `restart <service>`, `dev`, `lock`, `prune`, `public`, `auth`, `add`, `egress --apply`, `preview` and more,
+  and a test fails for a command that is not classed in `docs/adr/0011-the-proof.md`. The commands that change the host,
+  not the engine (`autosync`, `boot`, `schedule`, `firewall`, `setup`, `upgrade`, `uninstall`, `script`, `run`) and `secrets` are
+  named there as not covered.
+
 ### More of the proof: the core and the workspace commands (2026-12-13)
 - `om core stop`, `om stop --all`, `om down` and `om uninstall` say "was not stopped" and exit 1 when `compose down` fails;
   `uninstall` then removes nothing.

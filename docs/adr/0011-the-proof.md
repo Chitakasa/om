@@ -49,12 +49,16 @@ promises are checked against a real engine before a release.
 | `reload` | 1, 2, 3 (ids unchanged) | exit 0 after a failed route reload or a stream config that did not validate; `start` said "✓ live" in the same cases and when it could not confirm a service ran |
 | `disable`, `enable`, `remove` | 1, 2, 3 | `disable` wrote its marker when the service had not stopped; `remove` moved the folder to the trash while the container ran |
 | `down`, `stop --all`, `network harden`, `edit`, `egress apply`, `deinit`, `rename`, `backup` | 1, 2, 3 (a failed backup never leaves services stopped; `rename` names what did not start again) | `network harden` stopped the workspace and recreated its network when the engine could not read it; `rename` exited 0 when the restart after it failed |
-| `status`, `ports`, `routes`, `logs`, `core status`, `doctor`, `check`, `secrets list`, `policy check`, `labels` | 2 (nothing changes) | none |
+| `restart <service>` (with and without `--build`), `dev`, `lock`, `prune`, `public`, `auth`, `add`, `egress --apply`, `preview start` | 1, 2, 3 (the other services keep their containers) | none |
+| `preview rm` | 1, 2, 3 | a failed `compose down -v` was ignored, then the worktree was deleted: a running container with no compose file left to stop it |
+| `status`, `ports`, `routes`, `logs`, `core status`, `doctor`, `check`, `secrets list`, `policy check`, `labels`, `list`, `scripts`, `catalog`, `drift`, `log`, `fsck`, `scan`, `exposure`, `links`, `shell`, `network` (the view) | 2 (nothing changes) | none |
 
 Not covered: promise 5 (idempotent) for `rollback`, `restore` and `update` (each changes what it runs by its
-nature), the exit-0-that-did-nothing limit above, and any command not listed (`lock`, `run`, `preview`, `autosync`,
-`boot`, `firewall`, `add --start` and the panel's own commands are not in the table). Nothing in om or its docs may claim
-more than this table.
+nature); the exit-0-that-did-nothing limit above; `secrets` (it needs a terminal and the tools image, and was run only
+on a real engine); and the commands that change the machine, not the engine: `script`, `run`, `autosync`, `firewall`,
+`schedule`, `boot`, `setup`, `upgrade`, `uninstall` (they call systemd, nft, sudo and the file system, which the stand-in
+engine does not break). `TestEveryCommandIsInTheProof` fails for a command that is in none of these lists. Nothing in om or
+its docs may claim more than this table.
 
 ## Consequences
 
