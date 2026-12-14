@@ -18,6 +18,7 @@ import (
 
 	"github.com/Chitakasa/om/internal/cli"
 	"github.com/Chitakasa/om/internal/dashboard"
+	"github.com/Chitakasa/om/internal/policy"
 	"github.com/Chitakasa/om/internal/scaffold"
 	"github.com/Chitakasa/om/internal/settings"
 	"github.com/Chitakasa/om/internal/state"
@@ -575,15 +576,16 @@ func TestTheChecklistHasAPlaceForEveryCase(t *testing.T) {
 	}
 	sec := doc[i:]
 	sections := map[string]bool{}
-	for _, m := range regexp.MustCompile(`(?m)^### ([A-H])\. `).FindAllStringSubmatch(sec, -1) {
+	for _, m := range regexp.MustCompile(`(?m)^### ([A-I])\. `).FindAllStringSubmatch(sec, -1) {
 		sections[m[1]] = true
 	}
-	if len(sections) != 8 {
-		t.Fatalf("section 10 should have the categories A to H, found %d", len(sections))
+	if len(sections) != 9 {
+		t.Fatalf("section 10 should have the categories A to I, found %d", len(sections))
 	}
 	status := regexp.MustCompile(`^(built|partly|planned|open|unverified|no)\b`)
 	var kind string
 	rows := map[string]int{}
+	refusals := ""
 	for _, line := range strings.Split(sec, "\n") {
 		if !strings.HasPrefix(line, "|") {
 			kind = ""
@@ -594,16 +596,24 @@ func TestTheChecklistHasAPlaceForEveryCase(t *testing.T) {
 			cells[k] = strings.TrimSpace(cells[k])
 		}
 		switch {
-		case cells[0] == "Case" || cells[0] == "Resource" || cells[0] == "Actor":
+		case cells[0] == "Case" || cells[0] == "Resource" || cells[0] == "Actor" || cells[0] == "Refusal":
 			kind = cells[0]
 			if kind == "Case" && (len(cells) < 3 || cells[1] != "Status") {
 				t.Errorf("a table of cases needs the columns Case, Status, Exit test: %q", line)
 			}
 		case strings.HasPrefix(cells[0], "---"), kind == "":
+		case kind == "Refusal":
+			rows[kind]++
+			refusals += cells[0] + "\n"
+			if len(cells) != 3 || cells[1] == "" || cells[2] == "" || strings.EqualFold(cells[2], "none") {
+				t.Errorf("section 10: the refusal %q needs a reason and a way forward: %q", cells[0], cells[1:])
+			}
 		case kind == "Case":
 			rows[kind]++
 			if len(cells) < 3 || !status.MatchString(cells[1]) {
 				t.Errorf("section 10: %q has no status (built, partly, planned, open, unverified, no): %q", cells[0], cells[1:])
+			} else if strings.HasPrefix(cells[1], "no") && len(strings.TrimSpace(strings.TrimPrefix(cells[1], "no"))) < 4 {
+				t.Errorf("section 10: %q is marked no without a reason", cells[0])
 			}
 		default:
 			rows[kind]++
@@ -618,7 +628,12 @@ func TestTheChecklistHasAPlaceForEveryCase(t *testing.T) {
 			}
 		}
 	}
-	if rows["Case"] < 40 || rows["Resource"] < 15 || rows["Actor"] < 10 {
+	for _, r := range append(append([]string{}, policy.Waivable...), policy.Laws...) {
+		if !strings.Contains(refusals, "`"+r+"`") {
+			t.Errorf("section 10 (I) has no row for the rule %q, which the code enforces", r)
+		}
+	}
+	if rows["Case"] < 40 || rows["Resource"] < 15 || rows["Actor"] < 10 || rows["Refusal"] < 12 {
 		t.Errorf("section 10 has too few rows to be the checklist: %v", rows)
 	}
 }

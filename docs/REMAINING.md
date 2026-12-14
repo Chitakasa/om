@@ -539,6 +539,31 @@ A threat model document (who, what they want, what stops them) is written before
 | Several users on one machine | unverified (section 8) | two accounts, two cores, no interference |
 | Watching what is happening (status, logs, dashboard) | built | the dashboard shows what the CLI shows |
 
+### I. Refusals on purpose: every rule om enforces, with its reason and the way forward
+
+A bug in om is forgiven when it is found and fixed. A refusal written into the code is not a bug, so it must justify
+itself: each one below says why it exists and what a user does instead, and a refusal with no way forward is a defect in
+the design, to be fixed before the release that claims to cover that case. A test fails when a law or a rule exists in
+the code without a row here (`policy.Laws`, `policy.Waivable`), or when a row has no reason or no way forward.
+
+| Refusal | Why | The way forward |
+|---|---|---|
+| `privileged` (law) | root on the host from inside the container | ask for only what is needed: `caps` for one capability, `devices` for one device |
+| `ports` (law) | a published host port skips the front door, the scope and the firewall | web names by label; raw TCP with `om.tcp`; UDP and ranges with `om.udp` (section 9, planned) |
+| `core-names` (law) | the names starting `om_` belong to the core containers | any other `container_name`, or none |
+| `om-state` (law) | an engine socket or om's own folders hand over every workspace | none needed by a workload; tools that need an engine socket use the core's socket guard (section C) |
+| `host-namespace` | the container shares the host's network, processes or hostname and loses its isolation | waive for one service in a signed, reviewed `om.policy.allow`; a UDP workload does not need it once section 9 is built |
+| `caps` | a capability beyond the engine's default set | waive for the one service that needs it, by name |
+| `devices` | a host device handed to a container | waive for one service; a narrow per-device rule is planned (section A) |
+| `unconfined` | switches off seccomp, AppArmor or SELinux for a container | waive for one service, with the reason in a comment |
+| `mounts` | a sensitive host folder (home dot-folders, system paths, removable media) inside a container | mount a narrower sub-folder, read-only, or waive for one service |
+| `networks` | joining another stack's network breaks the workspace's boundary | put both services in one workspace, or waive for one service |
+| `egress`, `egress-caps` | direct internet access with raw-socket power would bypass the egress proxy | list the hosts with `om.egress`, or `om.egress=learn` with a comment saying why |
+| Raw ports beyond one TCP port per service | the stream tier routes TCP only, one port per service (ADR 0005) | section 9 builds lists, ranges and UDP |
+| More than 200 stream ports in one core | the stream block is `OM_STREAM_PORT_BASE` plus 200 slots | a slot is freed when its service is removed; section 9 sizes the block to what is needed |
+| `om sync` on a folder that is not a git repository, and no signed deploy or rollback there | signatures and rollback are built on git commits | the folder runs as local-only with a plain notice; it is backed up as data; `git init` is the user's choice, never om's |
+| A rootful engine | om's isolation rests on rootless | use rootless Podman |
+
 ### What this checklist promises, and what it does not
 
 It promises, and a test enforces, that **no case is unplaced**: every resource, every step of a workload's life, every
