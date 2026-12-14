@@ -3,6 +3,8 @@ package egress
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -46,7 +48,23 @@ func serviceOverride(svc string, svcDict map[string]any, url, ip, netKey string,
 		merged := MergeJavaProxyOpts(existingJavaOptions(svcDict), Container, Port, strings.Join(local, "|"))
 		lines = append(lines, "      JAVA_TOOL_OPTIONS: "+py.JSONString(merged))
 	}
-	return append(lines, "    networks:", "      "+netKey+":", "        ipv4_address: "+py.JSONString(ip))
+	lines = append(lines, "    networks:", "      "+netKey+":", "        ipv4_address: "+py.JSONString(ip))
+	if mac := macFor(ip); mac != "" {
+		lines = append(lines, "        mac_address: "+py.JSONString(mac))
+	}
+	return lines
+}
+
+// macFor is the hardware address a service gets with its fixed address: when its container is recreated it comes back
+// as the same host on the network, so the router's table of neighbours is still right. A new address with the old one
+// kept (the engine hands out random ones) left the edge unable to reach the service for several seconds after a start.
+func macFor(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || !a.Is4() {
+		return ""
+	}
+	b := a.As4()
+	return fmt.Sprintf("02:00:%02x:%02x:%02x:%02x", b[0], b[1], b[2], b[3])
 }
 
 // applyLearnLabel gives a service in learn or audit mode its record, with the TTL from its label (audit never

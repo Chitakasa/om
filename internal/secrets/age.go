@@ -200,6 +200,9 @@ func (a *Age) Encrypt(runtime, root string, plaintext []byte) ([]byte, error) {
 	if code != 0 {
 		return nil, fmt.Errorf("age failed: %s", lastRunes(py.Strip(errText), 200))
 	}
+	if len(out) == 0 { // an engine that said "done" and gave nothing back: an empty file would be stored as the secret
+		return nil, fmt.Errorf("age gave nothing back: the secret was not encrypted")
+	}
 	return out, nil
 }
 
@@ -219,8 +222,11 @@ func (a *Age) Decrypt(runtime, path, sshKey string) ([]byte, error) {
 		var code int
 		var out []byte
 		code, out, errText = a.age(runtime, []string{"age", "--decrypt", "-i", "/key", "/in"}, nil, mount{key, "/key"}, mount{path, "/in"})
-		if code == 0 {
+		if code == 0 && len(out) > 0 { // no secret is empty (om refuses an empty value): nothing back is no answer
 			return out, nil
+		}
+		if code == 0 {
+			errText = "age gave nothing back"
 		}
 	}
 	return nil, fmt.Errorf("cannot decrypt %s: this machine is not a recipient yet — run `om secrets init` here and commit,"+

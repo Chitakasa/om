@@ -1,0 +1,17 @@
+services:
+  noport:
+    container_name: ${WORKSPACE_ID:-rt}_noport
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["exec sleep 100000"]
+    labels:
+      - "workspace.id=${WORKSPACE_ID:-rt}"
+      - "dashboard.web=false"
+    networks:
+      - default
+
+networks:
+  default:
+    name: ${WORKSPACE_NET:-rt_net}
+    external: true

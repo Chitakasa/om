@@ -19,6 +19,7 @@ import (
 	"github.com/Chitakasa/om/internal/network"
 	"github.com/Chitakasa/om/internal/policy"
 	"github.com/Chitakasa/om/internal/py"
+	"github.com/Chitakasa/om/internal/routes"
 	"github.com/Chitakasa/om/internal/secrets"
 	"github.com/Chitakasa/om/internal/workspace"
 )
@@ -127,6 +128,80 @@ func (a *App) isolateProjects(rt, wsID, root string, targets []workspace.Project
 		}
 	}
 	return iso
+}
+
+// folderChecks looks at what the compose file of each folder would do inside the workspace's one compose project, before
+// anything starts. A service name an earlier folder already uses is refused: compose would take it for the same service
+// and replace the other folder's container, so the second start would stop the first without a word. A web folder
+// with no container named <ws>_<folder> gets a warning: the edge routes to that name, so nothing could reach it.
+func (a *App) folderChecks(rt, wsID, root string, env []string, targets []workspace.Project, configs map[string]composeResult) (map[string]bool, map[string]map[string]any) {
+	refused := map[string]bool{}
+	extra := map[string]map[string]any{}   // the other folders' configs, read here: the routes need them too
+	owner := map[string]string{}           // service name -> the first folder that declares it
+	clash := map[string][]string{}         // folder -> its service names an earlier folder has
+	others := map[string]map[string]bool{} // folder -> the earlier folders
+	var order []string
+	for _, t := range workspace.DiscoverComposeDirs(root, "") {
+		c, have := configs[t.Dir]
+		if !have {
+			cf, _ := workspace.FindComposeFile(t.Dir)
+			c = a.composeConfig(rt, cf, env)
+			if c.cfg != nil {
+				extra[t.Dir] = c.cfg
+			}
+		}
+		svcs, _ := c.cfg["services"].(map[string]any)
+		names := make([]string, 0, len(svcs))
+		for n := range svcs {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			if first, taken := owner[n]; taken && first != t.Dir {
+				if _, mine := configs[t.Dir]; mine {
+					if len(clash[t.Dir]) == 0 {
+						order = append(order, t.Dir)
+						others[t.Dir] = map[string]bool{}
+					}
+					clash[t.Dir] = append(clash[t.Dir], n)
+					others[t.Dir][filepath.Base(first)] = true
+				}
+				continue
+			}
+			owner[n] = t.Dir
+		}
+	}
+	for _, dir := range order {
+		refused[dir] = true
+		what := fmt.Sprintf("the service name %q is", clash[dir][0])
+		if len(clash[dir]) > 1 {
+			what = `the service names "` + strings.Join(clash[dir], `", "`) + `" are`
+		}
+		a.p("  \033[31m✗ %s: %s also used in %s. The folders of a workspace share one compose project, so\n    starting this one would replace the other's container. Rename one of them. Not started.\033[0m",
+			filepath.Base(dir), what, strings.Join(sortedSet(others[dir]), ", "))
+	}
+	for _, t := range targets {
+		c := configs[t.Dir]
+		if refused[t.Dir] || len(c.cfg) == 0 {
+			continue
+		}
+		sname := filepath.Base(t.Dir)
+		if _, _, noWeb, _ := routes.ConfigMeta(c.cfg, sname); noWeb {
+			continue
+		}
+		svcs, _ := c.cfg["services"].(map[string]any)
+		found := false
+		for _, v := range svcs {
+			svc, _ := v.(map[string]any)
+			if cn, _ := svc["container_name"].(string); cn == wsID+"_"+sname {
+				found = true
+			}
+		}
+		if len(svcs) > 0 && !found {
+			a.p("  \033[33m⚠ %s: no service is named %s_%s, which is where its web address points, so nothing can reach it.\n    Add `container_name: ${WORKSPACE_ID}_%s` to its web service, or `dashboard.web=false` if it has no web page.\033[0m", sname, wsID, sname, sname)
+		}
+	}
+	return refused, extra
 }
 
 // renderEgress writes the proxy rules of every service with om.egress.
@@ -408,7 +483,15 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 		configs[t.Dir] = a.composeConfig(rt, cf, env)
 		cfgOnly[t.Dir] = configs[t.Dir].cfg
 	}
-	if _, err := a.Syncer.SyncCaddyRoutes(root, rt, false, cfgOnly); err != nil {
+	refused, extra := a.folderChecks(rt, wsID, root, env, targets, configs)
+	routeCfg := map[string]map[string]any{}
+	for d, c := range cfgOnly {
+		routeCfg[d] = c
+	}
+	for d, c := range extra {
+		routeCfg[d] = c
+	}
+	if _, err := a.Syncer.SyncCaddyRoutes(root, rt, false, routeCfg); err != nil {
 		return false, Die("%s", err)
 	}
 	iso := a.isolateProjects(rt, wsID, root, targets, configs)
@@ -438,7 +521,7 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 		c := configs[dir]
 		cf, _ := workspace.FindComposeFile(dir)
 		// in this order, and each step only if the one before allowed it: gate, network, start
-		if !a.policyAllows(wsID, cf, c) || iso.failed[dir] ||
+		if refused[dir] || !a.policyAllows(wsID, cf, c) || iso.failed[dir] ||
 			!a.startProject(rt, wsID, env, dir, c.cfg, build, proxyURLs, pinned, iso.overrides[dir], iso.subnets[dir]) {
 			ok = false
 		}
@@ -554,6 +637,9 @@ func (a *App) cmdStop(root string, ns Namespace, stopAll bool) error {
 				why = py.Strip(r.Stdout)
 			}
 			a.p("    \033[31m✗ %s was not stopped: %s\033[0m", filepath.Base(t.Dir), lastRunes(why, 200))
+			failed = append(failed, filepath.Base(t.Dir))
+		} else if up := a.stillRunning(rt, cf, t.Dir, env); len(up) > 0 {
+			a.p("    \033[31m✗ %s was not stopped: the engine said it was, but %s still runs\033[0m", filepath.Base(t.Dir), strings.Join(up, ", "))
 			failed = append(failed, filepath.Base(t.Dir))
 		}
 	}

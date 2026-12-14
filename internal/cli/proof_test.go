@@ -44,7 +44,8 @@ type proofState struct {
 }
 
 type proofRun struct {
-	trusts  bool     // the command takes the engine at its word: an exit 0 that did nothing is not caught (stated in ADR 0011)
+	quiet   []string // host calls that may fail without a word (see TestProofHostCommandsAtEveryCallPoint)
+	hostAt  string   // fail the k-th call of the host tools (systemctl, sudo, ...); "" leaves them alone
 	extra   []string // more environment for the next runs
 	t       *testing.T
 	out     string // the scratch folder everything lives in
@@ -62,6 +63,9 @@ func (p *proofRun) env(failAt string) []string {
 		"OM_RUNTIME=podman", "FAKE_EXEC_CADDYFILE=1", "FAKE_SCOPED_DOWN=1", "FAKE_ONLY_SERVICES=1", "FAKE_TAR=1", "FAKE_CRASH_IMAGES=1", "FAKE_RECREATE_ON_CHANGE=1", "FAKE_PS_JSON=1", "XDG_CONFIG_HOME="+filepath.Join(p.out, "home", ".config"), "XDG_DATA_HOME="+filepath.Join(p.out, "home", ".local", "share"),
 		"XDG_STATE_HOME="+filepath.Join(p.out, "home", ".local", "state"), "XDG_RUNTIME_DIR="+p.runtime, "OM_UPDATE_CHECK=off",
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_DISCOVERY_ACROSS_FILESYSTEM=1")
+	if p.hostAt != "" { // the host tools (systemctl, sudo, ...) fail at their k-th call: see hostSweep
+		e = append(e, "FAKE_HOST_FAIL_AT="+p.hostAt, "FAKE_HOST_COUNT="+filepath.Join(p.out, "hostcount"))
+	}
 	if failAt != "" {
 		if os.Getenv("OM_PROOF_EMPTY") != "" { // the engine answers nothing and exits 0, instead of failing
 			e = append(e, "FAKE_EMPTY_AT="+failAt)
@@ -277,9 +281,7 @@ func (p *proofRun) sweep(base string, args []string, check verdict) {
 			t.Logf("last calls:\n%s\n%s", strings.Join(lines, "\n"), out)
 		}
 		prop, why := "", ""
-		if !(p.trusts && os.Getenv("OM_PROOF_EMPTY") != "") {
-			prop, why = check(code, out, s)
-		}
+		prop, why = check(code, out, s)
 		if prop == "" {
 			if c := s.Containers["bystander"]; c == nil || c.State != "running" || s.Networks["bystander_net"] == nil {
 				prop, why = "scope", "the bystander container or network was touched"
@@ -604,7 +606,6 @@ func (p *proofRun) withData() {
 // cannot be done leaves the services as they were.
 func TestProofRestoreAtEveryCallPoint(t *testing.T) {
 	p := newProof(t)
-	p.trusts = true // a silent engine is believed here: see the limit in ADR 0011
 	p.workspace()
 	p.withData()
 	if out, code := p.om("", "start"); code != 0 {
@@ -961,7 +962,6 @@ func TestProofCoreCommandsAtEveryCallPoint(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := newProof(t)
-			p.trusts = true // a silent engine is believed here: see the limit in ADR 0011
 			p.workspace()
 			if out, code := p.om("", "start"); code != 0 {
 				t.Fatalf("start (exit %d):\n%s", code, out)
@@ -1124,6 +1124,14 @@ func TestProofWorkspaceCommandsAtEveryCallPoint(t *testing.T) {
 			}
 			return ""
 		}},
+		{name: "setup", pre: [][]string{{"start"}}, args: []string{"setup"}, ok: func(s proofState, out string) string {
+			for _, n := range []string{"om_caddy", "om_router", "om_dashboard"} {
+				if c := s.Containers[n]; c == nil || c.State != "running" {
+					return "om exited 0 and said it was done, but " + n + " is not running"
+				}
+			}
+			return ""
+		}},
 		{name: "rename", args: []string{"rename", "demo2", "--yes"}, ok: func(s proofState, out string) string {
 			if !runningWith(s, "web") || !runningWith(s, "worker") {
 				return "om exited 0 but a service is not running"
@@ -1169,7 +1177,6 @@ func TestProofWorkspaceCommandsAtEveryCallPoint(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := newProof(t)
-			p.trusts = true // a silent engine is believed here: see the limit in ADR 0011
 			p.workspace()
 			if c.data {
 				p.withData()
@@ -1207,12 +1214,309 @@ func TestProofWorkspaceCommandsAtEveryCallPoint(t *testing.T) {
 					}
 				}
 				if code == 0 {
-					if why := c.ok(s, out); why != "" {
+					said := strings.Contains(out, "could not confirm") && !strings.Contains(out, "User workloads live") // a silent engine: om may say less than the truth
+					if why := c.ok(s, out); why != "" && !said {
 						return "honest", why
 					}
 				}
 				return "", ""
 			})
 		})
+	}
+}
+
+// hostSweep is sweep for the commands that change the machine, not the engine: it fails the k-th call of the host
+// tools (the stand-ins for systemctl, loginctl, sudo, ...) and asks that om says so and exits nonzero, and, when it
+// exits 0, that the command's own check finds what it was asked to do.
+func (p *proofRun) hostSweep(base string, args []string, check func(code int, out string) (string, string)) {
+	t := p.t
+	t.Helper()
+	count := filepath.Join(p.out, "hostcount")
+	run := func(at string) (string, int, int) {
+		p.hostAt = at
+		os.Remove(count)
+		out, code := p.om("", args...)
+		b, _ := os.ReadFile(count)
+		n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+		return out, code, n
+	}
+	p.restore(base)
+	out, code, total := run("999999")
+	if code != 0 {
+		t.Fatalf("a healthy om %s must work (exit %d):\n%s", strings.Join(args, " "), code, out)
+	}
+	if why, what := check(0, out); why != "" {
+		t.Fatalf("a healthy om %s: %s: %s\n%s", strings.Join(args, " "), why, what, out)
+	}
+	step, _ := strconv.Atoi(os.Getenv("OM_PROOF_STEP"))
+	if step < 1 {
+		step = 1
+	}
+	var bad []string
+	for k := 1; k <= total; k += step {
+		p.restore(base)
+		out, code, _ := run(strconv.Itoa(k))
+		prop, why := "", ""
+		switch {
+		case code != 0 && !strings.ContainsAny(out, "✗⚠") && !strings.Contains(out, "rror") && !strings.Contains(out, "not "):
+			prop, why = "evidence", "om exited nonzero and did not say why"
+		case code == 0 && strings.Contains(out, "✗"):
+			prop, why = "honest", "om printed a failure and still exited 0"
+		case code == 0:
+			prop, why = check(code, out)
+			call := hostCall(filepath.Join(p.out, "engine.log"), k)
+			for _, q := range p.quiet {
+				if strings.Contains(call, q) {
+					call = ""
+				}
+			}
+			if prop == "" && call != "" && !strings.ContainsAny(out, "✗⚠") && !strings.Contains(out, "could not") {
+				prop, why = "evidence", "om exited 0 and said nothing of the failed `"+call+"`"
+			}
+		}
+		if prop != "" {
+			bad = append(bad, fmt.Sprintf("call %d broke it: %s: %s\n--- exit %d ---\n%s", k, prop, why, code, tail(out, 700)))
+		}
+	}
+	p.hostAt = ""
+	t.Logf("om %s: %d host calls, each failed once", strings.Join(args, " "), total)
+	if len(bad) > 0 {
+		t.Errorf("%d of %d fault points broke a property:\n%s", len(bad), total, strings.Join(bad, "\n"))
+	}
+}
+
+// Honest for the commands that change the machine: a failed systemctl, loginctl or sudo is said and exits nonzero, and
+// a command that exits 0 left what it was asked for.
+func TestProofHostCommandsAtEveryCallPoint(t *testing.T) {
+	type tc struct {
+		name string
+		pre  [][]string
+		args []string
+		ok   func(p *proofRun, out string) string // after an exit 0: "" when the machine is as asked
+		// quiet: calls that may fail without a word, because something else makes up for them or the command looks at the
+		// result itself (a sudo retry of a plain call; a final look at whether the firewall is still active)
+		quiet []string
+	}
+	units := func(p *proofRun) string { return filepath.Join(p.out, "home", ".config", "systemd", "user") }
+	has := func(p *proofRun, name string) bool {
+		_, err := os.Stat(filepath.Join(units(p), name))
+		return err == nil
+	}
+	for _, c := range []tc{
+		{name: "autosync on", args: []string{"autosync", "on"}, ok: func(p *proofRun, out string) string {
+			if !has(p, "om-autosync.timer") {
+				return "om exited 0 but there is no autosync timer"
+			}
+			return ""
+		}},
+		{name: "autosync off", pre: [][]string{{"autosync", "on"}}, args: []string{"autosync", "off"}, ok: func(p *proofRun, out string) string {
+			if has(p, "om-autosync.timer") {
+				return "om exited 0 but the autosync timer is still there"
+			}
+			return ""
+		}},
+		{name: "boot enable", args: []string{"boot", "enable"}, quiet: []string{"loginctl enable-linger"}, ok: func(p *proofRun, out string) string {
+			if !has(p, "om-heal.timer") {
+				return "om exited 0 but there is no self-heal timer"
+			}
+			return ""
+		}},
+		{name: "boot enable at login", args: []string{"boot", "enable", "--at", "login"}, quiet: []string{"loginctl enable-linger"}, ok: func(p *proofRun, out string) string {
+			if !has(p, "om-heal.timer") {
+				return "om exited 0 but there is no self-heal timer"
+			}
+			return ""
+		}},
+		{name: "schedule on", pre: [][]string{{"add", "--script", "nightly"}}, args: []string{"schedule", "on", "nightly", "daily", "--at", "17:00"}, ok: func(p *proofRun, out string) string {
+			if !has(p, "om-run-demo-nightly.timer") {
+				return "om exited 0 but there is no timer for the script"
+			}
+			return ""
+		}},
+		{name: "schedule off", pre: [][]string{{"add", "--script", "nightly"}, {"schedule", "on", "nightly", "daily", "--at", "17:00"}}, args: []string{"schedule", "off", "nightly"}, ok: func(p *proofRun, out string) string {
+			if has(p, "om-run-demo-nightly.timer") {
+				return "om exited 0 but the script's timer is still there"
+			}
+			return ""
+		}},
+		{name: "backup schedule", args: []string{"backup", "schedule", "daily"}, ok: func(p *proofRun, out string) string {
+			if !has(p, "om-backup.timer") {
+				return "om exited 0 but there is no backup timer"
+			}
+			return ""
+		}},
+		{name: "backup schedule off", pre: [][]string{{"backup", "schedule", "daily"}}, args: []string{"backup", "schedule", "off"}, ok: func(p *proofRun, out string) string {
+			if has(p, "om-backup.timer") {
+				return "om exited 0 but the backup timer is still there"
+			}
+			return ""
+		}},
+		{name: "firewall apply", args: []string{"firewall", "apply"}, ok: func(p *proofRun, out string) string { return "" }},
+		{name: "firewall remove", args: []string{"firewall", "remove"}, quiet: []string{"disable --now om-firewall", "nft delete table"}, ok: func(p *proofRun, out string) string { return "" }},
+		{name: "uninstall", pre: [][]string{{"autosync", "on"}, {"boot", "enable"}}, args: []string{"uninstall", "--yes"}, quiet: []string{"loginctl enable-linger"}, ok: func(p *proofRun, out string) string {
+			if has(p, "om-heal.timer") || has(p, "om-autosync.timer") {
+				return "om exited 0 but a scheduled job of om is still there"
+			}
+			return ""
+		}},
+		{name: "setup", args: []string{"setup"}, ok: func(p *proofRun, out string) string { return "" }},
+		{name: "boot disable", pre: [][]string{{"boot", "enable"}}, args: []string{"boot", "disable"}, ok: func(p *proofRun, out string) string {
+			if has(p, "om-heal.timer") {
+				return "om exited 0 but the self-heal timer is still there"
+			}
+			return ""
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newProof(t)
+			p.workspace()
+			for _, pre := range c.pre {
+				if out, code := p.om("", pre...); code != 0 {
+					t.Fatalf("om %v (exit %d):\n%s", pre, code, out)
+				}
+			}
+			base := p.snapshot()
+			p.quiet = c.quiet
+			p.hostSweep(base, c.args, func(code int, out string) (string, string) {
+				if why := c.ok(p, out); why != "" {
+					return "honest", why
+				}
+				return "", ""
+			})
+		})
+	}
+}
+
+// hostCall is the k-th call of the host tools in the engine log when it changes something: a read (is-active, show,
+// status, a notification) that fails is not news.
+func hostCall(log string, k int) string {
+	b, _ := os.ReadFile(log)
+	n := 0
+	for _, line := range strings.Split(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		switch f[0] {
+		case "sudo", "systemctl", "loginctl", "crontab", "notify-send", "launchctl", "schtasks":
+			if n++; n == k {
+				for _, read := range []string{" is-active", " is-enabled", " show", " status", " list", " daemon-reload", "notify-send", " is-system-running"} {
+					if strings.Contains(" "+line, read) {
+						return ""
+					}
+				}
+				return line
+			}
+		}
+	}
+	return ""
+}
+
+// Idempotent (promise 5) for the commands that change what runs: the same command a second time, with the same
+// arguments, makes no container again and leaves the workspace and its data as the first left them.
+func TestProofRepeatingRollbackRestoreAndUpdateChangesNothing(t *testing.T) {
+	for _, c := range []string{"rollback", "restore", "update"} {
+		t.Run(c, func(t *testing.T) {
+			p := newProof(t)
+			p.workspace()
+			p.withData()
+			if out, code := p.om("", "start"); code != 0 {
+				t.Fatalf("start (exit %d):\n%s", code, out)
+			}
+			var args []string
+			switch c {
+			case "rollback":
+				f := filepath.Join(p.out, "ws", "services", "web", "compose.yml")
+				b, _ := os.ReadFile(f)
+				os.WriteFile(f, append(b, []byte("# a later change\n")...), 0o644)
+				p.sh(filepath.Join(p.out, "ws"), "git", "commit", "-qam", "later")
+				if out, code := p.om("", "start"); code != 0 {
+					t.Fatalf("second start (exit %d):\n%s", code, out)
+				}
+				args = []string{"rollback", "1"}
+			case "restore":
+				out, code := p.om("", "backup")
+				m := regexp.MustCompile(`Backup (\d{8}T\d{6}Z)`).FindStringSubmatch(out)
+				if code != 0 || m == nil {
+					t.Fatalf("backup (exit %d):\n%s", code, out)
+				}
+				time.Sleep(1100 * time.Millisecond)
+				args = []string{"restore", "--yes", m[1]}
+			default:
+				args = []string{"update"}
+			}
+			if out, code := p.om("", args...); code != 0 {
+				t.Fatalf("%v (exit %d):\n%s", args, code, out)
+			}
+			ids := func() map[string]string {
+				m := map[string]string{}
+				for n, cc := range p.readState().Containers {
+					m[n] = cc.ID + "/" + cc.State
+				}
+				return m
+			}
+			first, head := ids(), p.head()
+			rows, _ := os.ReadFile(filepath.Join(p.out, "ws", "services", "store", "data", "rows.db"))
+			time.Sleep(1100 * time.Millisecond) // the safety backup of a restore is named by the second
+			if out, code := p.om("", args...); code != 0 {
+				t.Fatalf("second %v (exit %d):\n%s", args, code, out)
+			}
+			for n, v := range first {
+				if got := ids()[n]; got != v {
+					t.Errorf("%s was %s and is now %s after the same %s again", n, v, got, c)
+				}
+			}
+			if p.head() != head {
+				t.Errorf("the workspace moved from %s to %s", head, p.head())
+			}
+			if again, _ := os.ReadFile(filepath.Join(p.out, "ws", "services", "store", "data", "rows.db")); string(again) != string(rows) {
+				t.Errorf("the data changed: %q → %q", rows, again)
+			}
+		})
+	}
+}
+
+// Real engine, found 2026-12-13: every folder of a workspace is one compose project, so a second folder whose service
+// has the name of one in another folder made compose replace the first folder's container, and om said "running". It
+// refuses the later folder instead, and says why, whether it is started with the rest or alone.
+func TestProofAServiceNameTwoFoldersShareIsRefusedNotReplaced(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	ws := filepath.Join(p.out, "ws")
+	for _, f := range []string{"one", "two"} {
+		os.MkdirAll(filepath.Join(ws, "services", f), 0o755)
+		body := "services:\n  db:\n    image: i:1\n    container_name: ${WORKSPACE_ID:-demo}_" + f + "\n    labels:\n      - dashboard.web=false\n"
+		if err := os.WriteFile(filepath.Join(ws, "services", f, "compose.yml"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.sh(ws, "git", "add", "-A")
+	p.sh(ws, "git", "commit", "-qm", "two folders, one service name")
+	for _, args := range [][]string{{"start"}, {"start", "two"}} {
+		out, code := p.om("", args...)
+		if code == 0 || !strings.Contains(out, `the service name "db" is also used in one`) {
+			t.Fatalf("om %v must refuse the second folder and say why (exit %d):\n%s", args, code, out)
+		}
+		if st := p.readState(); st.Containers["demo_two"] != nil {
+			t.Fatalf("om %v started the folder it refused", args)
+		}
+	}
+	if st := p.readState(); st.Containers["demo_one"] == nil || st.Containers["demo_one"].State != "running" {
+		t.Fatalf("the first folder must be running: %+v", st.Containers)
+	}
+}
+
+// A web folder with no container named <ws>_<folder> is started, but the edge routes to that name: om says so.
+func TestProofAWebFolderNobodyCanReachIsSaidSo(t *testing.T) {
+	p := newProof(t)
+	p.workspace()
+	ws := filepath.Join(p.out, "ws")
+	os.MkdirAll(filepath.Join(ws, "services", "plain"), 0o755)
+	os.WriteFile(filepath.Join(ws, "services", "plain", "compose.yml"), []byte("services:\n  app:\n    image: i:1\n"), 0o644)
+	p.sh(ws, "git", "add", "-A")
+	p.sh(ws, "git", "commit", "-qm", "no container name")
+	out, _ := p.om("", "start", "plain")
+	if !strings.Contains(out, "no service is named demo_plain") {
+		t.Fatalf("a web folder nothing can reach must be said so:\n%s", out)
 	}
 }

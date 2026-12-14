@@ -7,6 +7,38 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Found with 26 compose shapes on a real engine (2026-12-13)
+- A preview of a workspace with a `./data` volume was refused by the `om-state` law, because previews live in om's state
+  folder: the preview's own folders are now the workspace's, not om's state.
+- Two folders with a service of the same name (every stack has a `db`) share one compose project, so starting the second
+  replaced the first folder's container while om said "running": om now refuses the later folder, says which names clash
+  and starts nothing. A web folder with no container named `<workspace>_<folder>` (where the edge routes to) is started
+  with a warning that nothing can reach it.
+- `om preview rm`, pruning a folder that is gone and `om network harden` left the stream router on the networks they
+  removed, so the networks stayed for ever: all three disconnect it now.
+- `om stop` and `om preview rm` counted other folders' services when they looked after a `compose down`; a backup whose
+  helper wrote nothing says so, and restarts the stopped services once more if the engine hiccups.
+- A stored egress address that no longer fits the folder's network (the engine gives a recreated network a new subnet)
+  made compose refuse the start with "requested static ip … not in any subnet": om now replaces it. Found in a real
+  workspace.
+- After every start the edge could not reach a service with a fixed egress address for about ten seconds, although om
+  said it was live: the new container had the old address and a new hardware address, and the router kept the old
+  one. The fixed address now comes with a fixed hardware address.
+- `testdata/e2e/realengine.sh` repeats this check (CLAUDE.md says when).
+
+### Nothing left open in the proof (2026-12-13)
+- `om stop`, `down`, `deinit`, `uninstall`, `core stop` and `preview rm` look at what runs after a `compose down` that said
+  it worked, and say "was not stopped" when it did nothing; `om restore` reads the data back and compares it with the
+  archive before it says "restored"; `om network harden` treats an answer it cannot read as unknown and changes nothing.
+- The commands that change the machine say so when the scheduler or the host refuses, and exit 1: `om autosync on` no
+  longer switches on without a timer behind it, `om boot enable|disable`, `om schedule on|off`, `om backup schedule
+  daily|off`, `om firewall apply|remove` and `om uninstall` print ✗ and exit 1 (a job the scheduler would not let go of
+  keeps its files, so the next try finds it; `uninstall` removes nothing else then); the watcher that did not start is
+  said.
+- `om secrets` no longer stores an empty "encrypted" secret when the tools image answers nothing.
+- The proof now covers every command, also with two faults together, an engine that answers nothing, and the commands that
+  change the machine (`docs/adr/0011-the-proof.md`); `rollback`, `restore` and `update` are proved idempotent.
+
 ### Found on a real engine (2026-12-13)
 - A failed `om core stop` no longer leaves the "stopped on purpose" mark behind: the core still ran, and `om core heal`
   ignored a dead container until the next `om core start`.

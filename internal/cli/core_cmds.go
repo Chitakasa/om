@@ -309,5 +309,9 @@ func (a *App) stopCore(rt string) error {
 		a.p("\033[31m✗ The Global Core was not stopped: `compose down` failed. Run `om doctor`, then try again.\033[0m")
 		return Exit(1)
 	}
+	if up := a.Core.StillRunning(rt); len(up) > 0 {
+		a.p("\033[31m✗ The Global Core was not stopped: the engine said it was, but %s still runs. Run `om doctor`, then try again.\033[0m", strings.Join(up, ", "))
+		return Exit(1)
+	}
 	return nil
 }

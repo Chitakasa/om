@@ -732,6 +732,13 @@ podman compose -f OUT/ws/projects/proj/compose.yml down
 podman compose -f OUT/ws/services/api/compose.yml down
 podman exec om_egress squid -k reconfigure -f /etc/om-egress/squid.conf
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml down
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_caddy
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_router
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_egress
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_sockguard
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_dashboard
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_edge
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_router
 podman network inspect demo_net
 podman network inspect --format {{.Internal}} demo_net
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_caddy
@@ -904,12 +911,15 @@ podman network connect demo_services-worker_net om_stream_router
 podman network ls --filter label=om.workspace=demo --format {{.Name}}
 podman network disconnect -f demo_projects-proj_net om_router
 podman network disconnect -f demo_projects-proj_net om_egress
+podman network disconnect -f demo_projects-proj_net om_stream_router
 podman network rm demo_projects-proj_net
 podman network disconnect -f demo_services-api_net om_router
 podman network disconnect -f demo_services-api_net om_egress
+podman network disconnect -f demo_services-api_net om_stream_router
 podman network rm demo_services-api_net
 podman network disconnect -f demo_services-worker_net om_router
 podman network disconnect -f demo_services-worker_net om_egress
+podman network disconnect -f demo_services-worker_net om_stream_router
 podman network rm demo_services-worker_net
 podman compose -f OUT/ws/services/web/compose.yml -f OUT/home/.local/state/om/lock/overrides/demo-2c6826615691.yml -f OUT/home/.local/state/om/networks/overrides/demo-2c6826615691.yml up -d
 podman container inspect --format {{.State.Running}} om_caddy
@@ -1367,19 +1377,24 @@ podman info --format {{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml up -d --force-recreate caddy
 podman network disconnect demo--feat-x_net om_router
 podman network disconnect demo--feat-x_net om_egress
+podman network disconnect demo--feat-x_net om_stream_router
 podman network rm demo--feat-x_net
 podman network ls --filter label=om.workspace=demo--feat-x --format {{.Name}}
 podman network disconnect -f demo--feat-x_projects-proj_net om_router
 podman network disconnect -f demo--feat-x_projects-proj_net om_egress
+podman network disconnect -f demo--feat-x_projects-proj_net om_stream_router
 podman network rm demo--feat-x_projects-proj_net
 podman network disconnect -f demo--feat-x_services-api_net om_router
 podman network disconnect -f demo--feat-x_services-api_net om_egress
+podman network disconnect -f demo--feat-x_services-api_net om_stream_router
 podman network rm demo--feat-x_services-api_net
 podman network disconnect -f demo--feat-x_services-web_net om_router
 podman network disconnect -f demo--feat-x_services-web_net om_egress
+podman network disconnect -f demo--feat-x_services-web_net om_stream_router
 podman network rm demo--feat-x_services-web_net
 podman network disconnect -f demo--feat-x_services-worker_net om_router
 podman network disconnect -f demo--feat-x_services-worker_net om_egress
+podman network disconnect -f demo--feat-x_services-worker_net om_stream_router
 podman network rm demo--feat-x_services-worker_net
 podman ps -aq --filter label=workspace.id
 podman inspect 000000000000 demo_api 000000000000 demo_proj 000000000000 demo_web 000000000000 demo_worker 000000000000 demo--feat-y_api 000000000000 demo--feat-y_proj 000000000000 demo--feat-y_web 000000000000 demo--feat-y_worker
@@ -1396,19 +1411,24 @@ podman info --format {{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml up -d --force-recreate caddy
 podman network disconnect demo--feat-y_net om_router
 podman network disconnect demo--feat-y_net om_egress
+podman network disconnect demo--feat-y_net om_stream_router
 podman network rm demo--feat-y_net
 podman network ls --filter label=om.workspace=demo--feat-y --format {{.Name}}
 podman network disconnect -f demo--feat-y_projects-proj_net om_router
 podman network disconnect -f demo--feat-y_projects-proj_net om_egress
+podman network disconnect -f demo--feat-y_projects-proj_net om_stream_router
 podman network rm demo--feat-y_projects-proj_net
 podman network disconnect -f demo--feat-y_services-api_net om_router
 podman network disconnect -f demo--feat-y_services-api_net om_egress
+podman network disconnect -f demo--feat-y_services-api_net om_stream_router
 podman network rm demo--feat-y_services-api_net
 podman network disconnect -f demo--feat-y_services-web_net om_router
 podman network disconnect -f demo--feat-y_services-web_net om_egress
+podman network disconnect -f demo--feat-y_services-web_net om_stream_router
 podman network rm demo--feat-y_services-web_net
 podman network disconnect -f demo--feat-y_services-worker_net om_router
 podman network disconnect -f demo--feat-y_services-worker_net om_egress
+podman network disconnect -f demo--feat-y_services-worker_net om_stream_router
 podman network rm demo--feat-y_services-worker_net
 podman ps -aq --filter label=workspace.id
 podman inspect 000000000000 demo_api 000000000000 demo_proj 000000000000 demo_web 000000000000 demo_worker
@@ -1536,6 +1556,13 @@ podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_edge
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_router
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_dashboard
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml down
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_caddy
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_router
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_egress
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_sockguard
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_dashboard
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_edge
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_router
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_caddy
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_router
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_egress
@@ -1746,6 +1773,13 @@ podman compose -f OUT/ws/projects/proj/compose.yml down
 podman compose -f OUT/ws/services/api/compose.yml down
 podman exec om_egress squid -k reconfigure -f /etc/om-egress/squid.conf
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml down
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_caddy
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_router
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_egress
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_sockguard
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_dashboard
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_edge
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_router
 podman ps -a --format {{.Names}}	{{.Status}}	{{.State}}
 podman ps -a --filter label=com.docker.compose.project.working_dir=OUT/ws/services/api --format {{.Names}}
 podman ps -a --filter label=com.docker.compose.project.working_dir=OUT/ws/projects/proj --format {{.Names}}
@@ -1793,6 +1827,13 @@ systemctl --user is-active om-heal.timer
 systemctl --user is-enabled podman-restart.service
 loginctl show-user USER --property=Linger
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml down
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_caddy
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_router
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_egress
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_sockguard
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_dashboard
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_edge
+podman container inspect -f {{.State.Running}} {{.State.Pid}} om_stream_router
 systemctl --user disable --now om-autosync.timer
 systemctl --user daemon-reload
 systemctl --user disable --now om-watch.service

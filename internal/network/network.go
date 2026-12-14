@@ -284,7 +284,7 @@ func (n Net) PruneProjectNetworks(runtime, ws string, keep map[string]bool) []st
 		if keep[net] {
 			continue
 		}
-		for _, c := range []string{state.Router, state.Egress} {
+		for _, c := range []string{state.Router, state.Egress, state.StreamRouter} {
 			n.Eng.Run([]string{runtime, "network", "disconnect", "-f", net, c})
 		}
 		if n.Eng.Run([]string{runtime, "network", "rm", net}).Code == 0 {

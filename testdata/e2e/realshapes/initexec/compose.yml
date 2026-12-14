@@ -1,0 +1,24 @@
+services:
+  initexec:
+    container_name: ${WORKSPACE_ID:-rt}_initexec
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n\\r\\nok' | nc -l -p 8080; done"]
+    init: true
+    stop_grace_period: 3s
+    hostname: shape
+    working_dir: /tmp
+    extra_hosts:
+      - "foo.test:10.0.0.9"
+    ulimits:
+      nofile: 2048
+    labels:
+      - "workspace.id=${WORKSPACE_ID:-rt}"
+    networks:
+      - default
+
+networks:
+  default:
+    name: ${WORKSPACE_NET:-rt_net}
+    external: true

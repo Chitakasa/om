@@ -1,0 +1,17 @@
+services:
+  worker:
+    container_name: ${WORKSPACE_ID:-rt}_worker
+    image: haproxy:3.0-alpine
+    restart: on-failure
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["exec sleep 100000"]
+    labels:
+      - "workspace.id=${WORKSPACE_ID:-rt}"
+    networks:
+      - default
+
+networks:
+  default:
+    name: ${WORKSPACE_NET:-rt_net}
+    external: true

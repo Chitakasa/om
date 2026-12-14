@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# The real-engine check (docs/adr/0011-the-proof.md, "Real engine"): builds om from source, starts a SECOND core
+# (OM_CORE_PREFIX=tst, scratch state and config) on the real Podman, and runs a workspace of 26 compose shapes through
+# om's own overrides (networks, egress, limits, volumes, builds, init jobs, anchors, ...) and the whole lifecycle:
+# start, restart, stop, backup, restore, preview, rename, deinit, and a stop the engine only pretends to do.
+#
+#   bash testdata/e2e/realengine.sh        # about 15 minutes; needs podman, git, curl, script, free ports
+#
+# It never touches your core (om_*), your workspaces or your systemd units: it records their ids and checksums first
+# and proves at the end that they are unchanged. Host commands (boot, autosync, schedule, firewall, uninstall) cannot
+# run under a second core and are proven with stand-ins only (TestProofHostCommandsAtEveryCallPoint).
+# Run it when a change touches anything om generates for the engine: compose overrides, networks, policy laws, routes,
+# egress, backup/restore, preview, rename, stop/start. Add a folder to testdata/e2e/realshapes/ for every new kind of compose file om must
+# cope with. A shape om breaks is a bug in om, not in the shape: fix om, never the shape.
+set -u
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+# OM_REAL_KEEP=1: on a failure leave the scratch core and workspace running, to look at them; OM_REAL_CLEANUP=<dir>
+# (the directory it prints) then removes them and checks that your own core and units are unchanged.
+if [ -n "${OM_REAL_CLEANUP:-}" ]; then W=$OM_REAL_CLEANUP; else W=$(mktemp -d "${TMPDIR:-/tmp}/om-real.XXXXXX"); fi
+OM=$W/om; WS=$W/ws; FAIL=0; LOG=$W/log
+for t in podman git curl script go; do command -v $t >/dev/null || { echo "need $t"; exit 2; }; done
+[ "$(id -u)" != 0 ] || { echo "not as root"; exit 2; }
+ok()  { echo "  PASS $*"; }
+bad() { echo "  FAIL $*"; FAIL=1; [ "${OM_REAL_KEEP:-}" = 1 ] && exit 1; }  # with OM_REAL_KEEP=1 it stops at the first failure
+live() { podman ps -a --no-trunc --format '{{.Names}} {{.ID}}' | grep '^om_' | sort; }
+units() { sha256sum ~/.config/systemd/user/om-*.service ~/.config/systemd/user/om-*.timer 2>/dev/null; }
+[ -n "${OM_REAL_CLEANUP:-}" ] || { live > $W/live-before; units > $W/units-before; }
+
+export OM_CORE_PREFIX=tst OM_STATE_DIR=$W/state OM_CONFIG_DIR=$W/config
+export OM_HTTP_PORT=18080 OM_HTTPS_PORT=18443 OM_PRIVATE_PORT_BASE=30000 OM_PUBLIC_PORT_BASE=30300 OM_STREAM_PORT_BASE=30600
+export OM_GUEST_HTTP_PORT=18081 OM_GUEST_HTTPS_PORT=18444
+mkdir -p $W/state $W/config $WS $W/shim
+{ echo "export OM_CORE_PREFIX=tst OM_STATE_DIR=$W/state OM_CONFIG_DIR=$W/config OM_HTTP_PORT=18080 OM_HTTPS_PORT=18443"
+  echo "export OM_PRIVATE_PORT_BASE=30000 OM_PUBLIC_PORT_BASE=30300 OM_STREAM_PORT_BASE=30600 OM_GUEST_HTTP_PORT=18081 OM_GUEST_HTTPS_PORT=18444"
+  echo "OM=$W/om; WS=$W/ws"; } > $W/env.sh
+
+cleanup() {
+  if [ "${OM_REAL_KEEP:-}" = 1 ] && [ $FAIL != 0 ] && [ -z "${OM_REAL_CLEANUP:-}" ]; then
+    echo "KEPT RUNNING for a look: $W   (source $W/env.sh; later: OM_REAL_CLEANUP=$W bash $0)"; exit 1
+  fi
+  echo "== clean up"
+  (cd $WS 2>/dev/null && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1)
+  $OM core stop >/dev/null 2>&1
+  podman ps -a --format '{{.Names}}' | grep -E '^(tst|rt|rt2)[_-]' | xargs -r podman rm -f >/dev/null 2>&1
+  podman network ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2)[_-]' | xargs -r -n1 podman network rm -f >/dev/null 2>&1
+  podman volume ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2)[_-]' | xargs -r podman volume rm >/dev/null 2>&1
+  left=$(podman ps -a --format '{{.Names}}' | grep -cE '^(tst|rt|rt2)[_-]'; podman network ls --format '{{.Name}}' | grep -cE '^(tst|rt|rt2)[_-]')
+  [ "$(echo $left | tr -d ' ')" = "00" ] && ok "no scratch container or network left" || bad "scratch left behind: $left"
+  [ "$(live)" = "$(cat $W/live-before)" ] && ok "your core's containers are unchanged" || bad "YOUR CORE CHANGED"
+  [ "$(units)" = "$(cat $W/units-before)" ] && ok "your systemd units are unchanged" || bad "YOUR SYSTEMD UNITS CHANGED"
+  [ $FAIL = 0 ] && { echo "REAL ENGINE CHECK: PASS"; rm -rf $W; } || echo "REAL ENGINE CHECK: FAIL (kept: $W)"
+  exit $FAIL
+}
+trap cleanup EXIT
+[ -z "${OM_REAL_CLEANUP:-}" ] || exit 0
+
+# a podman that answers "done" and does nothing for `compose down` (FAULT=sdown), to see that om does not take its word
+cat > $W/shim/podman <<'EOF'
+#!/bin/sh
+case "$FAULT" in sdown) case " $* " in *" compose "*" down "*) exit 0;; esac;; esac
+exec /usr/bin/podman "$@"
+EOF
+chmod +x $W/shim/podman
+
+# om in a terminal (the deploy gate asks), in the workspace; prints the output and RC=<exit code>
+omt() { (cd $WS && printf 'y\ny\ny\ny\ny\ny\ny\ny\ny\ny\n' | timeout 900 script -qec "$OM $*; echo RC=\$?" /dev/null 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | tr -d '\r') | tee -a $LOG; }
+rc() { omt "$@" | sed -n 's/^RC=//p' | tail -1; }
+running() { podman ps --format '{{.Names}}' | grep -cE '^(rt|rt2)[_-]'; }
+# a web folder may need a moment after "running" before its program listens, so each one gets four tries over about four
+# seconds; the ten seconds that a stale router entry once cost are still caught
+reach() { local ws=$1 n=0 bad="" t c; for d in $(ls $WS/services); do c=""
+    for t in 1 2 3 4; do c=$(curl -s -m 3 --resolve $ws.$d.localhost:$PORT:127.0.0.1 http://$ws.$d.localhost:$PORT/ | head -c 2); [ "$c" = ok ] && break; sleep 1; done
+    [ "$c" = ok ] && n=$((n+1)) || bad="$bad $d"; done; echo "$n:$bad"; }
+
+echo "== build (static: the dashboard container runs a copy of it)"
+(cd $REPO && CGO_ENABLED=0 go build -o $OM ./cmd/om) || { bad "build"; exit 1; }
+echo "== second core ($OM_CORE_PREFIX)"
+(cd $WS && git init -q -b main . && git config user.email t@t && git config user.name t)
+$OM core start >$W/core.log 2>&1 && ok "core start" || { bad "core start: $(tail -3 $W/core.log)"; exit 1; }
+[ "$(podman ps --format '{{.Names}}' | grep -c '^tst_')" = 7 ] && ok "seven core containers" || bad "core containers"
+
+echo "== the workspace: one folder with three services (a build, a volume, a dependency), a worker, 24 shapes"
+(cd $WS && $OM init rt >/dev/null 2>&1) || { bad "init"; exit 1; }
+# the shapes are plain files (testdata/e2e/realshapes/<folder>/): every service name is unique in the workspace, since
+# the folders share one compose project; a folder's name says what it covers (readonly, nonroot, egresslearn, anchors, ...)
+mkdir -p /tmp/om-shape-host && \cp -rf "$REPO/testdata/e2e/realshapes/." "$WS/services/" || { bad "shapes"; exit 1; }
+(cd $WS && git add -A >/dev/null && git commit -qm shapes)
+
+echo "== start"
+out=$(omt start); echo "$out" | tail -4
+PORT=$(echo "$out" | sed -n 's/.*Access via: http:\/\/[^:]*:\([0-9]*\).*/\1/p' | tail -1); : ${PORT:=8082}
+[ "$(running)" = 29 ] && ok "29 containers running (the init job exited, as it should)" || bad "running: $(running), expected 29: $(podman ps -a --format '{{.Names}} {{.Status}}' | grep -E '^rt' | grep -v 'Up ' | tr '\n' ';')"
+echo "$out" | grep -q 'no service is named rt_nocname' && ok "om says nocname cannot be reached" || bad "no warning for nocname"
+r=$(reach rt); [ "${r%%:*}" = 23 ] && ok "23 folders answer through the edge (not: ${r#*:})" || bad "reachable: $r (expected 23; nocname noport worker are not web pages)"
+
+echo "== stop, start, start again, restart"
+[ "$(rc stop)" = 0 ] && [ "$(running)" = 0 ] && ok "stop: nothing runs" || bad "stop (running: $(running))"
+[ "$(rc start)" = 0 ] && [ "$(running)" = 29 ] && ok "start" || bad "start (running: $(running))"
+[ "$(rc start)" = 0 ] && [ "$(running)" = 29 ] && ok "start again changes nothing" || bad "second start (running: $(running))"
+# a service with a fixed egress address comes back as the same host: without a fixed hardware address too, the router's
+# old table entry kept the edge from reaching it for ten seconds after every start (found on a real engine)
+rc stop >/dev/null; rc start >/dev/null; r=$(reach rt)
+[ "${r%%:*}" = 23 ] && ok "after a stop and start every web folder answers at once" || bad "slow to answer after a start: $r (expected 23 at once)"
+[ "$(rc restart --build)" = 0 ] && [ "$(running)" = 29 ] && ok "restart --build" || bad "restart --build (running: $(running))"
+
+echo "== stored facts that no longer match the engine are replaced, not trusted"
+rc stop >/dev/null
+# an address of a subnet the engine no longer has (found on a real workspace), and unreadable records
+echo '{"namedvol": "10.89.67.50", "twosvc": "10.89.67.51"}' > "$W/state/egress/ips/rt.json"
+echo "not json" > "$W/state/networks/egress.json"
+echo "{" > "$W/state/registry/service_ports.json"
+[ "$(rc start)" = 0 ] && [ "$(running)" = 29 ] && ok "start with a stale egress address and unreadable records: all 29 run" || bad "stale stored facts (running: $(running))"
+r=$(reach rt); [ "${r%%:*}" = 23 ] && ok "23 folders answer again" || bad "reachable after stale facts: $r"
+
+echo "== backup, change, restore, restore again"
+omt backup >/dev/null; STAMP=$(ls -1 $W/state/backups/rt | tail -1)
+[ -n "$STAMP" ] && ok "backup $STAMP" || bad "no backup"
+echo changed > $WS/services/web/data/seed.txt
+[ "$(rc restore --yes $STAMP)" = 0 ] && [ "$(cat $WS/services/web/data/seed.txt)" = seed ] && ok "restore puts the data back" || bad "restore"
+[ "$(rc restore --yes $STAMP)" = 0 ] && [ "$(cat $WS/services/web/data/seed.txt)" = seed ] && [ "$(running)" = 29 ] && ok "restore again changes nothing" || bad "second restore"
+
+echo "== preview, preview rm (no network is left behind)"
+# the preview runs three folders only: a second copy of all 26 shapes would double the containers and the memory
+(cd $WS && git checkout -q -b feat && for d in $(ls services | grep -vxE 'web|worker|namedvol'); do touch services/$d/.omignore; done \
+  && git add -A >/dev/null && git commit -qm "preview of three folders" && git checkout -q main)
+omt preview feat >/dev/null
+pn=$(podman network ls --format '{{.Name}}' | grep -c '^rt--'); [ "$pn" -gt 0 ] && ok "the preview has its networks ($pn)" || bad "preview did not start"
+[ "$(rc preview rm feat)" = 0 ] && ok "preview rm" || bad "preview rm"
+left=$(podman network ls --format '{{.Name}}' | grep -c '^rt--'); c=$(podman ps -a --format '{{.Names}}' | grep -c '^rt--')
+[ "$left" = 0 ] && [ "$c" = 0 ] && ok "no preview network or container left" || bad "preview left $left networks, $c containers"
+
+echo "== a stop the engine only pretends to do is not taken at its word"
+o=$(cd $WS && FAULT=sdown PATH=$W/shim:$PATH printf 'y\n' | FAULT=sdown PATH=$W/shim:$PATH timeout 300 script -qec "$OM stop; echo RC=\$?" /dev/null 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+echo "$o" | grep -q 'was not stopped: the engine said it was' && echo "$o" | grep -q 'RC=1' && [ "$(running)" = 29 ] && ok "stop with a silent engine: exit 1, says what still runs, nothing lost" || bad "silent stop: $(echo "$o" | tail -3)"
+[ "$(rc stop)" = 0 ] && [ "$(running)" = 0 ] && ok "stop (engine honest again)" || bad "stop afterwards"
+[ "$(rc start)" = 0 ] && [ "$(running)" = 29 ] && ok "start afterwards" || bad "start afterwards"
+
+echo "== rename (the new name is typed)"
+(cd $WS && printf 'rt2\ny\ny\ny\n' | timeout 900 script -qec "$OM rename rt2" /dev/null >>$LOG 2>&1)
+[ "$(podman ps --format '{{.Names}}' | grep -c '^rt2_')" = 27 ] && ok "27 containers under the new name" || bad "rename: rt2_ $(podman ps --format '{{.Names}}' | grep -c '^rt2_'), rt_ $(podman ps --format '{{.Names}}' | grep -c '^rt_')"
+r=$(reach rt2); [ "${r%%:*}" = 23 ] && ok "23 folders answer under rt2" || bad "reachable under rt2: $r"

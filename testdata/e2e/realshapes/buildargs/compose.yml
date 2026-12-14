@@ -1,0 +1,20 @@
+services:
+  buildargs:
+    container_name: ${WORKSPACE_ID:-rt}_buildargs
+    image: rt-shape:local
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n\\r\\nok' | nc -l -p 8080; done"]
+    build:
+      context: .
+      args:
+        X: "1"
+    labels:
+      - "workspace.id=${WORKSPACE_ID:-rt}"
+    networks:
+      - default
+
+networks:
+  default:
+    name: ${WORKSPACE_NET:-rt_net}
+    external: true

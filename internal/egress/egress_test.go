@@ -340,3 +340,36 @@ func TestImageTracksContainerfile(t *testing.T) {
 		t.Fatal(empty, a, e.Image())
 	}
 }
+
+// Found 2026-12-13 on a real workspace: a stored address stayed after the engine gave the folder's network a new
+// subnet, and compose refused "requested static ip 10.89.67.50 not in any subnet". It is kept while it fits.
+func TestAStoredAddressOutsideTheNetworkIsReplaced(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("OM_STATE_DIR", filepath.Join(root, "state"))
+	t.Setenv("OM_HOME", filepath.Join(root, "home"))
+	e := New(state.NewDirs())
+	e.Run = func([]string) state.Result { return state.Result{} }
+	rules := map[string]Rule{"s": {Hosts: []string{"example.com"}}}
+	if err := e.saveIPs("w", map[string]string{"s": "10.89.67.50"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.RenderWorkspace("podman", "w", rules, true, map[string]string{"s": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.loadIPs("w")["s"]; got != "10.89.67.50" {
+		t.Fatalf("a network nobody could read must leave the address alone, got %s", got)
+	}
+	if _, err := e.RenderWorkspace("podman", "w", rules, true, map[string]string{"s": "10.89.20.0/24"}); err != nil {
+		t.Fatal(err)
+	}
+	got := e.loadIPs("w")["s"]
+	if !strings.HasPrefix(got, "10.89.20.") {
+		t.Fatalf("the address must be in the network's subnet 10.89.20.0/24, got %s", got)
+	}
+	if _, err := e.RenderWorkspace("podman", "w", rules, true, map[string]string{"s": "10.89.20.0/24"}); err != nil {
+		t.Fatal(err)
+	}
+	if again := e.loadIPs("w")["s"]; again != got {
+		t.Fatalf("an address that fits must stay: %s then %s", got, again)
+	}
+}

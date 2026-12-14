@@ -180,8 +180,8 @@ func (s *Sched) ScheduleCalendar(name string, args []string, c Calendar, descrip
 		if err := write(filepath.Join(d, "om-"+name+".timer"), timer); err != nil {
 			return false, err
 		}
-		s.Run([]string{"systemctl", "--user", "daemon-reload"})
-		ok := s.Run([]string{"systemctl", "--user", "enable", "--now", "om-" + name + ".timer"}).Code == 0
+		ok := s.Run([]string{"systemctl", "--user", "daemon-reload"}).Code == 0 &&
+			s.Run([]string{"systemctl", "--user", "enable", "--now", "om-" + name + ".timer"}).Code == 0
 		return ok && s.Run([]string{"systemctl", "--user", "restart", "om-" + name + ".timer"}).Code == 0, nil
 	case s.macos():
 		plist := s.launchdPlist(name)

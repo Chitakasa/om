@@ -161,6 +161,33 @@ stays marked "not yet verified" in the README until steps 1-8 pass on it.
    and no workspace lock pins, so read the list before `--yes`.
 7. **Auto-updates and failed syncs are only noticed through notifications or the log** — no
    dashboard panel shows them yet.
+8. **Folders that are not git repositories, or hold more data than git should carry.** A workspace folder may be
+   a git repository, a git repository with large ignored directories, or no repository at all; there is no
+   switch to turn git off, a folder simply is or is not one (do not `git init` it). What om does, from the code:
+
+   | Command | Git repository | Not a git repository |
+   |---|---|---|
+   | `start`, `stop`, `restart`, `status`, `logs`, `rename`, `down` | works | works |
+   | `backup`, `restore` | files git tracks are code; the rest is data | **everything is data**: the whole folder, large files included, goes into every backup |
+   | `sync`, drift in `status` | works | refuses ("not a git repository"); shown as local-only |
+   | `preview` | works (a git worktree) | refuses ("Previews need the workspace to be a git repository") |
+   | `add --git`, `update` of a git source | works | not applicable (the source is the git repository) |
+
+   Not yet checked on a real engine, so not promised: the deploy gate and signed generations (they use git's
+   signing) for a folder with no repository; `om setup` still says "workspaces are git repositories" and installs
+   git, which is wrong wording once git is optional. Not built: a way to leave a large, rebuildable folder out of
+   backups (a label such as `om.backup=off`); until then, a folder too large to back up should not be scheduled.
+   Add both cases to `testdata/e2e/realengine.sh` (a git folder, a git folder with ignored data, a folder with no
+   repository: start, backup, restore, stop) before this item is closed.
+9. **Interactive and graphical workloads (a desktop or a streamed session in a container).** Two kinds of image
+   fit: a browser desktop (`lscr.io/linuxserver/webtop`, KasmVNC: any PC or Android browser, one HTTP route, low
+   effort) and a streaming session (`josh5/steam-headless`, Sunshine and Moonlight: low latency and controller
+   support, needs a GPU through `/dev/dri` under rootless Podman). The first is an ordinary web folder for om. The
+   second needs UDP ports besides its web page, and om cannot carry them today (checked in the code, 2026-12-14): the
+   stream tier is TCP only (HAProxy has no UDP proxy), `ports:` in a compose file is a law, and
+   `OM_FIREWALL_EXTRA_UDP` only opens the host firewall. There is no stopgap: joining the host network
+   would break om's isolation, so a UDP workload waits for section 9. Test both images on the
+   real engine, with the VPN in the loop, and add a shape for each to the script; record the result here.
 
 ## 4. Code health
 
@@ -281,3 +308,245 @@ release: signed releases are open. Publishing to package managers is the author'
 
 `om rename` on a running workspace was verified live on 2026-12-03 (signed deploys enforced: volume data and owner,
 port slot, trusted signers and the generation chain carried over).
+
+## 9. Planned, not started: every protocol a router can carry (`om.udp`, lists, ranges)
+
+Any workload that talks over UDP, or needs several ports, cannot be reached through om today: remote play and game
+streaming, voice and video calls, DNS or VPN endpoints, media servers, QUIC. The cause is om's design, not a bug: the
+edge routes HTTP, the stream tier routes TCP one container port per service (`om.tcp`, optionally a fixed host port
+with `om.tcp.port`, from 200 slots at `OM_STREAM_PORT_BASE`), and the `ports` law stops a compose file from publishing
+host ports itself. Opening more TCP ports is not the answer; om must open exactly what a service asks for, on private
+addresses, and close it when the service goes.
+
+Coverage, stated so nobody expects more than it gives:
+
+| Protocol | Today | After this item |
+|---|---|---|
+| HTTP, HTTPS, WebSocket, streaming responses | yes (Caddy) | yes |
+| gRPC, HTTP/3 to a service | not tested by om (HTTP/3 only for om's own edge) | a real-engine check, then documented |
+| Raw TCP | yes, one port per service | several ports, ranges, fixed numbers |
+| UDP | no | yes |
+| The same number on TCP and UDP | no | yes |
+| Fixed port numbers a client cannot change | TCP only | TCP and UDP; refused with the owner named when taken |
+| Multicast, broadcast, LAN discovery, SCTP, ICMP | no | no: they cannot cross a proxy or a VPN; the docs say so and the client types the address |
+| Host network | refused (policy) | still refused |
+
+Use, once built: put `om.udp=47998-48000` and `om.tcp=47989` (lists and ranges allowed) in the service's labels, run
+`om start`; `om status` prints the address a client types. Nothing else is configured.
+
+Decide first (each answer goes in ADR 0012):
+
+1. The UDP router: HAProxy cannot proxy UDP and om has no daemon, so it is a core container (candidate: nginx
+   stream), as one container or as an edge and a router like the TCP tier. Measure latency, idle timeout, memory and
+   restart behaviour before choosing.
+2. One label shape for TCP and UDP (lists, ranges, `host:container` pairs), strict and fail closed like `om.tcp`.
+3. Previews: their own slots, or a refusal when the workspace asks for fixed numbers.
+4. Scope: private (VPN and LAN addresses) by default; `public` stays an explicit opt-in, as for `om.tcp`.
+
+Build: label parsing and validation; config generation; allocation across workspaces from a block
+(`OM_UDP_PORT_BASE`); `om firewall` opens exactly these ports and closes them when the service goes; `om status`,
+the dashboard and an `om doctor` probe show and check them; the `ports` law is unchanged.
+
+Prove (CLAUDE.md's checklist, all of it): the commands' classes in `proofClass` and the proof tests at every call
+point, with the silent engine and with pairs; the row in ADR 0011's table; hand-edited goldens for the new core
+containers (deliberate behaviour change, listed in CLAUDE.md); real-engine shapes that send and receive a datagram
+through the router, use TCP and UDP on one number, a range and a fixed port, collide two workspaces, preview, and
+leave nothing behind after stop, down, rename and deinit; and one run with a VPN client in the loop (the user's side).
+The refusals (a taken port, a port outside the block, a service on the host network) each say why and what to change.
+
+Document: this section's table in the user docs, `OM_UDP_PORT_BASE` in SETTINGS.md, CHANGELOG, and a generic example
+(a remote desktop, a streamed session), never shaped around one product. It ships as its own release.
+
+## 10. The checklist: a PC that is a server and a workstation at once, for any developer
+
+The aim: one machine serves workloads (for itself, for a VPN, for the public) while its owner keeps using it for
+ordinary work and for every development tool, and later works with other developers on it. This section lists what
+that needs, by category, with where each stands. It is a map, not a promise of perfection: nobody can show that no case
+is missing, so what it promises is a method that makes missing cases visible and closes each one only with proof.
+
+Legend: **built** (proven on the fake engine and on a real one), **partly** (built, with the gap named), **planned**
+(a design is written here or in an ADR), **open** (a question to decide first), **unverified** (believed to work,
+never tried), **no** (will not be built, with the reason).
+
+### The closed model: why every case has a place
+
+Every case is a combination of four things, and each of the four is a finite list: **what is used** (a resource of
+the machine), **what is done** (a step of a workload's life), **who is involved** (an actor), and **what goes wrong**
+(a failure). Two are closed by tests that already exist: every command is in the proof
+(`TestEveryCommandIsInTheProof`) and every failure point of every command is injected (ADR 0011). The other two are
+the lists below; `TestTheChecklistHasAPlaceForEveryCase` fails when a row has no status or no covering section.
+
+| Resource | Covered by |
+|---|---|
+| Processor time | B |
+| Graphics processor | A, B |
+| Memory | B |
+| Storage: files, volumes, backups, logs | A, B, H |
+| Network in: web (HTTP, WebSocket, gRPC) | A, E |
+| Network in: TCP | A, E |
+| Network in: UDP | A, E |
+| Network in: other IP protocols, multicast, broadcast, ICMP | E |
+| Network out | F |
+| Devices: USB, serial, audio, input | A |
+| Display and graphical sessions | A |
+| Time: schedules, clocks, jumps | A, B, H |
+| Power: sleep, battery, heat | B |
+| Identity and secrets | C, D, F |
+| Other processes, users and sockets on the host | C, F, H |
+| Software supply: images, packages, builds | C, F |
+| The platform itself: operating system, engine, hardware | G |
+
+| Actor | Covered by |
+|---|---|
+| The owner at the keyboard | B, C |
+| The owner's tools: editors, scripts, AI assistants | C |
+| A collaborator | D |
+| A peer on the LAN | E, F |
+| A peer on the VPN | E, F |
+| The public internet | E, F |
+| Another account on the machine | F, H |
+| The workload itself (a container that misbehaves) | A, F |
+| The supply chain | F |
+| om itself failing half-way | F, H |
+| The platform failing: crash, reboot, full disk, no network | G, H |
+
+A case that fits no row means the list is missing a value: that is not a failure of the method but its defined
+event. The value is added with its rows and its test the same day, before the case is called handled.
+
+### How a category is closed, and how new cases enter
+
+Every capability om gives is one category with the same parts (CLAUDE.md's checklist is the same list): a way to ask
+for it (a label or a command), a policy (a law, which nothing waives, or a rule a user may waive in
+`om.policy.allow`), the code that provides it, a class in `proofClass` and the proof at every call point, a shape in
+`testdata/e2e/realshapes/` run on a real engine, and a row in the docs. A category is **closed** only when its exit
+test below passes on a real engine; until then it stays in this table.
+
+A case found later (a bug in use, a compose file om broke, a request nobody listed) is added here the same day, with
+its category, then given its test before the fix is called done. Nothing is dropped because it is unusual: a service
+that cannot work under om's laws is either refused with the reason and the way out, or the law is shown to forbid
+something legitimate and is changed (a law forbids only what is never legitimate).
+
+### A. Workload kinds: what can run
+
+| Case | Status | Exit test |
+|---|---|---|
+| Web apps, several folders, one workspace | built | the 26-shape real-engine run |
+| Raw TCP, one port per service (ADR 0005) | partly: one port, no ranges | section 9 |
+| UDP, several ports, ranges, fixed numbers | planned (section 9) | a datagram through the router on a real engine, with a VPN client |
+| Graphical sessions: a browser desktop, a streamed session | unverified (section 3, item 9) | both run on a real engine; the second needs section 9 |
+| GPU use by a container (compute, rendering, video) | open: device access under rootless Podman, and a rule for it that does not weaken `privileged` | a workload that uses the GPU, a refusal when the host has none |
+| Host devices (serial, USB, audio, input) | open: needs a narrow, per-device rule, never `privileged` | one device, named in a label, visible to one service only |
+| Large data, folders that are not git (section 3, item 8) | partly | both cases in the real-engine script; a way to leave a folder out of backups |
+| Databases and stateful services with consistent backups (ADR 0009) | built | restore twice, in the script |
+| Scheduled and one-off jobs | built (`om schedule`, init jobs) | the script's init job; schedules at every call point |
+| Build and test runners (CI on the machine itself) | unverified | a runner service that builds an image and cleans up |
+| Virtual machines, other operating systems as guests | no: om orchestrates containers; a VM is a container's job to host | the docs say so |
+
+### B. Coexistence: the machine stays usable for normal work
+
+| Case | Status | Exit test |
+|---|---|---|
+| Memory, process and CPU limits per service (`om.mem`, `om.pids`, `om.cpus`) | built | limits shown by the engine, in the script |
+| The desktop wins under pressure (OOM score, Linux) | built on Linux | the user's session survives a memory-hungry workload |
+| CPU and disk priority for server workloads, so the desktop stays smooth | open: weights and idle classes | a stress workload while a desktop benchmark stays within a stated loss |
+| Network fairness (a download must not ruin a video call) | open | bandwidth limits per workspace, measured |
+| Suspend, lid close, battery, wake, clock jump | unverified | suspend and resume with workspaces running: all healthy, no stale facts |
+| Host ports taken by the owner's own dev servers | built (port blocks, checks) | a taken port is named with its owner |
+| Disk guard: images, volumes, backups, logs cannot fill the disk unnoticed | partly (`om prune`, backup rotation) | a warning before the disk is full, tested |
+| GPU shared between the desktop and containers | open (with GPU above) | both use it at once |
+| A pause for heavy workspaces while the owner works (and back) | open | one command each way, nothing lost, nothing left half-stopped |
+
+### C. Developer tools: any tool a developer uses must work, not only be allowed
+
+| Case | Status | Exit test |
+|---|---|---|
+| Hot reload from the host's files into a container (bind mounts, file-watch events) | unverified | edit a file, see it in the running service within a second |
+| Attach a debugger or an IDE to a container | unverified (needs the TCP tier, section 9 for ranges) | attach, break, step, on a real engine |
+| Dev containers (a repository's own definition of its environment) | open: decide whether to read them or to document the equivalent | one real repository, started from its own definition |
+| Toolchains and caches in volumes (package, build, model caches) | partly: volumes work; cache sharing between workspaces is not designed | a rebuild after `down` reuses the cache |
+| Programs that expect a Docker-style socket | partly: a socket guard exists in the core | a known tool works through it, and what it may not do is refused |
+| Local TLS and names for development | partly: a local CA exists; wildcard names per service are not designed | a service at a stable name over HTTPS with no browser warning |
+| Package registries, mirrors, a forge, a CI service as workloads | unverified | each runs as an ordinary workspace |
+| Reviewing a branch in its own environment (`om preview`) | built (needs git; section 3, item 8) | the script's preview |
+| Secrets for development (`om secrets`) | built | rekey with a second recipient (still to run) |
+| Reproducing a problem: `om logs`, shell into a service, a copy of the data | partly | each documented, each at every call point |
+
+### D. Working with others (section 5, om collab, and multi-machine sync)
+
+| Case | Status | Exit test |
+|---|---|---|
+| Two machines on one repository, signed deploys (item 8 of section 1) | partly: one machine only | two real machines or a second user |
+| Live folder sync between developers (section 5) | planned, not started | two machines, edits both ways, a conflict that loses nothing |
+| Who may do what: owner, collaborator, read-only | open (section 2, item 1: local accounts, ADR 0003) | a collaborator cannot read secrets or deploy |
+| A shared environment on the VPN (the same preview for a reviewer) | partly: previews exist; reviewer access is the VPN's | a reviewer opens a preview, sees only that |
+| Trust in a collaborator's key (TOFU today, section 2, item 8) | open | adding and removing a signer, tested both ways |
+| Working while the other machine is off | open | sync resumes with no loss after days offline |
+
+### E. Reach: who can connect, and how
+
+| Case | Status | Exit test |
+|---|---|---|
+| Private tiers: loopback, LAN, VPN | built; VPN coverage varies (section 3, item 1) | the VPN table filled for every VPN listed |
+| Public names with certificates (ADR 0007) | partly: never run against a real authority (section 6) | the runbook in section 6, recorded |
+| Behind home routers and CGNAT (no inbound ports) | open: an outbound tunnel as an option | a public name reached with no router change |
+| IPv6 | open (section 3, item 3) | a service reached over IPv6 on each tier |
+| Raw TCP and UDP for any workload | partly / planned (section 9) | see A |
+| Redirect from HTTP to HTTPS on public names | open (section 6, row d) | a plain request is redirected |
+| Real client addresses at the edge, for limits and logs | open (section 2, item 4) | a per-source limit that works |
+| Multicast, broadcast, LAN discovery, SCTP, ICMP | no: they cannot cross a proxy or a VPN; the docs say so | the docs row |
+
+### F. Security: a threat list, each with its control and its proof
+
+"Best security" is shown, not claimed: for every attacker below, the control, where it is proven, and what is still
+open. A new threat is added the day it is thought of.
+
+| Attacker or failure | Control today | Open |
+|---|---|---|
+| A scanner on the internet | one front door, closed ports, public scope opt-in, firewall rules, no edge token to clients | rate limits need real client addresses (section 2, item 4); the HTTP redirect |
+| A neighbour on the LAN | LAN tier is opt-in per service | plain HTTP and borrowable addresses (section 2, item 3) |
+| A peer on the VPN | per-service scope and `om.net` rules | accounts (section 2, item 1) |
+| A hostile image | rootless, laws (`privileged`, `ports`, host namespaces refused by default), egress proxy, `om scan` | upstream signatures and an SBOM (section 2, item 7) |
+| A hostile or careless compose file (written by an AI, or pulled from git) | the laws and rules, the deploy gate, signed deploys | none known; every escape found is a new case here |
+| A service that goes out to the internet | egress proxy and its learn mode | one egress proxy per workspace (section 2, item 5) |
+| Another account on the machine | per-user state, rootless | journals readable by some groups (section 2, item 2) |
+| A stolen or lost disk or backup | secrets are encrypted at rest | whether backups are encrypted, and off-machine copies: decide and test |
+| A compromised developer dependency | the laws apply to what it starts; the egress proxy limits what it sends | build-time isolation of untrusted builds (see the preview sandbox, section 7) |
+| om itself failing half-way | the formula and the proof of six promises (ADR 0010, 0011) | each failure found in use is added to the proof |
+| Panic button | `om public disable`, `om firewall` | one command that closes everything exposed and says what it closed: check and add |
+| An audit trail (what changed, when, by whom) | signed generations | a readable history command: planned |
+
+A threat model document (who, what they want, what stops them) is written before 2.0 and kept next to this table.
+
+### G. Platforms
+
+| Case | Status | Exit test |
+|---|---|---|
+| Linux, rootless Podman (Arch) | built | the real-engine script |
+| Other distributions, SELinux, AppArmor, firewalld, non-systemd (section 1, item 3) | unverified | the script on each |
+| Rootful engines | no (refused, with the reason) | the refusal's test |
+| macOS, Windows (section 1, item 2) | unverified | the live test plan |
+| Other CPU architectures | unverified | the script on one |
+
+### H. Operating a server
+
+| Case | Status | Exit test |
+|---|---|---|
+| Upgrade with rollback (`om upgrade`, generations) | built | an upgrade that fails half-way leaves the old version running |
+| Backups and a restore drill | built | restore twice; off-machine copy: open |
+| Alerts (desktop, webhook) | partly: never run live (section 4, item 0) | each channel fires on a real failure |
+| Self-healing after reboot and crash (`om boot`, `om core heal`) | built on systemd | reboot with workspaces running; a killed core container |
+| Moving a workspace to another machine | open | export, import, same data, same state |
+| Several users on one machine | unverified (section 8) | two accounts, two cores, no interference |
+| Watching what is happening (status, logs, dashboard) | built | the dashboard shows what the CLI shows |
+
+### What this checklist promises, and what it does not
+
+It promises, and a test enforces, that **no case is unplaced**: every resource, every step of a workload's life, every
+actor and every failure point has a row or a proof, and every row has a status. It promises that nothing is marked
+built without a real-engine run, that a case found later is added and tested the same day (a case that fits no row
+adds a row), and that a release says which rows are still open. For security it promises that every actor has a named
+control or a named, accepted open item, never silence.
+
+It does not promise that every row is built (a row can be open or no, with its reason), that no bug is left, or that
+the machine cannot be attacked. The proof shows how om answers every fault it can inject; the real engine shows how it
+treats the compose files tried; each new failure becomes a new row and a new test.

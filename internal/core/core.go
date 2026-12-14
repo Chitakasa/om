@@ -380,6 +380,21 @@ func (c *Core) Down(runtime string) (bool, error) {
 	return true, nil
 }
 
+// StillRunning names the core's containers that run after a `down` that said it worked, and takes back the stop mark
+// when there are any: an engine that exits 0 and did nothing is not believed.
+func (c *Core) StillRunning(runtime string) []string {
+	var up []string
+	for _, n := range state.CoreContainers {
+		if c.Eng.ContainerRunning(runtime, n) {
+			up = append(up, n)
+		}
+	}
+	if len(up) > 0 {
+		os.Remove(c.D.StopMarker)
+	}
+	return up
+}
+
 // Running reports that every core container runs.
 func (c *Core) Running(runtime string) bool {
 	for _, name := range state.CoreContainers {

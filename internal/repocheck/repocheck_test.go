@@ -564,3 +564,61 @@ func TestTheRepositoryHoldsNoPython(t *testing.T) {
 		}
 	}
 }
+
+// TestTheChecklistHasAPlaceForEveryCase keeps section 10 of docs/REMAINING.md honest: every row of a status table has
+// one of the six statuses, and every resource and actor of the closed model names a section that exists.
+func TestTheChecklistHasAPlaceForEveryCase(t *testing.T) {
+	doc := read(t, "docs/REMAINING.md")
+	i := strings.Index(doc, "## 10. The checklist")
+	if i < 0 {
+		t.Fatal("docs/REMAINING.md has no section 10")
+	}
+	sec := doc[i:]
+	sections := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^### ([A-H])\. `).FindAllStringSubmatch(sec, -1) {
+		sections[m[1]] = true
+	}
+	if len(sections) != 8 {
+		t.Fatalf("section 10 should have the categories A to H, found %d", len(sections))
+	}
+	status := regexp.MustCompile(`^(built|partly|planned|open|unverified|no)\b`)
+	var kind string
+	rows := map[string]int{}
+	for _, line := range strings.Split(sec, "\n") {
+		if !strings.HasPrefix(line, "|") {
+			kind = ""
+			continue
+		}
+		cells := strings.Split(strings.Trim(line, "| "), "|")
+		for k := range cells {
+			cells[k] = strings.TrimSpace(cells[k])
+		}
+		switch {
+		case cells[0] == "Case" || cells[0] == "Resource" || cells[0] == "Actor":
+			kind = cells[0]
+			if kind == "Case" && (len(cells) < 3 || cells[1] != "Status") {
+				t.Errorf("a table of cases needs the columns Case, Status, Exit test: %q", line)
+			}
+		case strings.HasPrefix(cells[0], "---"), kind == "":
+		case kind == "Case":
+			rows[kind]++
+			if len(cells) < 3 || !status.MatchString(cells[1]) {
+				t.Errorf("section 10: %q has no status (built, partly, planned, open, unverified, no): %q", cells[0], cells[1:])
+			}
+		default:
+			rows[kind]++
+			if len(cells) != 2 || cells[1] == "" {
+				t.Errorf("section 10: %q names no covering section", cells[0])
+				continue
+			}
+			for _, l := range strings.Split(cells[1], ",") {
+				if l = strings.TrimSpace(l); !sections[l] {
+					t.Errorf("section 10: %q names section %q, which does not exist", cells[0], l)
+				}
+			}
+		}
+	}
+	if rows["Case"] < 40 || rows["Resource"] < 15 || rows["Actor"] < 10 {
+		t.Errorf("section 10 has too few rows to be the checklist: %v", rows)
+	}
+}

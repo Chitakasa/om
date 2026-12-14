@@ -1,6 +1,9 @@
 package backup
 
 import (
+	"archive/tar"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -307,6 +310,9 @@ func TestRestore(t *testing.T) {
 	}
 	restores := 0
 	for _, c := range f.calls {
+		if c[1] == "run" && strings.Contains(strings.Join(c, " "), "sha256sum") { // the read-back of each restore
+			continue
+		}
 		if c[1] == "run" {
 			restores++
 			if line := strings.Join(c, " "); !strings.Contains(line, `find /data -mindepth 1 -delete && tar -C /data -xpf "/in/$1"`) || !strings.Contains(line, ":/in:ro") {
@@ -395,5 +401,27 @@ func TestCreateSaysSoWhenAServiceIsNotUpAfterItStartedAgain(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "ws_db was started again but is not up") || strings.Contains(out.String(), "ws_web was started again") {
 		t.Fatalf("only the service that is not up is named:\n%s", out.String())
+	}
+}
+
+func TestARestoreThatPutNothingBackIsCaught(t *testing.T) {
+	dir := t.TempDir()
+	f, _ := os.Create(filepath.Join(dir, "m.tar"))
+	tw := tar.NewWriter(f)
+	tw.WriteHeader(&tar.Header{Name: "./rows.db", Typeflag: tar.TypeReg, Mode: 0o644, Size: 4})
+	tw.Write([]byte("rows"))
+	tw.Close()
+	f.Close()
+	sum := sha256.Sum256([]byte("rows"))
+	for listing, wantErr := range map[string]bool{
+		fmt.Sprintf("%x  ./rows.db\n", sum): false,
+		"":                                  true, // the engine said "done" and the folder is empty
+		fmt.Sprintf("%x  ./rows.db\n", sha256.Sum256([]byte("lost"))): true,
+	} {
+		e := Engine{RT: "podman", Image: "img", Run: func([]string) (string, int) { return listing, 0 }}
+		err := e.restored(Mount{Kind: "folder", Source: dir}, dir, "m.tar")
+		if (err != nil) != wantErr {
+			t.Errorf("listing %q: error %v, want error %v", listing, err, wantErr)
+		}
 	}
 }

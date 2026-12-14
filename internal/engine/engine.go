@@ -229,7 +229,11 @@ func (e *Engine) NetworkInternal(rt, name string) (internal, known bool) {
 	if r.Code != 0 {
 		return false, false
 	}
-	return strings.ToLower(py.Strip(r.Stdout)) == "true", true
+	switch v := strings.ToLower(py.Strip(r.Stdout)); v { // an answer that is neither is no answer
+	case "true", "false":
+		return v == "true", true
+	}
+	return false, false
 }
 
 // NetworkSubnet returns the IPv4 subnet CIDR (e.g. "10.89.12.0/24") of the network, or "".

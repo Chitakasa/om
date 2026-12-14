@@ -693,8 +693,10 @@ func (e *Egress) RenderWorkspace(runtime, ws string, services map[string]Rule, p
 	}
 	sort.Strings(names)
 	for _, svc := range names {
-		if ips[svc] == "" {
-			ip, err := e.AllocateServiceIP(ws, svc, subnets[svc])
+		// A stored address is kept only while it is in the network's subnet as the engine has it now: the engine gives
+		// a recreated network a new one, and compose would then refuse "a static ip not in any subnet".
+		if sn := subnets[svc]; ips[svc] == "" || sn != "" {
+			ip, err := e.AllocateServiceIP(ws, svc, sn)
 			if err != nil {
 				return nil, err
 			}

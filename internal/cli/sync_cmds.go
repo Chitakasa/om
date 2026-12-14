@@ -335,11 +335,14 @@ func (a *App) cmdAutosync(root string, ns Namespace) error {
 			}
 			g.Set("interval_seconds", m)
 		}
+		if a.Sched.AutosyncStatus() != "active" { // the timer first: a switch that is on with no timer behind it is a lie
+			if ok, err := a.Sched.AutosyncEnable(1); err != nil || !ok {
+				a.p("\033[31m✗ Auto-sync is not on: the scheduler would not start its timer (see above). Nothing was changed; try again.\033[0m")
+				return Exit(1)
+			}
+		}
 		local.Set("gitops", g)
 		workspace.WriteLocal(root, local)
-		if a.Sched.AutosyncStatus() != "active" {
-			a.Sched.AutosyncEnable(1)
-		}
 		a.p("\033[32m✓ Auto-sync on for %s on this machine (every %ds).\033[0m", wsID, gitopsOf(root).interval)
 		return nil
 	}
@@ -353,8 +356,9 @@ func (a *App) cmdAutosync(root string, ns Namespace) error {
 			still = true
 		}
 	}
-	if !still {
-		a.Sched.AutosyncDisable()
+	if !still && !a.Sched.AutosyncDisable() {
+		a.p("\033[31m✗ Auto-sync is off for %s, but the scheduler would not remove its timer (see above): `om autosync off` again.\033[0m", wsID)
+		return Exit(1)
 	}
 	a.p("\033[32m✓ Auto-sync off for %s.\033[0m", wsID)
 	return nil

@@ -138,8 +138,8 @@ func (s *Sched) Schedule(name string, args []string, everyMinutes int, descripti
 		if err := write(filepath.Join(d, "om-"+name+".timer"), timer); err != nil {
 			return false, err
 		}
-		s.Run([]string{"systemctl", "--user", "daemon-reload"})
-		ok := s.Run([]string{"systemctl", "--user", "enable", "--now", "om-" + name + ".timer"}).Code == 0
+		ok := s.Run([]string{"systemctl", "--user", "daemon-reload"}).Code == 0 &&
+			s.Run([]string{"systemctl", "--user", "enable", "--now", "om-" + name + ".timer"}).Code == 0
 		// `enable --now` leaves an already-running timer on its old definition: restart it to load the new one
 		return ok && s.Run([]string{"systemctl", "--user", "restart", "om-" + name + ".timer"}).Code == 0, nil
 	case s.macos():
@@ -159,21 +159,32 @@ func (s *Sched) Schedule(name string, args []string, everyMinutes int, descripti
 	return false, nil
 }
 
-// Unschedule removes a job.
+// Unschedule removes a job. It says false when the scheduler would not let go of one that was there: the job's files
+// stay then, so that the next try finds it.
 func (s *Sched) Unschedule(name string) bool {
 	switch {
 	case s.linux() && s.hasSystemctl():
-		s.Run([]string{"systemctl", "--user", "disable", "--now", "om-" + name + ".timer"})
+		timer := filepath.Join(s.systemdUserDir(), "om-"+name+".timer")
+		_, err := os.Stat(timer)
+		if s.Run([]string{"systemctl", "--user", "disable", "--now", "om-" + name + ".timer"}).Code != 0 && err == nil {
+			return false
+		}
 		for _, suffix := range []string{"service", "timer"} {
 			os.Remove(filepath.Join(s.systemdUserDir(), "om-"+name+"."+suffix))
 		}
-		s.Run([]string{"systemctl", "--user", "daemon-reload"})
+		return s.Run([]string{"systemctl", "--user", "daemon-reload"}).Code == 0
 	case s.macos():
 		plist := s.launchdPlist(name)
-		s.Run([]string{"launchctl", "unload", plist})
+		_, err := os.Stat(plist)
+		if s.Run([]string{"launchctl", "unload", plist}).Code != 0 && err == nil {
+			return false
+		}
 		os.Remove(plist)
 	case s.windows():
-		s.Run([]string{"schtasks", "/Delete", "/F", "/TN", "om-" + name})
+		if s.Run([]string{"schtasks", "/Delete", "/F", "/TN", "om-" + name}).Code == 0 {
+			return true
+		}
+		return s.Run([]string{"schtasks", "/Query", "/TN", "om-" + name}).Code != 0 // still there, or it was never
 	}
 	return true
 }
@@ -233,15 +244,22 @@ func (s *Sched) WatchEnable() (bool, error) {
 	if err := write(filepath.Join(s.systemdUserDir(), "om-watch.service"), text); err != nil {
 		return false, err
 	}
-	s.Run([]string{"systemctl", "--user", "daemon-reload"})
-	return s.Run([]string{"systemctl", "--user", "enable", "--now", "om-watch.service"}).Code == 0, nil
+	if s.Run([]string{"systemctl", "--user", "daemon-reload"}).Code != 0 || s.Run([]string{"systemctl", "--user", "enable", "--now", "om-watch.service"}).Code != 0 {
+		fmt.Fprintln(s.Out, "  \033[33m⚠ The container watcher (instant recovery) did not start; the 2-minute self-heal still runs.\033[0m")
+		return false, nil
+	}
+	return true, nil
 }
 
 func (s *Sched) WatchDisable() bool {
 	if s.linux() && s.hasSystemctl() {
-		s.Run([]string{"systemctl", "--user", "disable", "--now", "om-watch.service"})
-		os.Remove(filepath.Join(s.systemdUserDir(), "om-watch.service"))
-		s.Run([]string{"systemctl", "--user", "daemon-reload"})
+		unit := filepath.Join(s.systemdUserDir(), "om-watch.service")
+		_, err := os.Stat(unit)
+		if s.Run([]string{"systemctl", "--user", "disable", "--now", "om-watch.service"}).Code != 0 && err == nil {
+			return false
+		}
+		os.Remove(unit)
+		return s.Run([]string{"systemctl", "--user", "daemon-reload"}).Code == 0
 	}
 	return true
 }
@@ -256,8 +274,8 @@ func (s *Sched) BootEnable(runtime string) (bool, error) {
 }
 
 func (s *Sched) BootDisable() bool {
-	s.WatchDisable()
-	return s.Unschedule("heal")
+	watch := s.WatchDisable()
+	return s.Unschedule("heal") && watch
 }
 
 func (s *Sched) engineBootStatus(runtime string) string {

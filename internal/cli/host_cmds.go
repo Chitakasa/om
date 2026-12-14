@@ -513,9 +513,13 @@ func (a *App) cmdFirewall(ns Namespace) error {
 		if a.applyFirewall(a.Runtime()) {
 			return Exit(0)
 		}
+		a.p("\033[31m✗ The host firewall was not applied (see above): `om firewall` shows what is applied.\033[0m")
 		return Exit(1)
 	case "remove":
-		a.FW.Remove()
+		if !a.FW.Remove() {
+			a.p("\033[31m✗ The host firewall was not removed (see above): `om firewall` shows what is applied.\033[0m")
+			return Exit(1)
+		}
 	default:
 		a.p("  Host firewall: %s", a.FW.Status())
 	}
@@ -558,7 +562,7 @@ func (a *App) cmdBoot(ns Namespace) error {
 		c.LingerOurs = c.LingerOurs || (linux && !had && ok)
 		if !ok {
 			a.p("\033[31m✗ Could not fully enable start at %s (see messages above).\033[0m", map[bool]string{true: "login", false: "boot"}[login])
-			return nil
+			return Exit(1)
 		}
 		b, _ := json.Marshal(c)
 		if err := state.WriteAtomic(a.bootFile(), string(b)+"\n"); err != nil {
@@ -574,10 +578,10 @@ func (a *App) cmdBoot(ns Namespace) error {
 		}
 	case "disable":
 		c := a.bootChoice()
-		a.Sched.BootDisable()
-		if !a.Sched.EngineBootDisable(rt, c.LingerOurs) {
+		healOff := a.Sched.BootDisable()
+		if !a.Sched.EngineBootDisable(rt, c.LingerOurs) || !healOff {
 			a.p("\033[31m✗ Could not fully disable start at boot (see messages above).\033[0m")
-			return nil
+			return Exit(1)
 		}
 		os.Remove(a.bootFile())
 		a.p("\033[32m✓ Containers no longer start by themselves, and self-heal is off.\033[0m (Running containers keep running.)")

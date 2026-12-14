@@ -2,6 +2,8 @@ package main
 
 import (
 	"archive/tar"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -33,6 +35,18 @@ func fakeTar(args []string) {
 			file = file[i+len("/out/"):]
 		}
 		packDir(vols["/data"], filepath.Join(vols["/out"], file))
+	case strings.Contains(joined, "find . -type f -exec sha256sum"): // the check of a restore
+		src := vols["/data"]
+		filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
+			if err != nil || !info.Mode().IsRegular() {
+				return nil
+			}
+			rel, _ := filepath.Rel(src, p)
+			if b, err := os.ReadFile(p); err == nil {
+				fmt.Printf("%x  ./%s\n", sha256.Sum256(b), rel)
+			}
+			return nil
+		})
 	case strings.Contains(joined, "tar -C /data -xpf"):
 		file := args[len(args)-1]
 		emptyDir(vols["/data"])

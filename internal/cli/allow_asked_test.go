@@ -180,8 +180,8 @@ func TestStoppingOneFolderTouchesOnlyThatFolder(t *testing.T) {
 	if err := a.cmdStop(root, Namespace{"target": "plain"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if len(calls) != 1 {
-		t.Fatalf("one folder, one down; got %d calls: %v", len(calls), calls)
+	if len(calls) != 2 || !strings.Contains(strings.Join(calls[1], " "), " ps ") { // the down, then a look that it worked
+		t.Fatalf("one folder, one down and one look; got %d calls: %v", len(calls), calls)
 	}
 	joined := strings.Join(calls[0], " ")
 	if !strings.Contains(joined, filepath.Join("services", "plain")) || !strings.HasSuffix(joined, "down") {
@@ -289,5 +289,66 @@ func TestStopSaysSoWhenAFolderWillNotStop(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "User workloads stopped") || !strings.Contains(out.String(), "plain was not stopped: Error: cannot remove container") {
 		t.Fatalf("it must name the folder and the cause:\n%s", out.String())
+	}
+}
+
+// The proof for `om secrets` (docs/adr/0011-the-proof.md): at each call of the tools image, failing or answering
+// nothing, om says so and exits nonzero, and exits 0 only with an encrypted file in place. No half-written secret.
+func TestSecretsFailAtEveryCallOutLoud(t *testing.T) {
+	hits := 0
+	defer func() {
+		if hits < 4 {
+			t.Errorf("only %d fault points were reached: the test does not reach the tools image", hits)
+		}
+	}()
+	for _, silent := range []bool{false, true} {
+		for k := 1; k <= 8; k++ {
+			a, _, _, _ := bootStartApp(t)
+			var out bytes.Buffer
+			a.Out, a.Err = &out, &out
+			n := 0
+			hit := func() bool { n++; return n == k }
+			a.Age.Run = func([]string) state.Result {
+				if hit() {
+					return state.Result{Code: 1, Stderr: "injected failure"}
+				}
+				return state.Result{}
+			}
+			a.Age.Exec = func(cmd []string, stdin []byte) (int, []byte, string) {
+				if hit() {
+					if silent {
+						return 0, nil, ""
+					}
+					return 1, nil, "injected failure"
+				}
+				for _, c := range cmd {
+					if c == "age-keygen" {
+						return 0, []byte("# public key: age1abc\nAGE-SECRET-KEY-1\n"), ""
+					}
+				}
+				return 0, []byte("ENCRYPTED"), ""
+			}
+			root := t.TempDir()
+			os.MkdirAll(filepath.Join(root, ".om"), 0o755)
+			os.WriteFile(filepath.Join(root, ".om", "config.json"), []byte(`{"workspace_id":"ws"}`), 0o644)
+			dir := filepath.Join(root, "services", "app")
+			os.MkdirAll(dir, 0o755)
+			os.WriteFile(filepath.Join(dir, "compose.yml"), []byte("services:\n  app:\n    image: i\n"), 0o644)
+			a.In = bufio.NewReader(strings.NewReader("a-value\n"))
+			os.WriteFile(filepath.Join(root, "recipients.txt"), nil, 0o644)
+			err := a.cmdSecrets(root, Namespace{"action": "set", "file": "app/db_password"})
+			enc := filepath.Join(dir, "secrets", "db_password.age")
+			b, statErr := os.ReadFile(enc)
+			switch {
+			case n < k: // no k-th call existed: nothing was broken
+			case func() bool { hits++; return false }():
+			case err == nil && (statErr != nil || len(b) == 0):
+				t.Errorf("silent=%v call %d: om exited 0 and no encrypted secret is there:\n%s", silent, k, out.String())
+			case err != nil && statErr == nil:
+				t.Errorf("silent=%v call %d: om failed (%v) and left a secret file behind", silent, k, err)
+			case err != nil && strings.TrimSpace(err.Error()+out.String()) == "":
+				t.Errorf("silent=%v call %d: om failed and said nothing", silent, k)
+			}
+		}
 	}
 }

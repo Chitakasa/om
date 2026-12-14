@@ -541,7 +541,7 @@ func (a *App) hardenNetwork(root, wsID, rt string) bool {
 	}
 	a.p("\033[1m🔒 Hardening %s\033[0m: services will reach only the hosts in their om.egress label.", net)
 	a.cmdStop(root, Namespace{"target": nil}, false)
-	for _, c := range []string{state.Router, state.Egress} {
+	for _, c := range []string{state.Router, state.Egress, state.StreamRouter} {
 		a.Run([]string{rt, "network", "disconnect", "-f", net, c})
 	}
 	if r := a.Run([]string{rt, "network", "rm", net}); r.Code != 0 {

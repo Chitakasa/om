@@ -375,3 +375,29 @@ func TestAuthAndSignerMatchPython(t *testing.T) {
 		}
 	}
 }
+
+// An engine that exits 0 and prints nothing must not become an empty "encrypted" secret, nor an empty "decrypted" one.
+func TestASilentEngineIsNotAnEncryptedSecret(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake engine keys on POSIX mount paths")
+	}
+	a, root := ageFor(t)
+	ws := filepath.Join(root, "ws")
+	os.MkdirAll(filepath.Join(ws, ".om"), 0o755)
+	if _, err := WriteRecipients(ws, "age1abc123xyz", ""); err != nil {
+		t.Fatal(err)
+	}
+	a.Exec = func([]string, []byte) (int, []byte, string) { return 0, nil, "" }
+	if _, err := a.Encrypt("podman", ws, []byte("value")); err == nil {
+		t.Error("an engine that answered nothing encrypted the secret")
+	}
+	key := filepath.Join(root, "k")
+	os.WriteFile(key, []byte("x"), 0o600)
+	a.D.Data = root
+	os.WriteFile(filepath.Join(root, "age.key"), []byte("x"), 0o600)
+	enc := filepath.Join(root, "s.age")
+	os.WriteFile(enc, []byte("x"), 0o644)
+	if _, err := a.Decrypt("podman", enc, ""); err == nil {
+		t.Error("an engine that answered nothing decrypted the secret")
+	}
+}

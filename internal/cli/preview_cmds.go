@@ -69,6 +69,10 @@ func (a *App) removePreview(origin, pid, path, branch, rt string) error {
 				a.p("\033[31m✗ Preview %s was not removed: %s could not be stopped (%s). Nothing was deleted; try again.\033[0m", pid, filepath.Base(ts[i].Dir), lastRunes(why, 200))
 				return Exit(1)
 			}
+			if up := a.stillRunning(rt, cf, ts[i].Dir, env); len(up) > 0 {
+				a.p("\033[31m✗ Preview %s was not removed: the engine said %s was stopped, but %s still runs. Nothing was deleted; try again.\033[0m", pid, filepath.Base(ts[i].Dir), strings.Join(up, ", "))
+				return Exit(1)
+			}
 		}
 	}
 	a.Age.Wipe(pid)
@@ -82,7 +86,7 @@ func (a *App) removePreview(origin, pid, path, branch, rt string) error {
 	}
 	a.Reg.ReleaseSlots(pid)
 	a.Core.ReloadCaddy(rt, "", true)
-	for _, c := range []string{state.Router, state.Egress} { // attached to every workspace network
+	for _, c := range []string{state.Router, state.Egress, state.StreamRouter} { // attached to every workspace network
 		a.Run([]string{rt, "network", "disconnect", pid + "_net", c})
 	}
 	a.Run([]string{rt, "network", "rm", pid + "_net"})
@@ -211,8 +215,10 @@ func (a *App) cmdUninstall(ns Namespace) error {
 	if err := a.stopCore(rt); err != nil { // nothing is removed while the core still runs
 		return err
 	}
-	a.Sched.AutosyncDisable()
-	a.Sched.BootDisable()
+	if !a.Sched.AutosyncDisable() || !a.Sched.BootDisable() { // a job left behind would run an om that is gone
+		a.p("\033[31m✗ om is not uninstalled: the scheduler would not remove its jobs (see above). Nothing else was removed; try again.\033[0m")
+		return Exit(1)
+	}
 	home, _ := os.UserHomeDir()
 	exeReal, _ := filepath.EvalSymlinks(a.Exe)
 	for _, name := range []string{"om", "om.cmd", "om.exe"} {

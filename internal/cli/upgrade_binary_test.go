@@ -148,3 +148,41 @@ func TestUpgradeAsRootForASystemInstall(t *testing.T) {
 		}
 	})
 }
+
+// The proof for `om upgrade` (docs/adr/0011-the-proof.md): whichever download or step fails, it says so and exits
+// nonzero, and the installed binary is still the old one until a checked new one was put in its place.
+func TestUpgradeFailsAtEveryStepOutLoud(t *testing.T) {
+	for _, steps := range []string{"get", "run"} {
+		for k := 1; k <= 8; k++ {
+			a, out, ran := binaryApp(t, "1.1.0", "new")
+			good, n := a.Releases.Get, 0
+			if steps == "get" {
+				a.Releases.Get = func(url string) (io.ReadCloser, error) {
+					if n++; n == k {
+						return nil, fmt.Errorf("injected failure")
+					}
+					return good(url)
+				}
+			} else {
+				a.Passthrough = func(c []string, dir string, env []string) int {
+					*ran = append(*ran, strings.Join(c[1:], " "))
+					if n++; n == k {
+						return 1
+					}
+					return 0
+				}
+			}
+			err := a.cmdUpgrade(Namespace{"core": true})
+			failed := n >= k // the k-th step existed, so it failed
+			if failed && (err == nil || strings.TrimSpace(err.Error()) == "") {
+				t.Errorf("%s step %d failed and om did not say so (err %v)\n%s", steps, k, err, out.String())
+			}
+			if !failed && err != nil {
+				t.Errorf("%s step %d: nothing failed, but %v", steps, k, err)
+			}
+			if b, _ := os.ReadFile(a.Exe); steps == "get" && failed && string(b) != "old" {
+				t.Errorf("%s step %d: the binary was replaced by %q though a download failed", steps, k, b)
+			}
+		}
+	}
+}

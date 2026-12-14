@@ -335,3 +335,27 @@ func TestAScheduledScriptThatExitsZeroFinished(t *testing.T) {
 		}
 	}
 }
+
+// `om run` hands the script's own exit code on: a script that fails is a failed command, one that works is not.
+func TestRunPassesTheScriptsExitCodeOn(t *testing.T) {
+	a := sandboxApp(t)
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".om"), 0o755)
+	os.WriteFile(filepath.Join(root, ".om", "config.json"), []byte(`{"workspace_id":"ws"}`), 0o644)
+	os.MkdirAll(filepath.Join(root, "scripts"), 0o755)
+	os.WriteFile(filepath.Join(root, "scripts", "hello.sh"), []byte("#!/bin/sh\necho hi\n"), 0o755)
+	for _, code := range []int{0, 7} {
+		a.Passthrough = func(c []string, dir string, env []string) int { return code }
+		err := a.cmdRun(root, Namespace{"script": "hello"})
+		var ee *ExitError
+		switch {
+		case code == 0 && err != nil:
+			t.Errorf("a script that worked: %v", err)
+		case code != 0 && (!errors.As(err, &ee) || ee.Code != code):
+			t.Errorf("a script that exited %d: %v", code, err)
+		}
+	}
+	if err := a.cmdRun(root, Namespace{"script": "nope"}); err == nil {
+		t.Error("a script that is not there must fail")
+	}
+}

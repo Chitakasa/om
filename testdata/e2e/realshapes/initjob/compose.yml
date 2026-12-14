@@ -1,0 +1,26 @@
+services:
+  initjob:
+    container_name: ${WORKSPACE_ID:-rt}_initjob
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n\\r\\nok' | nc -l -p 8080; done"]
+    depends_on:
+      initjob-prep:
+        condition: service_completed_successfully
+    labels:
+      - "workspace.id=${WORKSPACE_ID:-rt}"
+    networks:
+      - default
+  initjob-prep:
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["echo prepared"]
+    networks:
+      - default
+
+networks:
+  default:
+    name: ${WORKSPACE_NET:-rt_net}
+    external: true

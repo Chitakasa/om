@@ -1,0 +1,17 @@
+services:
+  egresslist:
+    container_name: ${WORKSPACE_ID:-rt}_egresslist
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n\\r\\nok' | nc -l -p 8080; done"]
+    labels:
+      - "workspace.id=${WORKSPACE_ID:-rt}"
+      - "om.egress=example.com"
+    networks:
+      - default
+
+networks:
+  default:
+    name: ${WORKSPACE_NET:-rt_net}
+    external: true

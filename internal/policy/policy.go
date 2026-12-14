@@ -710,6 +710,13 @@ func omStateSource(src, home string) bool {
 			roots = append(roots, v)
 		}
 	}
+	// A preview is a git worktree of the user's own workspace that om keeps in <state>/previews: its folders are the
+	// workspace's, so a `./data` bind in it is no more om's state than the same bind in the workspace.
+	for _, st := range []string{home + "/.local/state/om", os.Getenv("OM_STATE_DIR")} {
+		if st = norm(st); st != "" && st != "/" && strings.HasPrefix(src, st+"/previews/") && len(src) > len(st+"/previews/") {
+			return false
+		}
+	}
 	for _, r := range roots {
 		r = norm(r)
 		if r != "" && r != "/" && (src == r || strings.HasPrefix(src, r+"/")) {

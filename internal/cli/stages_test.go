@@ -55,12 +55,15 @@ func TestOmCodeNamesNoProduct(t *testing.T) {
 // The proof (docs/adr/0011-the-proof.md) knows every command: one that changes the engine is proved at every call point
 // (covered), one that only looks is proved to change nothing (reads), one that changes the machine, not the engine,
 // is named as not covered (host), and a few cannot be run by the proof (limit). A new command must say which it is.
+// Every command is covered now: the commands that change the machine are broken at each call of systemctl, loginctl and
+// sudo (TestProofHostCommandsAtEveryCallPoint), and `secrets`, `upgrade` and `run` at each call of their own tools.
 var proofClass = map[string]string{
 	"rename": "covered", "deinit": "covered", "start": "covered", "stop": "covered", "down": "covered", "restart": "covered",
 	"update": "covered", "add": "covered", "disable": "covered", "enable": "covered", "edit": "covered", "dev": "covered",
 	"reload": "covered", "network": "covered", "lock": "covered", "rollback": "covered", "egress": "covered", "sync": "covered",
 	"preview": "covered", "backup": "covered", "restore": "covered", "public": "covered", "auth": "covered", "prune": "covered",
-	"core": "covered", "remove": "covered",
+	"core": "covered", "remove": "covered", "setup": "covered", "script": "covered", "run": "covered", "autosync": "covered",
+	"firewall": "covered", "schedule": "covered", "boot": "covered", "upgrade": "covered", "uninstall": "covered", "secrets": "covered",
 
 	"list": "reads", "ports": "reads", "status": "reads", "scripts": "reads", "check": "reads", "catalog": "reads", "logs": "reads",
 	"routes": "reads", "drift": "reads", "log": "reads", "fsck": "reads", "scan": "reads", "policy": "reads", "doctor": "reads",
@@ -68,11 +71,6 @@ var proofClass = map[string]string{
 
 	"init": "nothing", "undeinit": "nothing", "docs": "nothing", "config": "nothing", "notify": "nothing", "completion": "nothing",
 	"version": "nothing", "vpn": "nothing", "ui": "nothing",
-
-	"script": "host", "run": "host", "autosync": "host", "firewall": "host", "schedule": "host", "boot": "host", "setup": "host",
-	"upgrade": "host", "uninstall": "host",
-
-	"secrets": "limit",
 }
 
 func TestEveryCommandIsInTheProof(t *testing.T) {

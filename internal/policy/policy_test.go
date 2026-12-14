@@ -347,6 +347,29 @@ func TestNoLabelAllowsTheEngineSocketOrOmsOwnFolders(t *testing.T) {
 	}
 }
 
+// A preview is a worktree of the user's workspace that om keeps in its state folder: a `./data` bind in it is the
+// workspace's folder, not om's state, so the law must not refuse every preview of a workspace with a volume.
+func TestAPreviewsOwnFolderIsNotOmState(t *testing.T) {
+	home := homeDir()
+	refused := func(src string) bool {
+		cfg := map[string]any{"services": map[string]any{"s": bindSvc(src, nil)}}
+		for _, r := range Check(cfg, "", "ws_net").Refuse {
+			if strings.Contains(r, "no label allows it") {
+				return true
+			}
+		}
+		return false
+	}
+	if refused(home + "/.local/state/om/previews/ws--feat/services/web/data") {
+		t.Error("a preview's own data folder is refused as om's state")
+	}
+	for _, src := range []string{home + "/.local/state/om/previews", home + "/.local/state/om/previews/../data", home + "/.local/state/om/data/previews/x"} {
+		if !refused(src) {
+			t.Errorf("%s must still be refused", src)
+		}
+	}
+}
+
 func TestAYesCoversOnlyWhatWasApproved(t *testing.T) {
 	svc := func(lab map[string]any, srcs ...string) map[string]any {
 		var vols []any

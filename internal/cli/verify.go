@@ -9,7 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Chitakasa/om/internal/policy"
 	"github.com/Chitakasa/om/internal/py"
+	"github.com/Chitakasa/om/internal/workspace"
 )
 
 // After `compose up` om checks what it started, from facts the engine reports and never from what an app is: each
@@ -21,6 +23,34 @@ import (
 type svcState struct {
 	Name, Service, State, Health string
 	ExitCode                     int
+}
+
+// stillRunning names the services of a compose folder that run after a `down` that said it worked: an engine that
+// exits 0 and does nothing must not be taken at its word. Nil when the engine gave no report to judge by.
+func (a *App) stillRunning(rt, composeFile, dir string, env []string) []string {
+	r := a.RunIn(workspace.Compose(rt, composeFile, "ps", "-a", "--format", "json"), dir, env)
+	if r.Code != 0 {
+		return nil
+	}
+	var up []svcState
+	for _, s := range parsePS(r.Stdout) {
+		if s.State == "running" {
+			up = append(up, s)
+		}
+	}
+	if len(up) == 0 {
+		return nil
+	}
+	// every folder of a workspace shares one compose project, so ps lists the others too: only this folder's own count.
+	cfg, _ := policy.ComposeConfig(a.RunIn, rt, composeFile, env)
+	if own, _ := cfg["services"].(map[string]any); len(own) == 0 {
+		return nil // whose they are cannot be told
+	}
+	var names []string
+	for _, s := range ownServices(up, cfg) {
+		names = append(names, s.Service)
+	}
+	return names
 }
 
 // parsePS reads `compose ps --format json`, which is one JSON array or one object per line, whatever the version.

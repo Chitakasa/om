@@ -76,7 +76,10 @@ func (a *App) cmdSchedule(ns Namespace) error {
 		if _, ok := m[name]; !ok {
 			return Die("%s/%s is not scheduled. See `om schedule list`.", wsID, script)
 		}
-		a.Sched.Unschedule(name)
+		if !a.Sched.Unschedule(name) {
+			a.p("\033[31m✗ %s/%s is still scheduled: the scheduler would not remove it (see above). Try again.\033[0m", wsID, script)
+			return Exit(1)
+		}
 		delete(m, name)
 		os.Remove(a.schedStamp(name))
 		if err := a.saveScheds(m); err != nil {
@@ -171,6 +174,7 @@ func (a *App) scheduleOn(ns Namespace) error {
 		return Die("%s", err)
 	}
 	if !started {
+		a.p("\033[31m✗ %s/%s is not scheduled: the scheduler would not start its timer (see above).\033[0m", wsID, script)
 		return Exit(1)
 	}
 	m := a.loadScheds()

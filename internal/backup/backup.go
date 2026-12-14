@@ -10,6 +10,7 @@
 package backup
 
 import (
+	"archive/tar"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -247,6 +248,63 @@ func (e Engine) RestoreArgs(m Mount, dir, file string) []string {
 		"sh", "-c", `find /data -mindepth 1 -delete && tar -C /data -xpf "/in/$1"`, "sh", file)
 }
 
+// ReadArgs is the helper that lists the SHA-256 of every file of a mount, read-only: what a restore is checked by.
+func (e Engine) ReadArgs(m Mount) []string {
+	return append(e.helper("DAC_OVERRIDE", "DAC_READ_SEARCH"),
+		"-v", e.src(m)+":/data:ro", e.Image, "sh", "-c", `cd /data && find . -type f -exec sha256sum {} +`)
+}
+
+// restored checks that the files of the tar file are in the mount as they were packed. An engine that answered
+// "done" and put nothing back is caught here. A name sha256sum would print escaped is not checked.
+func (e Engine) restored(m Mount, dir, file string) error {
+	f, err := os.Open(filepath.Join(dir, file))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	want := map[string]string{}
+	tr := tar.NewReader(f)
+	for {
+		h, err := tr.Next()
+		if err != nil {
+			break
+		}
+		name := strings.TrimPrefix(h.Name, "./")
+		if h.Typeflag != tar.TypeReg || strings.ContainsAny(name, "\\\n") {
+			continue
+		}
+		sum := sha256.New()
+		if _, err := io.Copy(sum, tr); err != nil {
+			return err
+		}
+		want[name] = hex.EncodeToString(sum.Sum(nil))
+	}
+	out, code := e.Run(e.ReadArgs(m))
+	if code != 0 {
+		return fmt.Errorf("could not read it back (exit %d): %s", code, lastLines(out))
+	}
+	have := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		if i := strings.Index(line, "  "); i == 64 {
+			have[strings.TrimPrefix(line[i+2:], "./")] = line[:i]
+		}
+	}
+	var bad []string
+	for name, sum := range want {
+		if have[name] != sum {
+			bad = append(bad, name)
+		}
+	}
+	if len(bad) > 0 {
+		sort.Strings(bad)
+		if len(bad) > 3 {
+			bad = append(bad[:3], "…")
+		}
+		return fmt.Errorf("not put back as packed: %s", strings.Join(bad, ", "))
+	}
+	return nil
+}
+
 // Options are a backup's settings.
 type Options struct {
 	Base, Workspace, Root, OM string
@@ -320,7 +378,7 @@ func Create(e Engine, o Options, folders []Folder, inGit func(string) bool) (str
 		size, sum, err := Hash(filepath.Join(dir, file))
 		if err != nil {
 			os.RemoveAll(dir)
-			return "", m, err
+			return "", m, fmt.Errorf("the dump of %s did not work: the engine said it was done, but nothing was written (%v)", d.Service, err)
 		}
 		if size == 0 {
 			os.RemoveAll(dir)
@@ -340,7 +398,7 @@ func Create(e Engine, o Options, folders []Folder, inGit func(string) bool) (str
 		size, sum, err := Hash(filepath.Join(dir, file))
 		if err != nil {
 			os.RemoveAll(dir)
-			return "", m, err
+			return "", m, fmt.Errorf("copying %s %s did not work: the engine said it was done, but nothing was written (%v)", mt.Kind, mt.Name, err)
 		}
 		m.Items = append(m.Items, Item{Kind: mt.Kind, Folder: mt.Folder, Name: mt.Name, Key: mt.Key, File: file, Size: size, SHA256: sum})
 	}
@@ -381,7 +439,7 @@ func startAgain(e Engine, o Options, names []string) {
 		return
 	}
 	o.say("  ▶ Starting %s again", strings.Join(names, ", "))
-	if !e.Start(names) {
+	if !e.Start(names) && !e.Start(names) { // once more: a hiccup of the engine must not leave a service down
 		o.say("  ⚠ Could not start %s again: run `om start`", strings.Join(names, ", "))
 		return
 	}
@@ -601,6 +659,9 @@ func Restore(e Engine, o Options, dir string, folders []Folder) error {
 		o.say("  ↳ %s %s", it.Kind, it.Name)
 		if out, code := e.Run(e.RestoreArgs(mt, dir, it.File)); code != 0 {
 			return fmt.Errorf("restoring %s %s failed (exit %d): %s", it.Kind, it.Name, code, strings.TrimSpace(out))
+		}
+		if err := e.restored(mt, dir, it.File); err != nil {
+			return fmt.Errorf("restoring %s %s did not work: %v", it.Kind, it.Name, err)
 		}
 	}
 	startAgain(e, o, stopped)

@@ -455,12 +455,16 @@ func (a *App) backupSchedule(ns Namespace) error {
 			return Die("%s", err)
 		}
 		if !ok {
+			a.p("\033[31m✗ Backups are not scheduled: the scheduler would not start its timer (see above).\033[0m")
 			return Exit(1)
 		}
 		a.p("\033[32m✓ Every workspace is backed up %s\033[0m (to %s; the services with data stop for a moment).", words, a.backupBase())
 		a.p("  A failed backup sends a notification (om notify).")
 	case "off":
-		a.Sched.Unschedule("backup")
+		if !a.Sched.Unschedule("backup") {
+			a.p("\033[31m✗ Scheduled backups are still on: the scheduler would not remove them (see above). Try again.\033[0m")
+			return Exit(1)
+		}
 		a.p("\033[32m✓ Scheduled backups off.\033[0m")
 	case "", "status":
 		a.p("  Scheduled backups: %s", a.Sched.ScheduleStatus("backup"))
