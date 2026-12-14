@@ -1,9 +1,80 @@
-# om — Remaining before a public release
+# om — what remains (read this first)
 
-State on 2026-12-03: om 1.0.0 is published (sections 0 and 8). The rest of this introduction is from 2026-11-21. On the author's machine (Arch Linux, rootless Podman 5 with pasta,
-nftables, systemd, Tailscale) the Python version's `om doctor` ran 38 checks with no failure and one warning (a service in permanent
-egress audit mode), all 377 tests passed and `ruff check` was clean (the Go version is in section 0). Everything below is either unverified elsewhere, an open decision, or a known limit that users
-must be told about. Items are ordered by how much they block a release.
+## Start here
+
+State on 2026-12-14. `main` and the published `v1.0.0` are the same commit (the tag is moved at each release; see
+`CONTRIBUTING.md`, "Releasing"). Before that release the whole proof matrix, `gofmt`, `go vet` on three OSes, the race
+tests and the real-engine script (26 compose shapes, the whole lifecycle) all passed on the final code. Nothing of the
+earlier plans is half done: every change is committed, merged and published. What is left is listed below, in the order
+to take it. Section 0 onward is the detail; section 10 is the checklist of every case, and a test keeps it honest.
+
+### How to work on om (the short list; CLAUDE.md has all of it)
+
+1. **Work on a branch, one change at a time.** A change to a command, a label, a rule or anything om generates goes
+   through CLAUDE.md's checklist before it is called done: its class in `proofClass`, the proof tests, a row in ADR
+   0011, a shape in `testdata/e2e/realshapes/`, and the docs. Two tiers: one command's proof while developing, the
+   full matrix once on the final code.
+2. **Times to plan around.** The full matrix runs for about five hours: every call failing 2.7 h, the silent engine 1.1
+   h, pairs (distance 1) 0.9 h, pairs (distance 7) 0.7 h; then the race tests (a few minutes, `-timeout 0`) and the
+   real-engine script (about 15 minutes). Start them in the background with a log; do not edit non-test source or
+   docs while the matrix runs (each test builds om from source; the docs only matter to `internal/repocheck`, which
+   runs last).
+3. **Never touch live state.** Real-engine runs only through `testdata/e2e/realengine.sh` (a second core under
+   `OM_CORE_PREFIX=tst`, its own folders and ports). Never run a development build against the user's core, state or
+   systemd units. `om upgrade` is the user's to run.
+4. **Goldens are edited by hand for a deliberate behaviour change and never re-recorded** (CLAUDE.md lists them).
+5. **A refusal is a design decision, not a bug.** Every law and rule has a row in section 10 (I) with its reason and
+   its way forward; a new one needs a row or `internal/repocheck` fails. A deliberate gap in the checklist (`open` or
+   `planned`) is work to do, not a state to accept.
+6. **Release** (`CONTRIBUTING.md`): `main` green, changelog entry, signed commit, signed tag moved, the old release
+   deleted, the tag force-pushed, the `Release` workflow publishes 9 files. Judge CI by every job except the macOS
+   ones when they are still queued (they have queued for hours on the free runners); say so in the notes. After it,
+   `git ls-remote origin 'refs/tags/v1.0.0^{}'` must name the commit that was released.
+7. **Habits that cost hours when forgotten:** `go test -timeout 0` for anything long; a background command that
+   contains its own `&` reports "finished" at once, so wait for a marker line in its log instead; never start a new
+   scratch run while a cleanup of the last one is still running; `\cp -f` and `\rm -f` in scripts (aliases ask
+   questions); the fake engine fails at the k-th call (`FAKE_FAIL_AT`), so a fix to the fake that the goldens do not
+   expect goes behind an environment switch.
+
+### The work queue, in order
+
+Each item says what it is, the first step, when it is done and how it ships. A step marked **(user)** needs the owner:
+a machine, an account, a domain or a device that cannot be faked.
+
+| # | Work | First step | Done when | Ships as |
+|---|---|---|---|---|
+| 1 | **Folders that are not git, and large data** (section 3, item 8) | Add the label `om.backup=off` (a rebuildable folder left out of backups); fix `om setup`'s "workspaces are git repositories" wording; add the three cases (a git folder, a git folder with ignored data, no repository) to `realengine.sh` | each case starts, backs up, restores and stops on a real engine; the deploy gate and signing are shown to work or to refuse clearly with no repository | a patch release |
+| 2 | **Every protocol a router can carry** (section 9: `om.udp`, lists, ranges) | Write ADR 0012: the UDP router, the label shape, previews, scope. Measure the candidate router first | a datagram goes through the router on a real engine; one number on TCP and UDP; a range; a fixed port; two workspaces collide with the owner named; nothing left after stop, down, rename and deinit | its own minor release |
+| 3 | **Graphical and streamed workloads verified** (section 3, item 9) | Run a browser desktop image as an ordinary web folder, then a streamed session once item 2 exists; add a shape for each | both run on a real engine with the VPN in the loop **(user: a client device)** | patch or with item 2 |
+| 4 | **Host devices and the GPU for a container** (section 10, A) | Design a narrow per-device rule (a label naming one device, visible to one service) so `privileged` stays a law | one device and the GPU reach one service and no other; a refusal when the host has none | minor |
+| 5 | **The machine stays usable** (section 10, B) | Start with the cheapest rows: one command that pauses heavy workspaces and brings them back; CPU and disk priority for server workloads; a warning before the disk fills | a stress workload runs while a desktop benchmark stays within a stated loss | minor |
+| 6 | **Run the `unverified` rows of section 10 once on a real engine** | Take them in the order of the table: hot reload, debugger attach, a CI runner, a registry or forge as a workspace, suspend and resume | each row becomes `built` with a shape or a recorded run, or becomes `open` with the cause | patches |
+| 7 | **Security opens** (section 2, and section 10, F) | Item 4 of section 2 first (real client addresses at the edge), then the HTTP redirect on public names (section 6, known gaps): they unlock the per-source limits | each attacker row in section 10 (F) has its control proven; a threat-model document exists | minor |
+| 8 | **Public names against a real authority** (section 6) | Add a `.domain` file to the `caddy-config` job's fixtures and validate it | the runbook in section 6 is recorded, on a staging authority first **(user: a VPS and a domain)** | patch |
+| 9 | **A second machine, a second user, the platforms** (section 1, items 2, 3 and 8; section 10, D and G) | Run the live test plan for macOS and Windows; sync between two real machines | each platform and the two-machine sync are recorded **(user: the machines)** | patches |
+| 10 | **Working with others** (section 5: om collab; section 10, D) | Write the ADR and the design of accounts and roles first (section 2, item 1) | two machines edit one folder both ways with no loss, and a collaborator cannot read secrets or deploy | a major or minor |
+
+Rows 1 and 2 are small and large in that order on purpose: row 1 closes a gap that exists today in the smallest way,
+row 2 is the biggest change to the core since the stream tier and takes a release of its own.
+
+### What only the owner can do
+
+`om upgrade` to a new release; a VPN client or a second device for any test marked (user); a VPS and a domain for
+section 6; a macOS and a Windows machine for section 1; a second machine for sync; signing keys and the platform's own
+publishing (package managers).
+
+### Where things are
+
+| Need | Look in |
+|---|---|
+| the rules of the code, the proof, the checklist for a change | `CLAUDE.md` |
+| why om is built this way, the formula, the laws | `docs/DESIGN.md`, `docs/adr/` |
+| every case, its status and its exit test | section 10 of this file |
+| every refusal, its reason and the way forward | section 10 (I) of this file |
+| what to give a chat AI that writes compose files | `docs/COMPOSE-RULES.md` |
+| the release steps | `CONTRIBUTING.md`, "Releasing" |
+
+(Section 0 onward is the full record; the paragraph that stood here before 2026-12-14, written on 2026-11-21 about the Python version, is superseded by section 0 and the list above. Items below are ordered by how much they block a release.)
 
 ---
 
