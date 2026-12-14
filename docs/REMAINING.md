@@ -1,4 +1,4 @@
-# om — what remains (read this first)
+# om — Remaining before a public release
 
 ## Start here
 
