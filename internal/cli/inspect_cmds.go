@@ -165,6 +165,9 @@ func (a *App) generationSummary(wsID, root string) string {
 		}
 	}
 	line := fmt.Sprintf("generation %s  %s  %s  %s  (%s, %s)", py.Str(gen["n"]), st, commit, who, py.Str(gen["kind"]), py.Str(gen["time"]))
+	if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
+		line += "\n  \033[33mℹ local-only: not a git repository, so no signed deploys, rollback or sync (backups hold everything)\033[0m"
+	}
 	if now["commit"] != gen["commit"] && !(now["commit"] == nil && gen["commit"] == nil) ||
 		now["dirty"] != gen["dirty"] && !(py.Str(now["dirty"]) == py.Str(gen["dirty"])) || now["lock"] != gen["lock"] && !(now["lock"] == nil && gen["lock"] == nil) {
 		line += "\n  \033[33m⚠ the workspace changed since this generation (commit, lock or files): om start\033[0m"

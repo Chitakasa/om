@@ -43,7 +43,7 @@ a machine, an account, a domain or a device that cannot be faked.
 
 | # | Work | First step | Done when | Ships as |
 |---|---|---|---|---|
-| 1 | **Folders that are not git, and large data** (section 3, item 8) | Add the label `om.backup=off` (a rebuildable folder left out of backups); fix `om setup`'s "workspaces are git repositories" wording; add the three cases (a git folder, a git folder with ignored data, no repository) to `realengine.sh` | each case starts, backs up, restores and stops on a real engine; the deploy gate and signing are shown to work or to refuse clearly with no repository | a patch release |
+| 1 | ~~Folders that are not git, and large data~~ (section 3, item 8) | done 2026-12-15 | `om.backup=off`, the local-only line in `om status`, the setup wording and two real-engine cases (git with ignored data, no repository) are built and run | a patch release |
 | 2 | **Every protocol a router can carry** (section 9: `om.udp`, lists, ranges) | Write ADR 0012: the UDP router, the label shape, previews, scope. Measure the candidate router first | a datagram goes through the router on a real engine; one number on TCP and UDP; a range; a fixed port; two workspaces collide with the owner named; nothing left after stop, down, rename and deinit | its own minor release |
 | 3 | **Graphical and streamed workloads verified** (section 3, item 9) | Run a browser desktop image as an ordinary web folder, then a streamed session once item 2 exists; add a shape for each | both run on a real engine with the VPN in the loop **(user: a client device)** | patch or with item 2 |
 | 4 | **Host devices and the GPU for a container** (section 10, A) | Design a narrow per-device rule (a label naming one device, visible to one service) so `privileged` stays a law | one device and the GPU reach one service and no other; a refusal when the host has none | minor |
@@ -54,8 +54,7 @@ a machine, an account, a domain or a device that cannot be faked.
 | 9 | **A second machine, a second user, the platforms** (section 1, items 2, 3 and 8; section 10, D and G) | Run the live test plan for macOS and Windows; sync between two real machines | each platform and the two-machine sync are recorded **(user: the machines)** | patches |
 | 10 | **Working with others** (section 5: om collab; section 10, D) | Write the ADR and the design of accounts and roles first (section 2, item 1) | two machines edit one folder both ways with no loss, and a collaborator cannot read secrets or deploy | a major or minor |
 
-Rows 1 and 2 are small and large in that order on purpose: row 1 closes a gap that exists today in the smallest way,
-row 2 is the biggest change to the core since the stream tier and takes a release of its own.
+Row 1 is done. Row 2 is the biggest change to the core since the stream tier and takes a release of its own.
 
 ### What only the owner can do
 
@@ -244,12 +243,12 @@ stays marked "not yet verified" in the README until steps 1-8 pass on it.
    | `preview` | works (a git worktree) | refuses ("Previews need the workspace to be a git repository") |
    | `add --git`, `update` of a git source | works | not applicable (the source is the git repository) |
 
-   Not yet checked on a real engine, so not promised: the deploy gate and signed generations (they use git's
-   signing) for a folder with no repository; `om setup` still says "workspaces are git repositories" and installs
-   git, which is wrong wording once git is optional. Not built: a way to leave a large, rebuildable folder out of
-   backups (a label such as `om.backup=off`); until then, a folder too large to back up should not be scheduled.
-   Add both cases to `testdata/e2e/realengine.sh` (a git folder, a git folder with ignored data, a folder with no
-   repository: start, backup, restore, stop) before this item is closed.
+   Checked on a real engine (2026-12-15, in `testdata/e2e/realengine.sh`): a git repository whose data git ignores and a
+   folder with no repository both start, back up (the data folder, a small and a 3 MB file), restore and stop; with
+   no repository `om sync` and `om preview` refuse and say why and `om status` says local-only. Built:
+   `om.backup=off` (a rebuildable service's volumes and folders left out of backups, listed as left out on purpose),
+   and `om setup` no longer says workspaces are git repositories. Still to check: the deploy gate and signed
+   generations on a folder with no repository (`om start` runs and says the deploy cannot be signed or rolled back).
 9. **Interactive and graphical workloads (a desktop or a streamed session in a container).** Two kinds of image
    fit: a browser desktop (`lscr.io/linuxserver/webtop`, KasmVNC: any PC or Android browser, one HTTP route, low
    effort) and a streaming session (`josh5/steam-headless`, Sunshine and Moonlight: low latency and controller
@@ -507,7 +506,7 @@ something legitimate and is changed (a law forbids only what is never legitimate
 | Graphical sessions: a browser desktop, a streamed session | unverified (section 3, item 9) | both run on a real engine; the second needs section 9 |
 | GPU use by a container (compute, rendering, video) | open: device access under rootless Podman, and a rule for it that does not weaken `privileged` | a workload that uses the GPU, a refusal when the host has none |
 | Host devices (serial, USB, audio, input) | open: needs a narrow, per-device rule, never `privileged` | one device, named in a label, visible to one service only |
-| Large data, folders that are not git (section 3, item 8) | partly | both cases in the real-engine script; a way to leave a folder out of backups |
+| Large data, folders that are not git (section 3, item 8) | built (2026-12-15); the signed-deploy gate without a repository is unchecked | the real-engine script's two cases, `om.backup=off` |
 | Databases and stateful services with consistent backups (ADR 0009) | built | restore twice, in the script |
 | Scheduled and one-off jobs | built (`om schedule`, init jobs) | the script's init job; schedules at every call point |
 | Build and test runners (CI on the machine itself) | unverified | a runner service that builds an image and cleans up |

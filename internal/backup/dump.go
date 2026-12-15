@@ -15,6 +15,9 @@ import (
 // volumes are not copied (a live copy of a database's files may not even start). On `om restore`, once the service
 // runs again, om.backup.restore is fed that file on its stdin.
 const (
+	// OffLabel (`om.backup=off`) leaves a service's volumes and data folders out of every backup: a rebuildable
+	// cache or a large download that nobody would restore. The backup says so in its list of what it does not hold.
+	OffLabel     = "om.backup"
 	DumpLabel    = "om.backup.cmd"
 	RestoreLabel = "om.backup.restore"
 	maxCommand   = 1024

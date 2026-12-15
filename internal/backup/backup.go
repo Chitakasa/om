@@ -130,9 +130,14 @@ func Plan(f Folder, ws, root string, inGit func(abs string) bool) ([]Mount, []Sk
 		svc, _ := services[n].(map[string]any)
 		list, _ := svc["volumes"].([]any)
 		dumped := str(labels.Service(svc)[DumpLabel]) != ""
+		off := strings.EqualFold(strings.TrimSpace(str(labels.Service(svc)[OffLabel])), "off")
 		for _, v := range list {
 			vm, _ := v.(map[string]any)
 			src := str(vm["source"])
+			if off && (str(vm["type"]) == "volume" || str(vm["type"]) == "bind") {
+				skips = append(skips, Skip{f.Name, firstOf(src, str(vm["target"])), "left out on purpose (" + OffLabel + "=off)"})
+				continue
+			}
 			if dumped && (str(vm["type"]) == "volume" || str(vm["type"]) == "bind") {
 				// A live copy of a database's files may not even start; its own dump is the consistent copy.
 				skips = append(skips, Skip{f.Name, firstOf(src, str(vm["target"])), "its " + DumpLabel + " dump is the copy"})

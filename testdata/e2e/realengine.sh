@@ -40,11 +40,12 @@ cleanup() {
   fi
   echo "== clean up"
   (cd $WS 2>/dev/null && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1)
+  for x in gi ng; do (cd $W/$x 2>/dev/null && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1); done
   $OM core stop >/dev/null 2>&1
-  podman ps -a --format '{{.Names}}' | grep -E '^(tst|rt|rt2)[_-]' | xargs -r podman rm -f >/dev/null 2>&1
-  podman network ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2)[_-]' | xargs -r -n1 podman network rm -f >/dev/null 2>&1
-  podman volume ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2)[_-]' | xargs -r podman volume rm >/dev/null 2>&1
-  left=$(podman ps -a --format '{{.Names}}' | grep -cE '^(tst|rt|rt2)[_-]'; podman network ls --format '{{.Name}}' | grep -cE '^(tst|rt|rt2)[_-]')
+  podman ps -a --format '{{.Names}}' | grep -E '^(tst|rt|rt2|gi|ng)[_-]' | xargs -r podman rm -f >/dev/null 2>&1
+  podman network ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng)[_-]' | xargs -r -n1 podman network rm -f >/dev/null 2>&1
+  podman volume ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng)[_-]' | xargs -r podman volume rm >/dev/null 2>&1
+  left=$(podman ps -a --format '{{.Names}}' | grep -cE '^(tst|rt|rt2|gi|ng)[_-]'; podman network ls --format '{{.Name}}' | grep -cE '^(tst|rt|rt2|gi|ng)[_-]')
   [ "$(echo $left | tr -d ' ')" = "00" ] && ok "no scratch container or network left" || bad "scratch left behind: $left"
   [ "$(live)" = "$(cat $W/live-before)" ] && ok "your core's containers are unchanged" || bad "YOUR CORE CHANGED"
   [ "$(units)" = "$(cat $W/units-before)" ] && ok "your systemd units are unchanged" || bad "YOUR SYSTEMD UNITS CHANGED"
@@ -72,12 +73,88 @@ reach() { local ws=$1 n=0 bad="" t c; for d in $(ls $WS/services); do c=""
     for t in 1 2 3 4; do c=$(curl -s -m 3 --resolve $ws.$d.localhost:$PORT:127.0.0.1 http://$ws.$d.localhost:$PORT/ | head -c 2); [ "$c" = ok ] && break; sleep 1; done
     [ "$c" = ok ] && n=$((n+1)) || bad="$bad $d"; done; echo "$n:$bad"; }
 
+
+# Two more kinds of folder: a git repository whose data is ignored by git (so only a backup keeps it), and a folder that
+# is not a repository at all. In both, om backs the data up, leaves out a service marked om.backup=off and says so,
+# restores, and (with no repository) refuses what needs git and says why. $1 = gi or ng.
+bigdata_case() {
+  local id=$1 dir=$W/$1 stamp man before after
+  mkdir -p $dir/services/app/data $dir/services/cache
+  if [ "$id" = gi ]; then (cd $dir && git init -q -b main . && git config user.email t@t && git config user.name t); fi
+  cat > $dir/services/app/compose.yml <<EOC
+services:
+  app:
+    container_name: \${WORKSPACE_ID:-$id}_app
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["while true; do printf 'HTTP/1.1 200 OK\\\\r\\\\nContent-Length: 2\\\\r\\\\n\\\\r\\\\nok' | nc -l -p 8080; done"]
+    volumes:
+      - ./data:/data
+    labels:
+      - "workspace.id=\${WORKSPACE_ID:-$id}"
+    networks:
+      - default
+networks:
+  default:
+    name: \${WORKSPACE_NET:-${id}_net}
+    external: true
+EOC
+  cat > $dir/services/cache/compose.yml <<EOC
+services:
+  cache:
+    container_name: \${WORKSPACE_ID:-$id}_cache
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["while true; do printf 'HTTP/1.1 200 OK\\\\r\\\\nContent-Length: 2\\\\r\\\\n\\\\r\\\\nok' | nc -l -p 8080; done"]
+    volumes:
+      - rebuildable:/cache
+    labels:
+      - "workspace.id=\${WORKSPACE_ID:-$id}"
+      - "om.backup=off"
+    networks:
+      - default
+networks:
+  default:
+    name: \${WORKSPACE_NET:-${id}_net}
+    external: true
+volumes:
+  rebuildable:
+EOC
+  head -c 3000000 /dev/urandom > $dir/services/app/data/big.bin; echo seed > $dir/services/app/data/seed.txt
+  before=$(sha256sum < $dir/services/app/data/big.bin)
+  if [ "$id" = gi ]; then echo "services/app/data/" > $dir/.gitignore; fi
+  (cd $dir && $OM init $id >/dev/null 2>&1) && ok "$id: om init" || { bad "$id: om init"; return; }
+  if [ "$id" = gi ]; then (cd $dir && echo "services/app/data/" >> .gitignore && git add -A >/dev/null && git commit -qm start); fi
+  out=$(omw $dir start); echo "$out" | tail -3
+  [ "$(podman ps --format '{{.Names}}' | grep -c "^${id}_")" -ge 2 ] && ok "$id: both services run" || bad "$id: start ($(podman ps --format '{{.Names}}' | grep "^${id}_" | tr '\n' ' '))"
+  omw $dir backup >/dev/null; stamp=$(ls -1 $W/state/backups/$id 2>/dev/null | tail -1); man=$W/state/backups/$id/$stamp/manifest.json
+  [ -n "$stamp" ] && ok "$id: backup $stamp" || { bad "$id: no backup"; return; }
+  grep -q 'services/app/data' $man && ok "$id: the data folder is in the backup" || bad "$id: data folder missing from the backup"
+  grep -q 'om.backup=off' $man && ok "$id: the service marked om.backup=off is listed as left out" || bad "$id: no mention of om.backup=off"
+  grep -q 'rebuildable' $man && ! grep -q '"kind": "volume"' $man && ok "$id: its volume is not in the backup" || bad "$id: the rebuildable volume was backed up"
+  echo changed > $dir/services/app/data/seed.txt; rm -f $dir/services/app/data/big.bin
+  omw $dir restore --yes $stamp >/dev/null
+  after=$(sha256sum < $dir/services/app/data/big.bin 2>/dev/null)
+  [ "$(cat $dir/services/app/data/seed.txt)" = seed ] && [ "$before" = "$after" ] && ok "$id: restore brings back the small and the large file" || bad "$id: restore ($after)"
+  if [ "$id" = ng ]; then
+    o=$(omw $dir sync); echo "$o" | grep -q 'not a git repository' && ok "ng: sync refuses and says why" || bad "ng: sync said: $(echo "$o" | tail -2)"
+    o=$(omw $dir preview feat); echo "$o" | grep -q 'git repository' && ok "ng: preview refuses and says why" || bad "ng: preview said: $(echo "$o" | tail -2)"
+    o=$(omw $dir status); echo "$o" | grep -qi 'local-only\|not a git' && ok "ng: status shows it as local-only" || bad "ng: status does not say local-only"
+  fi
+  [ "$(rc_in $dir stop)" = 0 ] && [ "$(podman ps --format '{{.Names}}' | grep -c "^${id}_")" = 0 ] && ok "$id: stop" || bad "$id: stop"
+}
+omw() { local d=$1; shift; (cd $d && printf 'y\ny\ny\ny\ny\ny\ny\ny\n' | timeout 900 script -qec "$OM $*; echo RC=\$?" /dev/null 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | tr -d '\r') | tee -a $LOG; }
+rc_in() { local d=$1; shift; omw $d "$@" | sed -n 's/^RC=//p' | tail -1; }
+
 echo "== build (static: the dashboard container runs a copy of it)"
 (cd $REPO && CGO_ENABLED=0 go build -o $OM ./cmd/om) || { bad "build"; exit 1; }
 echo "== second core ($OM_CORE_PREFIX)"
 (cd $WS && git init -q -b main . && git config user.email t@t && git config user.name t)
 $OM core start >$W/core.log 2>&1 && ok "core start" || { bad "core start: $(tail -3 $W/core.log)"; exit 1; }
 [ "$(podman ps --format '{{.Names}}' | grep -c '^tst_')" = 7 ] && ok "seven core containers" || bad "core containers"
+if [ "${OM_REAL_ONLY:-}" = bigdata ]; then bigdata_case gi; bigdata_case ng; exit $FAIL; fi
 
 echo "== the workspace: one folder with three services (a build, a volume, a dependency), a worker, 24 shapes"
 (cd $WS && $OM init rt >/dev/null 2>&1) || { bad "init"; exit 1; }
@@ -139,3 +216,7 @@ echo "== rename (the new name is typed)"
 (cd $WS && printf 'rt2\ny\ny\ny\n' | timeout 900 script -qec "$OM rename rt2" /dev/null >>$LOG 2>&1)
 [ "$(podman ps --format '{{.Names}}' | grep -c '^rt2_')" = 27 ] && ok "27 containers under the new name" || bad "rename: rt2_ $(podman ps --format '{{.Names}}' | grep -c '^rt2_'), rt_ $(podman ps --format '{{.Names}}' | grep -c '^rt_')"
 r=$(reach rt2); [ "${r%%:*}" = 23 ] && ok "23 folders answer under rt2" || bad "reachable under rt2: $r"
+
+echo "== a git repository whose data git does not keep, and a folder that is not a repository"
+bigdata_case gi
+bigdata_case ng

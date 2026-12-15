@@ -7,6 +7,14 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Folders that are not git, and large data (2026-12-15)
+- `om.backup=off` on a service leaves its volumes and data folders out of every backup and says so in the list of what
+  a backup does not hold (a rebuildable cache, a large download).
+- `om status` says when a workspace is local-only (not a git repository): no signed deploys, rollback or sync, and
+  backups hold everything. `om setup` no longer says that workspaces are git repositories.
+- The real-engine script runs a git repository whose data git ignores and a folder with no repository: start, backup,
+  restore of a small and a large file, the refusals of `om sync` and `om preview`, and stop.
+
 ### Found with 26 compose shapes on a real engine (2026-12-13)
 - A preview of a workspace with a `./data` volume was refused by the `om-state` law, because previews live in om's state
   folder: the preview's own folders are now the workspace's, not om's state.

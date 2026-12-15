@@ -425,3 +425,39 @@ func TestARestoreThatPutNothingBackIsCaught(t *testing.T) {
 		}
 	}
 }
+
+// om.backup=off leaves one service's volumes and data folders out, and says so; another service that uses the same
+// volume still has it backed up, and a service that merely has the label with another value is backed up.
+func TestPlanLeavesOutAServiceWithBackupOff(t *testing.T) {
+	root := workspace(t)
+	vols := func(extra ...any) []any {
+		return append([]any{
+			map[string]any{"type": "volume", "source": "cache"},
+			map[string]any{"type": "bind", "source": filepath.Join(root, "data", "uploads")},
+		}, extra...)
+	}
+	c := map[string]any{"services": map[string]any{
+		"worker": map[string]any{"labels": map[string]any{"om.backup": "off"}, "volumes": vols(map[string]any{"type": "volume", "source": "scratch"})},
+		"web":    map[string]any{"volumes": []any{map[string]any{"type": "volume", "source": "cache"}}},
+		"other":  map[string]any{"labels": []any{"om.backup=yes"}, "volumes": []any{map[string]any{"type": "volume", "source": "kept"}}},
+	}}
+	mounts, skips := Plan(Folder{Name: "app", Config: c}, "ws", root, nil)
+	var got []string
+	for _, m := range mounts {
+		got = append(got, m.Kind+":"+m.Name)
+	}
+	if want := []string{"volume:ws_kept", "volume:ws_cache"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("mounts %v, want %v", got, want)
+	}
+	left := map[string]bool{}
+	for _, s := range skips {
+		if strings.Contains(s.Reason, "om.backup=off") {
+			left[s.Source] = true
+		}
+	}
+	for _, src := range []string{"cache", "scratch", filepath.Join(root, "data", "uploads")} {
+		if !left[src] {
+			t.Errorf("%s is not listed as left out on purpose: %v", src, skips)
+		}
+	}
+}

@@ -191,9 +191,9 @@ func (a *App) setupPath() {
 // setupSigning turns on signed deploys when git signs with an SSH key.
 func (a *App) setupSigning() {
 	if _, err := a.LookPath("git"); err != nil {
-		done, _ := a.installMissing("git is missing (workspaces are git repositories)", []string{"git"})
+		done, _ := a.installMissing("git is missing (a workspace that is a git repository gets signed deploys, rollback and sync)", []string{"git"})
 		if _, err := a.LookPath("git"); !done || err != nil {
-			a.warn("git is missing (workspaces are git repositories): install it, then run `om setup` again.")
+			a.warn("git is missing (a workspace that is a git repository gets signed deploys, rollback and sync): install it, then run `om setup` again.")
 			return
 		}
 	}

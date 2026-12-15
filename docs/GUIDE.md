@@ -703,6 +703,16 @@ A backup stops the services that hold data for the few seconds their data is cop
 mounted from elsewhere): `om backup` prints what it left out. Copy the backup folder off the machine with what you use
 for that (borg, restic, rclone): a backup on the same disk does not survive the disk.
 
+**Leave a service out on purpose.** A rebuildable cache or a large download that nobody would restore does not belong in
+every backup: put the label `om.backup=off` on the service. Its volumes and data folders are not copied, and `om backup`
+lists them as "left out on purpose". A volume that another service of the workspace also uses is still copied for that
+service. Never use it for data that cannot be fetched or made again.
+
+**A folder that is not a git repository.** A workspace folder may be a git repository, a git repository with large
+ignored folders, or no repository at all (do not `git init` it just for om). Without a repository everything is data:
+the folder's data goes into every backup (so mark a rebuildable part `om.backup=off`), `om sync` and `om preview` refuse
+and say why, and a deploy cannot be signed or rolled back; `om status` shows the workspace as local-only.
+
 `om restore` checks the backup first, backs up the current data (so `om restore <that one>` undoes it), then puts
 the volumes and folders back and starts what was running. The panel (`om ui`) has the same under **Backups**.
 

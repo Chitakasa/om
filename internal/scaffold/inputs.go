@@ -14,6 +14,7 @@ var labelInputs = map[string]struct {
 	"dashboard.port":           {"text", nil},
 	"dashboard.scope":          {"choice", []string{"private", "public"}},
 	"dashboard.web":            {"choice", []string{"true", "false"}},
+	"om.backup":                {"switch", []string{"off"}},
 	"om.backup.cmd":            {"text", nil},
 	"om.boot":                  {"choice", []string{"boot", "login", "session", "manual"}},
 	"om.backup.restore":        {"text", nil},

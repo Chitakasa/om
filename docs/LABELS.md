@@ -78,6 +78,7 @@ For particular services; not in `om add`'s menu.
 
 | Label | Example | What it does |
 | :--- | :--- | :--- |
+| `om.backup` | `off` | leave this service's volumes and data folders out of om backup (a rebuildable cache, a large download); never for data that cannot be fetched or made again |
 | `om.backup.cmd` | `pg_dump -U app --clean --if-exists app` | run inside the running container at om backup: its output is the service's copy (a database dump); the service is not stopped and its volumes are not copied |
 | `om.backup.restore` | `psql -U app app` | at om restore, fed that dump on its stdin once the service runs (and is healthy) |
 
