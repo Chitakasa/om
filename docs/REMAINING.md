@@ -26,9 +26,9 @@ to take it. Section 0 onward is the detail; section 10 is the checklist of every
 5. **A refusal is a design decision, not a bug.** Every law and rule has a row in section 10 (I) with its reason and
    its way forward; a new one needs a row or `internal/repocheck` fails. A deliberate gap in the checklist (`open` or
    `planned`) is work to do, not a state to accept.
-6. **Release** (`CONTRIBUTING.md`): `main` green, changelog entry, signed commit, signed tag moved, the old release
-   deleted, the tag force-pushed, the `Release` workflow publishes 9 files. Judge CI by every job except the macOS
-   ones when they are still queued (they have queued for hours on the free runners); say so in the notes. After it,
+6. **Release** (`CONTRIBUTING.md`): `main` green, changelog entry, then `packaging/release.sh` (it waits for every CI
+   job except the macOS ones, which have queued for hours on the free runners, signs and pushes the tag, and checks
+   that the `Release` workflow published 9 files); say in the notes that the macOS jobs were not waited for. After it,
    `git ls-remote origin 'refs/tags/v1.0.0^{}'` must name the commit that was released.
 7. **Habits that cost hours when forgotten:** `go test -timeout 0` for anything long; a background command that
    contains its own `&` reports "finished" at once, so wait for a marker line in its log instead; never start a new

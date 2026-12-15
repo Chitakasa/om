@@ -91,6 +91,11 @@ setting or a label.
    entry to its notes.
 6. Check CI on the tag, then run the published installer as a fresh user, and `om version` and `om doctor`.
 
+`packaging/release.sh [SHA]` does steps 4 to 6's waiting and tagging the same way every time: it needs `gh` and `jq`, checks that
+the commit is on `origin/main` and that the changelog has the entry, waits for every CI job but the macOS ones (their
+free runners queue for hours), asks you to type the tag name, signs and pushes the tag, and reports whether the
+`Release` workflow published it. `DRY=1` only waits for CI. It moves the tag when the version already exists (below).
+
 **Publishing the same version again** (the author keeps it at `1.0.0` for now): with `main` green, add the change to that
 version's `CHANGELOG.md` entry, move the signed tag (`git tag -f -s vX.Y.Z -m "om X.Y.Z"`), delete the release
 (`gh release delete vX.Y.Z`) and force-push the tag (`git push --force origin refs/tags/vX.Y.Z`). The old binaries and
