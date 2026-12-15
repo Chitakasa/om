@@ -82,6 +82,8 @@ func TestForgettingSaysWhichNetworkHadToStay(t *testing.T) {
 		switch k := strings.Join(c, " "); {
 		case strings.Contains(k, "network rm"):
 			return state.Result{Code: 1, Stderr: "in use"}
+		case strings.Contains(k, "network ls"):
+			return state.Result{Stdout: "fgt_net\n"}
 		case strings.Contains(k, "ps -a --filter network=fgt_net"):
 			return state.Result{Stdout: "om_router\nfgt_web\n"}
 		}

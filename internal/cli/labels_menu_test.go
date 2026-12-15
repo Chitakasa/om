@@ -9,7 +9,7 @@ import (
 // Every label om offers is either asked about by the guided edit or listed here as written by hand, so a new one
 // cannot be left out without anyone deciding.
 func TestEveryLabelIsGuidedOrByHand(t *testing.T) {
-	byHand := []string{"om.route.aliases", "om.route.keep_prefix", "om.route.dashboard_paths", "om.tcp", "om.tcp.port",
+	byHand := []string{"om.route.aliases", "om.route.keep_prefix", "om.route.dashboard_paths", "om.tcp", "om.tcp.port", "om.udp",
 		"om.net.deny", "om.link", "om.link.allow", "om.network", "om.egress.learn_ttl", "om.egress.jvm", "om.pids",
 		"om.policy.allow", "om.boot", "om.backup", "om.backup.cmd", "om.backup.restore", "om.domain", "om.domain.tls", "dashboard.hide",
 		"dashboard.path", "dashboard.url", "dashboard.search", "dashboard.search_url", "workspace.category"}

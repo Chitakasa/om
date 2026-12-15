@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/Chitakasa/om/internal/stream"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -172,6 +173,7 @@ var configSchema = map[string]schemaEntry{
 	"OM_PRIVATE_PORT_BASE":  {portBase, "om core restart, then om firewall apply"},
 	"OM_PUBLIC_PORT_BASE":   {portBase, "om core restart, then om firewall apply"},
 	"OM_STREAM_PORT_BASE":   {portBase, "om core restart, then om firewall apply"},
+	"OM_UDP_PORT_BASE":      {portBase, "om core restart, then om firewall apply"},
 	"OM_GUEST_HTTP_PORT":    {guestPort, "om core restart, then om firewall apply"},
 	"OM_GUEST_HTTPS_PORT":   {guestPort, "om core restart, then om firewall apply"},
 	"OM_FIREWALL_EXTRA_TCP": {portList, "om firewall apply"},
@@ -529,8 +531,8 @@ func (a *App) routesData(wsID string) []map[string]any {
 				urls["vpn_guests"] = v
 			}
 		}
-		out = append(out, map[string]any{"service": svc, "scope": scope, "protocol": "tcp", "upstream": fmt.Sprintf("%s_%s:%d", wsID, svc, st.ContainerPort),
-			"custom_caddy": false, "urls": urls, "logged": st.Log != "off", "net": a.netView(key, pols)})
+		out = append(out, map[string]any{"service": svc, "scope": scope, "protocol": "tcp", "upstream": fmt.Sprintf("%s_%s:%d", wsID, stream.BaseName(svc), st.ContainerPort),
+			"custom_caddy": false, "urls": urls, "logged": st.Log != "off", "net": a.netView(wsID+"/"+stream.BaseName(svc), pols)})
 	}
 	return out
 }

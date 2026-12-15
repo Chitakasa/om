@@ -51,6 +51,8 @@ OM PLATFORM  (om 1.0.0)
   om_sockguard     🟢 Running     read-only engine filter
   om_stream_edge   🟢 Running     raw TCP edge
   om_stream_router 🟢 Running     raw TCP router
+  om_udp_edge      🟢 Running     UDP edge
+  om_udp_router    🟢 Running     UDP router
   om_dashboard     🟢 Running     dashboard  http://localhost/
 
 WORKSPACE: demo  (OUT/ws)
@@ -119,7 +121,9 @@ $ om status --json
     "om_router": "running",
     "om_sockguard": "running",
     "om_stream_edge": "running",
-    "om_stream_router": "running"
+    "om_stream_router": "running",
+    "om_udp_edge": "running",
+    "om_udp_router": "running"
   },
   "runtime": "podman",
   "version": "1.0.0",
@@ -236,7 +240,7 @@ om doctor  (om 1.0.0, podman)
   PASS  Engine           podman (rootless), socket /run/user/1000/podman/podman.sock
   PASS  Compose          `podman compose` available
   PASS  Ports            can bind 18080/18443
-  PASS  Core             om_caddy, om_router, om_egress, om_sockguard, om_dashboard, om_stream_edge, om_stream_router running
+  PASS  Core             om_caddy, om_router, om_egress, om_sockguard, om_dashboard, om_stream_edge, om_stream_router, om_udp_edge, om_udp_router running
   FAIL  Router           router not attached to demo_net, demo_services-web_net (their services are unreachable)
         ↳ om core start
   PASS  Edge isolation   edge proxy reachable only from om_core_net
@@ -313,6 +317,8 @@ OM PLATFORM  (om 1.0.0)
   om_sockguard     🟢 Running     read-only engine filter
   om_stream_edge   🟢 Running     raw TCP edge
   om_stream_router 🟢 Running     raw TCP router
+  om_udp_edge      🟢 Running     UDP edge
+  om_udp_router    🟢 Running     UDP router
   om_dashboard     🟢 Running     dashboard  http://localhost/
 
 WORKSPACE: demo  (OUT/ws)
@@ -616,6 +622,8 @@ OM PLATFORM  (om 1.0.0)
   om_sockguard     🟢 Running     read-only engine filter
   om_stream_edge   🟢 Running     raw TCP edge
   om_stream_router 🟢 Running     raw TCP router
+  om_udp_edge      🟢 Running     UDP edge
+  om_udp_router    🟢 Running     UDP router
   om_dashboard     🟢 Running     dashboard  http://localhost/
 
 WORKSPACE: demo  (OUT/ws)
@@ -965,6 +973,8 @@ GLOBAL CORE  (om 1.0.0, podman)
   om_sockguard     Read-only engine filter    🟢 Running
   om_stream_edge   Raw TCP edge               🟢 Running
   om_stream_router Raw TCP router             🟢 Running
+  om_udp_edge      UDP edge                   🟢 Running
+  om_udp_router    UDP router                 🟢 Running
   om_dashboard     Universal dashboard        🟢 Running
 
   Private tier: http://localhost:18080/
@@ -983,6 +993,8 @@ GLOBAL CORE  (om 1.0.0, podman)
   om_sockguard     Read-only engine filter    🟢 Running
   om_stream_edge   Raw TCP edge               🟢 Running
   om_stream_router Raw TCP router             🟢 Running
+  om_udp_edge      UDP edge                   🟢 Running
+  om_udp_router    UDP router                 🟢 Running
   om_dashboard     Universal dashboard        🟢 Running
 
   Private tier: http://localhost:18080/
@@ -998,6 +1010,8 @@ OM PLATFORM  (om 1.0.0)
   om_sockguard     🟢 Running     read-only engine filter
   om_stream_edge   🟢 Running     raw TCP edge
   om_stream_router 🟢 Running     raw TCP router
+  om_udp_edge      🟢 Running     UDP edge
+  om_udp_router    🟢 Running     UDP router
   om_dashboard     🟢 Running     dashboard  http://localhost/
 
 WORKSPACE: demo  (OUT/ws)
@@ -1020,6 +1034,8 @@ GLOBAL CORE  (om 1.0.0, podman)
   om_sockguard     Read-only engine filter    🟢 Running
   om_stream_edge   Raw TCP edge               🟢 Running
   om_stream_router Raw TCP router             🟢 Running
+  om_udp_edge      UDP edge                   🟢 Running
+  om_udp_router    UDP router                 🟢 Running
   om_dashboard     Universal dashboard        🟢 Running
 
   Private tier: http://localhost:18080/
@@ -1039,6 +1055,8 @@ GLOBAL CORE  (om 1.0.0, podman)
   om_sockguard     Read-only engine filter    ⏹ Stopped
   om_stream_edge   Raw TCP edge               ⏹ Stopped
   om_stream_router Raw TCP router             ⏹ Stopped
+  om_udp_edge      UDP edge                   ⏹ Stopped
+  om_udp_router    UDP router                 ⏹ Stopped
   om_dashboard     Universal dashboard        ⏹ Stopped
 
   Private tier: http://localhost:18080/
@@ -1060,7 +1078,7 @@ om_dashboard
 ✓ Restarted om_router, om_dashboard.
 rc=0
 $ om core restart nope
-Unknown core container(s): om_nope (known: caddy, router, egress, sockguard, dashboard, stream_edge, stream_router)
+Unknown core container(s): om_nope (known: caddy, router, egress, sockguard, dashboard, stream_edge, stream_router, udp_edge, udp_router)
 rc=1
 $ om core reload
 ✓ Edge proxy recreated with the updated Caddyfile.
@@ -1138,6 +1156,8 @@ OM PLATFORM  (om 1.0.0)
   om_sockguard     ⚪ Offline     read-only engine filter
   om_stream_edge   ⚪ Offline     raw TCP edge
   om_stream_router ⚪ Offline     raw TCP router
+  om_udp_edge      ⚪ Offline     UDP edge
+  om_udp_router    ⚪ Offline     UDP router
   om_dashboard     ⚪ Offline     dashboard  http://localhost/
 
 WORKSPACE: demo  (OUT/ws)
@@ -1188,6 +1208,8 @@ GLOBAL CORE  (om 1.0.0, podman)
   om_sockguard     Read-only engine filter    ⏹ Stopped
   om_stream_edge   Raw TCP edge               ⏹ Stopped
   om_stream_router Raw TCP router             ⏹ Stopped
+  om_udp_edge      UDP edge                   ⏹ Stopped
+  om_udp_router    UDP router                 ⏹ Stopped
   om_dashboard     Universal dashboard        ⏹ Stopped
 
   Private tier: http://localhost:18080/
@@ -1212,7 +1234,7 @@ om doctor  (om 1.0.0, podman)
   FAIL  Compose          `podman compose` missing
         ↳ Install docker-compose v2 as Podman's compose provider (it only talks to Podman's socket; podman-compose is not enough).
   PASS  Ports            can bind 18080/18443
-  FAIL  Core             not running: om_caddy, om_router, om_egress, om_sockguard, om_dashboard, om_stream_edge, om_stream_router
+  FAIL  Core             not running: om_caddy, om_router, om_egress, om_sockguard, om_dashboard, om_stream_edge, om_stream_router, om_udp_edge, om_udp_router
         ↳ om core start
   PASS  .localhost DNS   *.localhost resolves on this OS
   WARN  Firewall         host firewall not active — any port a program opens is reachable from the LAN
@@ -1312,4 +1334,6 @@ rc=0
 ~/.local/state/om/stream/edge.cfg
 ~/.local/state/om/stream/router.cfg
 ~/.local/state/om/stream/stream.lock
+~/.local/state/om/stream/udp-edge/udp.conf
+~/.local/state/om/stream/udp-router/udp.conf
 ~/.local/state/om/workspaces.lock

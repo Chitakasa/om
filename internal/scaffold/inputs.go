@@ -25,6 +25,7 @@ var labelInputs = map[string]struct {
 	"om.route.dashboard_paths": {"text", nil},
 	"om.tcp":                   {"text", nil},
 	"om.tcp.port":              {"text", nil},
+	"om.udp":                   {"text", nil},
 	"om.net.allow":             {"text", []string{"vpn"}},
 	"om.net.deny":              {"text", nil},
 	"om.auth":                  {"switch", []string{"off"}},

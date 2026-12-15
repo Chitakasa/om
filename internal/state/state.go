@@ -7,6 +7,7 @@
 package state
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -30,6 +31,13 @@ var (
 	StreamPortBase  = 22000
 )
 
+// UDPPortBase is the first host port of the block of UDPPortSlots datagram ports (OM_UDP_PORT_BASE, ADR 0012); the
+// program sets it once at start (SetUDPPortBase, from settings.UDPPortBase).
+var UDPPortBase = 22200
+
+// SetUDPPortBase sets the first port of the datagram block. Call it once, before any port is used.
+func SetUDPPortBase(base int) { UDPPortBase = base }
+
 // SetPortBases sets the first port of the private, public and stream blocks. Call it once, before any port is used.
 func SetPortBases(private, public, stream int) {
 	PrivatePortBase, PublicPortBase, StreamPortBase = private, public, stream
@@ -48,6 +56,7 @@ func SetGuestPorts(http, https int) { GuestHTTPPort, GuestHTTPSPort = http, http
 const (
 	PortSlots       = 200
 	StreamPortSlots = 200
+	UDPPortSlots    = 200
 	// Edge (container) ports the VPN addresses' host 80/443 land on, apart from loopback's 80/443.
 	VPNHTTPPort  = 81
 	VPNHTTPSPort = 444
@@ -81,14 +90,17 @@ var (
 	Edge         = CorePrefix + "_caddy"
 	StreamEdge   = CorePrefix + "_stream_edge"
 	StreamRouter = CorePrefix + "_stream_router"
+	UDPEdge      = CorePrefix + "_udp_edge"
+	UDPRouter    = CorePrefix + "_udp_router"
 	Sockguard    = CorePrefix + "_sockguard"
 	Dashboard    = CorePrefix + "_dashboard"
 	// The core's network and volumes.
 	CoreNet    = CorePrefix + "_core_net"
 	RouterSock = CorePrefix + "_router_sock"
+	UDPLinkNet = CorePrefix + "_udp_link"
 )
 
-var CoreContainers = []string{Edge, Router, Egress, Sockguard, Dashboard, StreamEdge, StreamRouter}
+var CoreContainers = []string{Edge, Router, Egress, Sockguard, Dashboard, StreamEdge, StreamRouter, UDPEdge, UDPRouter}
 
 // RetiredContainers are parts removed by ADR 0003; `om core start` deletes them if they still exist.
 var RetiredContainers = []string{"om_wg", "om_gate", "portainer"}
@@ -102,11 +114,11 @@ type Dirs struct {
 
 	Embedded bool // the program files come from the binary and are written to Home
 
-	UserEnv, RuntimeEnv, PortsFile, MountsFile string
-	Data, TokenFile, StopMarker                string
-	Routes, Auth, Firewall, Logs               string
-	Registry, ServicePorts, StreamPorts        string
-	NetPolicy, NoLog, EgressNets               string
+	UserEnv, RuntimeEnv, PortsFile, MountsFile    string
+	Data, TokenFile, StopMarker                   string
+	Routes, Auth, Firewall, Logs                  string
+	Registry, ServicePorts, StreamPorts, UDPPorts string
+	NetPolicy, NoLog, EgressNets                  string
 }
 
 func homeDir() string {
@@ -160,8 +172,26 @@ func NewDirs() Dirs {
 	d.Registry = filepath.Join(d.State, "registry", "workspaces.json")
 	d.ServicePorts = filepath.Join(d.State, "registry", "service_ports.json")
 	d.StreamPorts = filepath.Join(d.State, "registry", "stream_ports.json")
+	d.UDPPorts = filepath.Join(d.State, "registry", "udp_ports.json")
 	d.NetPolicy = filepath.Join(d.State, "registry", "net_policy.json")
 	d.NoLog = filepath.Join(d.State, "registry", "no_log.json")
 	d.EgressNets = filepath.Join(d.State, "networks", "egress.json")
 	return d
+}
+
+// UDPLink is the network that joins the UDP tier's two containers (ADR 0012): a subnet of its own and a fixed address
+// for each, since a relay needs the other's address before any name resolves. The first core uses 10.254.250.0/29; a
+// second core (OM_CORE_PREFIX) takes another /29 of 10.254.0.0/16 derived from its prefix, because the engine refuses two
+// networks with one subnet. om core start passes them to compose as OM_UDP_LINK_SUBNET, OM_UDP_EDGE_IP and
+// OM_UDP_ROUTER_IP for a second core; the compose file's defaults are the first core's.
+func UDPLink() (subnet, edge, router string) {
+	if CorePrefix == "om" {
+		return "10.254.250.0/29", "10.254.250.2", "10.254.250.3"
+	}
+	h := uint32(2166136261) // FNV-1a
+	for _, c := range []byte(CorePrefix) {
+		h = (h ^ uint32(c)) * 16777619
+	}
+	n := 1 + h%249 // never 250, the first core's
+	return fmt.Sprintf("10.254.%d.0/29", n), fmt.Sprintf("10.254.%d.2", n), fmt.Sprintf("10.254.%d.3", n)
 }

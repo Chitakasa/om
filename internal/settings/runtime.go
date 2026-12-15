@@ -71,7 +71,7 @@ func RuntimeEnvPairs(d state.Dirs, r Resolved, in RuntimeInputs) []KV {
 	if vpnHosts == "" {
 		vpnHosts = state.Disabled("vpn")
 	}
-	return []KV{
+	kv := []KV{
 		{"OM_ENGINE_SOCKET", sock},
 		{"OM_WALLPAPERS_DIR", ComposePath(r.WallpapersDir)},
 		{"OM_STATE_DIR", ComposePath(d.State)},
@@ -90,6 +90,11 @@ func RuntimeEnvPairs(d state.Dirs, r Resolved, in RuntimeInputs) []KV {
 		{"OM_PRIVATE_PORT_BASE", strconv.Itoa(state.PrivatePortBase)},
 		{"OM_PUBLIC_PORT_BASE", strconv.Itoa(state.PublicPortBase)},
 	}
+	if state.CorePrefix != "om" { // the compose file's defaults are the first core's link network
+		subnet, edge, router := state.UDPLink()
+		kv = append(kv, KV{"OM_UDP_LINK_SUBNET", subnet}, KV{"OM_UDP_EDGE_IP", edge}, KV{"OM_UDP_ROUTER_IP", router})
+	}
+	return kv
 }
 
 // RenderRuntimeEnv is the runtime.env text.

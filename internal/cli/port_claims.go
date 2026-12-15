@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,15 +11,19 @@ import (
 	"github.com/Chitakasa/om/internal/state"
 )
 
-// Each account's om records the host ports it uses in <ClaimsDir>/<uid>, seven numbers, so another account's om avoids
+// Each account's om records the host ports it uses in <ClaimsDir>/<uid>, seven or eight numbers, so another account's om avoids
 // them even while that core is stopped. The folder is world-writable and sticky (like /tmp), made once by `om setup`;
 // without it (or off Linux) ports are only probed. Another account's file is read as numbers and nothing else: at worst
 // it makes om choose other ports.
 const defaultClaimsDir = "/var/lib/om/ports.d"
 
 func (s portSet) ranges() [][2]int {
-	return [][2]int{{s.http, 1}, {s.https, 1}, {s.private, state.PortSlots}, {s.public, state.PortSlots},
+	r := [][2]int{{s.http, 1}, {s.https, 1}, {s.private, state.PortSlots}, {s.public, state.PortSlots},
 		{s.stream, state.StreamPortSlots}, {s.guest, 1}, {s.guestTLS, 1}}
+	if s.udp != 0 { // an older om's claim has no datagram block
+		r = append(r, [2]int{s.udp, state.UDPPortSlots})
+	}
+	return r
 }
 
 func (s portSet) overlaps(o portSet) bool {
@@ -62,7 +67,8 @@ func (a *App) otherClaims() []portSet {
 			continue
 		}
 		var s portSet
-		if _, err := fmt.Sscan(string(b), &s.http, &s.https, &s.private, &s.public, &s.stream, &s.guest, &s.guestTLS); err == nil {
+		// an eighth number, the datagram block, is absent from the file of an older om: then it claims none
+		if n, err := fmt.Sscan(string(b), &s.http, &s.https, &s.private, &s.public, &s.stream, &s.guest, &s.guestTLS, &s.udp); n >= 7 && (err == nil || err == io.EOF || err == io.ErrUnexpectedEOF) {
 			out = append(out, s)
 		}
 	}
@@ -84,13 +90,14 @@ func (a *App) currentPorts() portSet {
 	var p portSet
 	p.http, p.https = s.EdgePorts()
 	p.private, p.public, p.stream, _ = s.PortBases()
+	p.udp, _ = s.UDPPortBase()
 	p.guest, p.guestTLS = s.GuestPorts()
 	return p
 }
 
 // defaultPorts is what a new om.env names. Only these are moved unasked: any other set was chosen, by the user or by om.
 func defaultPorts() portSet {
-	return portSet{80, 443, settings.DefaultPrivateBase, settings.DefaultPublicBase, settings.DefaultStreamBase, 8080, 8443}
+	return portSet{80, 443, settings.DefaultPrivateBase, settings.DefaultPublicBase, settings.DefaultStreamBase, 8080, 8443, settings.DefaultUDPBase}
 }
 
 // recordClaim writes this om's ports, unless another account already claims one of them.
@@ -105,7 +112,7 @@ func (a *App) recordClaim() {
 		return
 	}
 	defer os.Remove(f.Name()) // gone already when the rename worked
-	_, err = fmt.Fprintln(f, p.http, p.https, p.private, p.public, p.stream, p.guest, p.guestTLS)
+	_, err = fmt.Fprintln(f, p.http, p.https, p.private, p.public, p.stream, p.guest, p.guestTLS, p.udp)
 	if c := f.Close(); err == nil && c == nil && os.Chmod(f.Name(), 0o644) == nil {
 		os.Rename(f.Name(), filepath.Join(dir, strconv.Itoa(os.Getuid())))
 	}

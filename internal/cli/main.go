@@ -257,6 +257,8 @@ func (a *App) Main(args []string) (code int) {
 		if a.D.Embedded {
 			priv, pub, stream, _ := a.Settings().PortBases()
 			state.SetPortBases(priv, pub, stream)
+			udp, _ := a.Settings().UDPPortBase()
+			state.SetUDPPortBase(udp)
 			state.SetGuestPorts(a.Settings().GuestPorts())
 			if note, _ := a.followInstall(false); note != "" {
 				a.p("  %s", note)
@@ -275,6 +277,9 @@ func (a *App) Main(args []string) (code int) {
 	}
 	if len(args) > 0 && args[0] == "probe" {
 		return probe.Run(args[1:], a.Out, a.Err, a.Getenv)
+	}
+	if len(args) > 0 && args[0] == "udp-relay" { // run by the UDP tier's two core containers (ADR 0012)
+		return a.udpRelay(args[1:])
 	}
 	if len(args) == 2 && args[0] == "dashboard" && args[1] == "health" {
 		if err := dashboard.Health(dashboard.FromEnv(a.Getenv).Addr); err != nil {
@@ -318,6 +323,8 @@ func (a *App) Main(args []string) (code int) {
 	// the port blocks are settings: every command that names a service port reads them from here
 	priv, pub, stream, _ := a.Settings().PortBases()
 	state.SetPortBases(priv, pub, stream)
+	udp, _ := a.Settings().UDPPortBase()
+	state.SetUDPPortBase(udp)
 	state.SetGuestPorts(a.Settings().GuestPorts())
 	if followsInstall(ns) {
 		if note, _ := a.followInstall(false); note != "" {

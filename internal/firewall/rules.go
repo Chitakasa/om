@@ -180,6 +180,45 @@ func (f *Firewall) StreamFirewallPorts() (priv, pub []string) {
 	return priv, pub
 }
 
+// DatagramFirewallPorts returns (private_ports, public_ports) for the UDP tier (ADR 0012), both empty while no service
+// has datagram ports: nothing is opened for a tier nobody uses. Otherwise the default block is private (VPN addresses
+// and this machine), like the stream tier's; a fixed port is private or public by its scope, and a public service's
+// ports are open on every address, one by one.
+func (f *Firewall) DatagramFirewallPorts() (priv, pub []string) {
+	ports := f.Reg.UDPPorts()
+	if len(ports) == 0 {
+		return nil, nil
+	}
+	priv = []string{fmt.Sprintf("%d-%d", state.UDPPortBase, state.UDPPortBase+state.UDPPortSlots-1)}
+	keys := make([]string, 0, len(ports))
+	for k := range ports {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	add := func(l *[]string, s string) {
+		if !slices.Contains(*l, s) {
+			*l = append(*l, s)
+		}
+	}
+	for _, k := range keys {
+		e := ports[k]
+		for _, p := range e.Ports {
+			if p.HostPort == 0 {
+				continue
+			}
+			s := strconv.Itoa(p.HostPort)
+			inDefault := p.HostPort >= state.UDPPortBase && p.HostPort < state.UDPPortBase+state.UDPPortSlots
+			switch {
+			case e.Scope == "public":
+				add(&pub, s)
+			case !inDefault:
+				add(&priv, s)
+			}
+		}
+	}
+	return priv, pub
+}
+
 var portSpecRE = regexp.MustCompile(`^[0-9]{1,5}(-[0-9]{1,5})?$`)
 
 // Ports keeps the valid entries (`80` or `1714-1764`) of a comma list.
@@ -358,7 +397,11 @@ func (f *Firewall) VPNRestriction() Policy {
 			}
 		}
 	}
-	return Policy{"daddr": ips, "ports": priv, "udp": []string{strconv.Itoa(s)}, "allow": allow, "deny": []string{}}
+	udp := []string{strconv.Itoa(s)}
+	if dgPriv, _ := f.DatagramFirewallPorts(); len(dgPriv) > 0 { // the datagram tier's private ports answer the listed devices only
+		udp = append(udp, dgPriv...)
+	}
+	return Policy{"daddr": ips, "ports": priv, "udp": udp, "allow": allow, "deny": []string{}}
 }
 
 // vpnFallback returns the VPN's IPv4 addresses and the allowed IPv4 sources. A VPN device outside OM_VPN_ALLOW that
@@ -519,6 +562,23 @@ func nftInLog(entries []Entry, forward bool) string {
 	return m + " " + InLogLimit + ` log prefix "om-in: " level info`
 }
 
+// nftInLogUDP is nftInLog for datagrams: the first packet of each flow to the UDP tier's ports (not om.log=off services),
+// or "" when no account uses the tier. Only for the input chain: om refuses an engine that forwards by DNAT.
+func nftInLogUDP(entries []Entry) string {
+	var all, q []string
+	for _, e := range entries {
+		all, q = union(all, slices.Concat(e.UDPPriv, e.UDPPub)), union(q, e.NoLogUDP)
+	}
+	if len(all) == 0 {
+		return ""
+	}
+	m := "ct state new udp dport { " + join(all, ", ") + " }"
+	if len(q) > 0 {
+		m += " udp dport != { " + join(q, ", ") + " }"
+	}
+	return m + " " + InLogLimit + ` log prefix "om-in: " level info`
+}
+
 // nftNetBlock is the address rules of every entry, then the connection log. entries[0] is this om's: another
 // account's rules are named apart, so this om's staleness check does not take them for its own.
 func (f *Firewall) nftNetBlock(entries []Entry, forward bool) string {
@@ -538,6 +598,9 @@ func (f *Firewall) nftNetBlock(entries []Entry, forward bool) string {
 		lines = append(lines, rules...)
 	}
 	lines = append(lines, "# New connections to om's ports, with their real source (not om.log=off services)", nftInLog(entries, forward))
+	if udp := nftInLogUDP(entries); udp != "" && !forward {
+		lines = append(lines, "# The same for the first datagram of each flow to the UDP tier", udp)
+	}
 	var b strings.Builder
 	for _, ln := range lines {
 		b.WriteString("        " + ln + "\n")

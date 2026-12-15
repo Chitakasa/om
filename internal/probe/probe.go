@@ -40,6 +40,8 @@ func Run(args []string, out, errOut io.Writer, getenv func(string) string) int {
 		line = Isolation(args[1], args[2])
 	case "stream":
 		line = Stream(args[1:])
+	case "udp":
+		line = UDP(args[1:])
 	default:
 		fmt.Fprintf(errOut, "unknown probe %q\n", args[0])
 		return 2
@@ -228,6 +230,47 @@ func streamOne(host string, port int) string {
 		return "refused"
 	}
 	return "unreachable"
+}
+
+// UDP probes host:port pairs with a datagram each: "open" (something answered), "refused" (the port is closed: the host
+// sent back an ICMP error), "silent" (nothing came back: something may be listening) or "unreachable" (no such name).
+func UDP(pairs []string) string {
+	var out []string
+	for _, p := range pairs {
+		i := strings.LastIndex(p, ":")
+		if i < 0 {
+			out = append(out, "unreachable")
+			continue
+		}
+		port, _ := strconv.Atoi(p[i+1:])
+		out = append(out, udpOne(p[:i], port))
+	}
+	return strings.Join(out, " ")
+}
+
+func udpOne(host string, port int) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip4", host)
+	if err != nil || len(ips) == 0 {
+		return "unreachable"
+	}
+	c, err := net.Dial("udp", net.JoinHostPort(ips[0].String(), strconv.Itoa(port)))
+	if err != nil {
+		return "unreachable"
+	}
+	defer c.Close()
+	buf := make([]byte, 64)
+	for i := 0; i < 2; i++ { // the ICMP error of the first datagram surfaces on the second operation
+		c.Write([]byte{0})
+		c.SetReadDeadline(time.Now().Add(700 * time.Millisecond))
+		if _, err := c.Read(buf); err == nil {
+			return "open"
+		} else if errors.Is(err, syscall.ECONNREFUSED) {
+			return "refused"
+		}
+	}
+	return "silent"
 }
 
 // corePrefix starts the names of the core's containers: OM_CORE_PREFIX (doctor passes it to every probe container), or "om".

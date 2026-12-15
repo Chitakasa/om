@@ -412,9 +412,11 @@ var mayImport = map[string]map[string]bool{
 	"labels":    {"py": true, "state": true},
 	"dashboard": {"py": true},
 	"probe":     {},
+	"udprelay":  {"udpconf": true},
+	"udpconf":   {},
 }
 
-var commandLayer = map[string]bool{"cli": true, "dashboard": true, "probe": true, "repocheck": true}
+var commandLayer = map[string]bool{"cli": true, "dashboard": true, "probe": true, "udprelay": true, "repocheck": true}
 
 func TestPackagesImportOnlyDownward(t *testing.T) {
 	r := root(t)
@@ -481,7 +483,7 @@ func TestInstallShIsValidBash(t *testing.T) {
 
 func TestBacktickedOmCommandsExist(t *testing.T) {
 	p := cli.NewParser(state.Version, state.NewDirs())
-	known := map[string]bool{"help": true, "dashboard": true, "probe": true} // the last two are run by containers
+	known := map[string]bool{"help": true, "dashboard": true, "probe": true, "udp-relay": true} // the last three are run by containers
 	for _, c := range p.Commands {
 		known[c.Name] = true
 		for _, a := range c.Aliases {

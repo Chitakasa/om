@@ -138,6 +138,9 @@ func (r Registry) ReleaseSlots(ws string) error {
 	if err := r.ReleaseStreamSlots(ws); err != nil {
 		return err
 	}
+	if err := r.ReleaseUDPPorts(ws); err != nil {
+		return err
+	}
 	if err := r.SetNetPolicies(ws, nil); err != nil {
 		return err
 	}
@@ -336,7 +339,9 @@ func (r Registry) NetPolicies() map[string]map[string]any {
 	out := map[string]map[string]any{}
 	for k, v := range readObject(r.D.NetPolicy) {
 		if m, ok := v.(map[string]any); ok {
-			if ports, _ := m["ports"].([]any); len(ports) > 0 {
+			ports, _ := m["ports"].([]any)
+			udp, _ := m["udp"].([]any) // a service with datagram ports only has an empty "ports"
+			if len(ports) > 0 || len(udp) > 0 {
 				out[k] = m
 			}
 		}

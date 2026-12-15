@@ -153,6 +153,42 @@ func (s Settings) PortBases() (private, public, stream int, problem string) {
 	return vals[0], vals[1], vals[2], ""
 }
 
+// DefaultUDPBase is the default first port of the datagram block (ADR 0012): just after the stream block, below the
+// sets another account's om picks (internal/cli nthPortSet).
+const DefaultUDPBase = 22200
+
+// UDPPortBase returns the first host port of the datagram block, from OM_UDP_PORT_BASE. Like the other three blocks it
+// must lie within 1024-65535 and must not overlap them or hold a front-door port; otherwise it is the default and
+// problem says why. The blocks serve different protocols, but a number kept apart is one a user cannot mix up.
+func (s Settings) UDPPortBase() (base int, problem string) {
+	v := s.Get("OM_UDP_PORT_BASE", "")
+	if v == "" {
+		return DefaultUDPBase, ""
+	}
+	fail := func(msg string) (int, string) { return DefaultUDPBase, msg + "; using the default datagram block" }
+	n, err := strconv.Atoi(v)
+	if !state.IsNumber(v) || err != nil {
+		return fail("OM_UDP_PORT_BASE must be a number")
+	}
+	if n < 1024 || n+state.UDPPortSlots-1 > 65535 {
+		return fail(fmt.Sprintf("OM_UDP_PORT_BASE=%d: the block of %d ports must lie within 1024-65535", n, state.UDPPortSlots))
+	}
+	p, u, st, _ := s.PortBases()
+	for name, b := range map[string]int{"OM_PRIVATE_PORT_BASE": p, "OM_PUBLIC_PORT_BASE": u, "OM_STREAM_PORT_BASE": st} {
+		if d := n - b; d < state.PortSlots && -d < state.UDPPortSlots {
+			return fail(fmt.Sprintf("OM_UDP_PORT_BASE and %s overlap (each block holds %d ports)", name, state.UDPPortSlots))
+		}
+	}
+	h, hs := s.EdgePorts()
+	g, gs := s.GuestPorts()
+	for _, r := range []int{h, hs, g, gs, state.VPNHTTPPort, state.VPNHTTPSPort} {
+		if r >= n && r < n+state.UDPPortSlots {
+			return fail(fmt.Sprintf("OM_UDP_PORT_BASE=%d: the block contains the front-door port %d", n, r))
+		}
+	}
+	return n, ""
+}
+
 // BaseURL is the http URL of a host on the private tier, with the port only when it is not 80.
 func (s Settings) BaseURL(host string) string {
 	if host == "" {

@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/Chitakasa/om/internal/stream"
 	"io"
 	"net"
 	"net/http"
@@ -111,6 +112,9 @@ func (a *App) docCompose(rt string) docResult {
 func (a *App) docPorts(rt string) docResult {
 	if _, _, _, problem := a.Settings().PortBases(); problem != "" {
 		return dr(docFail, problem, "Set non-overlapping blocks: om config set OM_PRIVATE_PORT_BASE=20000 (and OM_PUBLIC_PORT_BASE, OM_STREAM_PORT_BASE), or unset them.")
+	}
+	if _, problem := a.Settings().UDPPortBase(); problem != "" {
+		return dr(docFail, problem, "Move the datagram block: om config set OM_UDP_PORT_BASE=22200, or unset it.")
 	}
 	e := a.Eng.EngineInfo(rt)
 	ports := a.edgePortList()
@@ -554,7 +558,7 @@ func (a *App) docProjectIsolation(rt string) docResult {
 		for _, n := range a.Eng.ProjectNetworks(rt, wid) {
 			r := a.Run([]string{rt, "ps", "--filter", "network=" + n, "--format", "{{.Names}}"})
 			for _, m := range strings.Fields(r.Stdout) {
-				if m != state.Router && m != state.Egress && m != state.StreamRouter {
+				if m != state.Router && m != state.Egress && m != state.StreamRouter && m != state.UDPRouter {
 					members[n] = m
 					break
 				}
@@ -1243,7 +1247,7 @@ func (a *App) docStreamIsolation(rt string) docResult {
 				if cp == 0 {
 					cp = 25565
 				}
-				others = append(others, fmt.Sprintf("%s_%s:%d", ows, osvc, cp))
+				others = append(others, fmt.Sprintf("%s_%s:%d", ows, stream.BaseName(osvc), cp))
 			}
 		}
 		args := []string{state.StreamEdge + ":" + strconv.Itoa(state.StreamPortBase), state.StreamRouter + ":1"}
@@ -1310,12 +1314,16 @@ func (a *App) docHost() []docCheck {
 }
 
 // docOptional are the checks listed only while their feature is in use: public domains (OM_DOMAINS=on, or a domain
-// route is left behind).
+// route is left behind) and the UDP tier (a service has datagram ports).
 func (a *App) docOptional() []docCheck {
+	var out []docCheck
 	if files, _ := filepath.Glob(filepath.Join(a.D.Routes, "*.domain")); len(files) > 0 || a.publicOn() {
-		return []docCheck{{"Public domains", a.docPublicDomains}}
+		out = append(out, docCheck{"Public domains", a.docPublicDomains})
 	}
-	return nil
+	if len(a.Reg.UDPPorts()) > 0 {
+		out = append(out, docCheck{"UDP firewall", a.docUDPFirewall}, docCheck{"UDP isolation", a.docUDPIsolation})
+	}
+	return out
 }
 
 func (a *App) publicOn() bool { return strings.ToLower(a.Settings().Get("OM_DOMAINS", "off")) == "on" }
@@ -1438,3 +1446,101 @@ const probeBin = "/om/" + core.DashboardBinName
 
 // probeMount mounts the directory holding that binary, read-only.
 func (a *App) probeMount() string { return filepath.Join(a.D.State, "bin") + ":/om:ro,z" }
+
+// docUDPFirewall: a host firewall rule exists for each datagram port in use (ADR 0012).
+func (a *App) docUDPFirewall(string) docResult {
+	if a.FW.Status() != "active" {
+		return dr(docWarn, "host firewall is not active: the datagram ports are as open as this machine's own rules leave them (`om firewall apply` to enforce the perimeter)", "om firewall apply")
+	}
+	priv, pub := a.FW.DatagramFirewallPorts()
+	var missing []string
+	switch a.GOOS {
+	case "linux":
+		text, _ := py.ReadText(a.FW.NftInstalled)
+		if text == "" {
+			return dr(docFail, "applied host firewall (/etc/om-firewall.nft) is empty or missing", "om firewall apply")
+		}
+		for _, p := range pub {
+			if !regexp.MustCompile(`udp\s+dport\s+\{?[^}]*\b` + regexp.QuoteMeta(p) + `\b[^}]*\}?\s+accept`).MatchString(text) {
+				missing = append(missing, p)
+			}
+		}
+		if len(a.FW.VPNIPs()) > 0 {
+			for _, p := range priv {
+				if !regexp.MustCompile(`ip\s+daddr\s+\{?[^}]*\}\s+udp\s+dport\s+\{?[^}]*\b` + regexp.QuoteMeta(p) + `\b[^}]*\}?\s+accept`).MatchString(text) {
+					missing = append(missing, p)
+				}
+			}
+		}
+	case "darwin":
+		text, _ := py.ReadText(a.FW.PfInstalled)
+		if text == "" {
+			return dr(docFail, "applied host firewall (/etc/pf.anchors/om) is empty or missing", "om firewall apply")
+		}
+		for _, p := range append(append([]string{}, pub...), priv...) {
+			if !strings.Contains(text, "proto udp") || !strings.Contains(text, pfPortText(p)) {
+				missing = append(missing, p)
+			}
+		}
+	case "windows":
+		r := a.Run([]string{"powershell", "-NoProfile", "-NonInteractive", "-Command",
+			"Get-NetFirewallRule -Group om -ErrorAction SilentlyContinue | Select-Object -ExpandProperty DisplayName"})
+		if r.Code != 0 || !strings.Contains(r.Stdout, "om UDP ports") && !strings.Contains(r.Stdout, "om public UDP ports") {
+			missing = append(missing, "all")
+		}
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return dr(docFail, "firewall rule missing for datagram port(s): "+strings.Join(missing, ", "), "om firewall apply")
+	}
+	return dr(docPass, "a firewall rule exists for each datagram port", "")
+}
+
+func pfPortText(p string) string { return strings.ReplaceAll(p, "-", ":") }
+
+// docUDPIsolation: from inside a workspace container neither UDP container answers (ADR 0012): the edge has no address
+// on the workspace network and the router listens only on the private link.
+func (a *App) docUDPIsolation(rt string) docResult {
+	var port int
+	for _, e := range a.Reg.UDPPorts() {
+		for _, p := range e.Ports {
+			port = p.HostPort
+		}
+	}
+	if port == 0 {
+		return dr(docPass, "no datagram port to probe", "")
+	}
+	reg := a.Reg.Read()
+	ids := make([]string, 0, len(reg))
+	for w := range reg {
+		ids = append(ids, w)
+	}
+	sort.Strings(ids)
+	checked := 0
+	for _, wid := range ids {
+		netName := wid + "_net"
+		if a.Run([]string{rt, "network", "inspect", netName}).Code != 0 {
+			continue
+		}
+		args := []string{state.UDPEdge + ":" + strconv.Itoa(port), state.UDPRouter + ":" + strconv.Itoa(port)}
+		cmd := []string{rt, "run", "--rm", "--network", netName, "--read-only", "--cap-drop", "ALL", "-e", "OM_CORE_PREFIX=" + state.CorePrefix, "-v", a.probeMount(), a.probeImage(), probeBin, "probe", "udp"}
+		got := strings.Fields(a.Run(append(cmd, args...)).Stdout)
+		if len(got) < 2 {
+			continue
+		}
+		checked++
+		const fix = "Ensure om_udp_edge is only on om_core_net and the UDP link, and om_udp_router listens only on the link address"
+		for i, name := range []string{state.UDPEdge, state.UDPRouter} {
+			switch got[i] {
+			case "open":
+				return dr(docFail, fmt.Sprintf("from %s: %s answers a datagram", netName, name), fix)
+			case "silent":
+				return dr(docFail, fmt.Sprintf("from %s: %s took a datagram without refusing it (something listens on this network)", netName, name), fix)
+			}
+		}
+	}
+	if checked == 0 {
+		return dr(docPass, "no workspace networks available to probe UDP isolation", "")
+	}
+	return dr(docPass, fmt.Sprintf("the UDP edge and router are isolated from workspace containers (%d network(s) probed)", checked), "")
+}

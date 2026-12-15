@@ -374,7 +374,32 @@ services:
       - "dashboard.scope=public"       # public binds LAN; private binds loopback + VPN
     expose: ["25565"]                  # never ports:
 ```
-`om` publishes the host port on `om_stream_edge`, routes it over private Unix sockets to `om_stream_router`, and enforces firewall filtering without compromising workspace isolation. For Java services needing outbound downloads through `om_egress`, provide proxy settings via `JAVA_TOOL_OPTIONS` (see ADR 0005).
+`om.tcp` also takes a list, a range or `container:host` pairs, as `om.udp` does (section f): `om.tcp=5900-5902` publishes three container ports on three host ports of the 22000–22199 block, `om.tcp=22,8443:31443` fixes one. Every port of the list shares the service's scope, `om.log` and `om.net` rules. `om.tcp.port` goes with a single port only. `om` publishes the host port on `om_stream_edge`, routes it over private Unix sockets to `om_stream_router`, and enforces firewall filtering without compromising workspace isolation. For Java services needing outbound downloads through `om_egress`, provide proxy settings via `JAVA_TOOL_OPTIONS` (see ADR 0005).
+
+### f. UDP services (remote desktop, voice, game and streaming servers)
+A service that talks UDP, or needs several ports, declares `om.udp`: one port, a list, a range, or `container:host` pairs.
+```yaml
+services:
+  stream:
+    image: docker.io/example/stream-server:1.2.3
+    container_name: ${WORKSPACE_ID}_stream
+    labels:
+      - "om.udp=47998-48000"           # a range: three container ports, three host ports from the block
+      - "om.udp=47998-48000,5353:25353" # a list may mix ranges and container:host pairs
+      - "dashboard.scope=private"      # private: loopback and the VPN; public also answers on the LAN
+    expose: ["47998/udp", "48000/udp"] # never ports:
+```
+Host ports come from a block of 200 at `OM_UDP_PORT_BASE` (default 22200-22399); `container:host` fixes the host port
+(1024 or above, and not 443, 8443 or 444, which carry HTTP/3). A fixed port another workspace holds is refused and the
+message names the owner. A preview (`om preview`) takes its ports from the block only: a `container:host` pair in a preview is refused, because every checkout of the branch would ask for the same number. The same number may be used for TCP (`om.tcp.port`) and UDP. `om.net.allow`, `om.net.deny` and
+`om.log=off` work as they do for TCP, and while the firewall lacks a service's address rules its datagram ports stay
+closed. Run `om firewall apply` after the first service with datagram ports: until then the host's own rules decide.
+
+What it cannot do: multicast, broadcast, LAN discovery (mDNS, SSDP), SCTP and ICMP do not cross a proxy or a VPN, so the
+client types the address. The service sees datagrams from the UDP router's address, not from the client's: rootless port
+forwarding hides the real address from every program in a container, and so does om. A session that is quiet for 60
+seconds is forgotten (the next datagram opens a new one with a new source port on the service's side); a service that
+needs the same source port across a longer silence must send keepalives. Datagrams over 16 KB are dropped, not cut.
 
 Allowed: `header`, `request_header`, `redir`, `rewrite`, `uri`, `respond`, `encode`, `basic_auth`,
 `request_body`, `error`, `abort`, `vars`, `map`, `method`, the blocks `handle`, `handle_path`,

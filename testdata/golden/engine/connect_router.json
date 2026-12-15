@@ -40,6 +40,13 @@
   [
    "podman",
    "network",
+   "connect",
+   "a_net",
+   "om_udp_router"
+  ],
+  [
+   "podman",
+   "network",
    "inspect",
    "b_net"
   ],
@@ -77,6 +84,13 @@
    "podman",
    "network",
    "connect",
+   "b_net",
+   "om_udp_router"
+  ],
+  [
+   "podman",
+   "network",
+   "connect",
    "b_net_db",
    "om_router"
   ],
@@ -98,6 +112,13 @@
    "podman",
    "network",
    "connect",
+   "b_net_db",
+   "om_udp_router"
+  ],
+  [
+   "podman",
+   "network",
+   "connect",
    "b_net_web",
    "om_router"
   ],
@@ -114,6 +135,13 @@
    "connect",
    "b_net_web",
    "om_stream_router"
+  ],
+  [
+   "podman",
+   "network",
+   "connect",
+   "b_net_web",
+   "om_udp_router"
   ]
  ]
 }

@@ -184,6 +184,15 @@ Other accounts on this machine that are yours. `om doctor` does not count them a
 - **Accepts:** a comma list of account names
 - **Change it with:** `om config set OM_TRUSTED_USERS=<value>`
 
+## `OM_UDP_PORT_BASE`
+
+The first port of the block of 200 that datagram services (`om.udp`) get unless they ask for a port. It must not overlap the other three blocks or hold a front-door port; otherwise the default is used and `om doctor` says so. See `OM_PRIVATE_PORT_BASE`.
+
+- **Default:** (empty)
+- **Accepts:** 1024-65335, default 22200
+- **Change it with:** `om config set OM_UDP_PORT_BASE=<value>`
+- **Then run:** `om core restart, then om firewall apply`
+
 ## `OM_UPDATE_CHECK`
 
 Whether om looks for a newer release. `on`: at most once a day, in a terminal command (two seconds at most) or in the scheduled self-heal, om asks GitHub for the newest release number: nothing about you or your machine is sent but what any web request carries. A newer one (or the same number published again with a different binary) shows as a line after the command and as one desktop notification. `off`: om never asks; `om upgrade` still works. The environment variable of the same name wins over the setting (for a CI job or a container).
