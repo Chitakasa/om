@@ -3,8 +3,9 @@
 ## Start here
 
 State on 2026-12-14. `main` and the published `v1.0.0` are the same commit (the tag is moved at each release; see
-`CONTRIBUTING.md`, "Releasing"). Before that release the whole proof matrix, `gofmt`, `go vet` on three OSes, the race
-tests and the real-engine script (26 compose shapes, the whole lifecycle) all passed on the final code. Nothing of the
+`CONTRIBUTING.md`, "Releasing"). The whole proof matrix, `gofmt`, `go vet` on three OSes, the race
+tests and the real-engine script (26 compose shapes, the whole lifecycle) all passed on the code of 2026-12-14.
+Since 2026-12-15 the full proof is periodic, not a release gate (rule 2). Nothing of the
 earlier plans is half done: every change is committed, merged and published. What is left is listed below, in the order
 to take it. Section 0 onward is the detail; section 10 is the checklist of every case, and a test keeps it honest.
 
@@ -12,9 +13,9 @@ to take it. Section 0 onward is the detail; section 10 is the checklist of every
 
 1. **Work on a branch, one change at a time.** A change to a command, a label, a rule or anything om generates goes
    through CLAUDE.md's checklist before it is called done: its class in `proofClass`, the proof tests, a row in ADR
-   0011, a shape in `testdata/e2e/realshapes/`, and the docs. Two tiers: one command's proof while developing, the
-   full matrix once on the final code.
-2. **Times to plan around.** The full matrix runs for about five hours: every call failing 2.7 h, the silent engine 1.1
+   0011, a shape in `testdata/e2e/realshapes/`, and the docs. Two tiers: one command's proof while developing; a release needs `go test ./...` and the real-engine
+   script. The full matrix is periodic (`proof.yml`).
+2. **Times to plan around.** The full matrix (the `Proof` workflow runs its four modes as parallel jobs; by hand it is one after the other) takes about five hours: every call failing 2.7 h, the silent engine 1.1
    h, pairs (distance 1) 0.9 h, pairs (distance 7) 0.7 h; then the race tests (a few minutes, `-timeout 0`) and the
    real-engine script (about 15 minutes). Start them in the background with a log; do not edit non-test source or
    docs while the matrix runs (each test builds om from source; the docs only matter to `internal/repocheck`, which

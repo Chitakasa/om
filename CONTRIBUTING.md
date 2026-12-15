@@ -80,7 +80,11 @@ reason written next to the skip, never silently.
 om follows semantic versioning: a patch is fixes, a minor adds things, a major removes or changes a command, a
 setting or a label.
 
-1. `main` is green and `docs/REMAINING.md` has no blocker you have not accepted on purpose.
+1. `main` is green and `docs/REMAINING.md` has no blocker you have not accepted on purpose. Green means CI and
+   `go test ./...`, plus `bash testdata/e2e/realengine.sh` when the change decides what om generates for the engine.
+   The full proof (hours) is not a release gate: the `Proof` workflow (`.github/workflows/proof.yml`) runs it every
+   week and on demand (Actions, Proof, Run workflow); start it after a large change, and fix what it finds in a new
+   change.
 2. In `CHANGELOG.md`, rename `Unreleased` to `## X.Y.Z — YYYY-MM-DD` and put a new empty `Unreleased` above it. If
    users have to act, the entry says how.
 3. Set `Version` in `internal/state/state.go` to `X.Y.Z` (the release workflow refuses a tag that differs).
