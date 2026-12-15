@@ -250,7 +250,7 @@ func (a *App) coreStatus(rt string) {
 	a.p("\n\033[1mGLOBAL CORE\033[0m  (om %s, %s)", state.Version, rt)
 	a.p("%s", strings.Repeat("═", 78))
 	roles := [][2]string{{state.Edge, "Edge proxy (front door)"}, {state.Router, "Internal router"}, {state.Egress, "Outbound allow-list proxy"},
-		{state.Sockguard, "Read-only engine filter"}, {state.StreamEdge, "Raw TCP edge"}, {state.StreamRouter, "Raw TCP router"},
+		{state.Sockguard, "Read-only engine filter"}, {state.StreamEdge, "Raw TCP edge"}, {state.StreamRouter, "Raw TCP router"}, {state.UDPEdge, "UDP edge"}, {state.UDPRouter, "UDP router"},
 		{state.Dashboard, "Universal dashboard"}}
 	for _, r := range roles {
 		st := "\033[31m⏹ Stopped\033[0m"

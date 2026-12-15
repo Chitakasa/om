@@ -31,6 +31,9 @@ type Entry struct {
 	Public       string        `json:"public"`
 	StreamPriv   []string      `json:"stream_private"`
 	StreamPub    []string      `json:"stream_public"`
+	UDPPriv      []string      `json:"udp_private"`
+	UDPPub       []string      `json:"udp_public"`
+	NoLogUDP     []string      `json:"no_log_udp"`
 	VPNIPs       []string      `json:"vpn_ips"`
 	ExtraTCP     []string      `json:"extra_tcp"`
 	ExtraUDP     []string      `json:"extra_udp"`
@@ -47,6 +50,10 @@ func (f *Firewall) entry(extraTCP, extraUDP []string) Entry {
 	e := Entry{Owner: f.D.UserEnv, Front: f.IngressTCP(), FrontUDP: f.IngressUDP(), Guest: VPNPublicTCP(),
 		Private: priv, Public: pub, VPNIPs: f.VPNIPs(), ExtraTCP: extraTCP, ExtraUDP: extraUDP}
 	e.StreamPriv, e.StreamPub = f.StreamFirewallPorts()
+	e.UDPPriv, e.UDPPub = f.DatagramFirewallPorts()
+	for _, p := range f.Reg.NoLogUDPPorts() {
+		e.NoLogUDP = append(e.NoLogUDP, strconv.Itoa(p))
+	}
 	for _, p := range f.Reg.NoLogPorts() {
 		e.NoLog = append(e.NoLog, strconv.Itoa(p))
 	}
@@ -76,8 +83,8 @@ func (e Entry) check() error {
 	if strings.ContainsAny(e.Owner, "\r\n") {
 		return fmt.Errorf("owner is not one line")
 	}
-	ports := slices.Concat(e.Front, e.FrontUDP, e.Guest, []string{e.Private, e.Public}, e.StreamPriv, e.StreamPub)
-	for _, p := range slices.Concat(ports, e.ExtraTCP, e.ExtraUDP, e.NoLog) {
+	ports := slices.Concat(e.Front, e.FrontUDP, e.Guest, []string{e.Private, e.Public}, e.StreamPriv, e.StreamPub, e.UDPPriv, e.UDPPub)
+	for _, p := range slices.Concat(ports, e.ExtraTCP, e.ExtraUDP, e.NoLog, e.NoLogUDP) {
 		if !portSpecRE.MatchString(p) {
 			return fmt.Errorf("%q is not a port", p)
 		}

@@ -68,8 +68,8 @@ func (c *Core) installDashboardBinaryChanged() (bool, error) {
 }
 
 // RefreshDashboard puts the om that is installed now into the dashboard's folder, when the core has been started on
-// this machine before, and restarts the dashboard container if it is running and the copy changed: the container
-// keeps the file it started with. It reports whether it restarted the dashboard. Nothing else is touched.
+// this machine before, and restarts the dashboard container (and the two UDP relays, which run the same file) if it is running and the
+// copy changed: a container keeps the file it started with. It reports whether it restarted the dashboard. Nothing else is touched.
 func (c *Core) RefreshDashboard(runtime string) bool {
 	if runtime == "" {
 		return false
@@ -80,10 +80,13 @@ func (c *Core) RefreshDashboard(runtime string) bool {
 	if changed, err := c.installDashboardBinaryChanged(); err != nil || !changed {
 		return false
 	}
-	if !c.Eng.ContainerRunning(runtime, state.Dashboard) {
-		return false
+	restarted := false
+	for _, name := range []string{state.Dashboard, state.UDPEdge, state.UDPRouter} { // the UDP relays run the same binary
+		if c.Eng.ContainerRunning(runtime, name) && c.Run(c.Eng.Lifecycle(runtime, "restart", name)).Code == 0 && name == state.Dashboard {
+			restarted = true
+		}
 	}
-	return c.Run(c.Eng.Lifecycle(runtime, "restart", state.Dashboard)).Code == 0
+	return restarted
 }
 
 // dynamicELF reports an ELF program that needs a dynamic loader (a PT_INTERP header): built with cgo, it runs on the

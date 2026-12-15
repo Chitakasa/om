@@ -312,7 +312,7 @@ func (e *Engine) ConnectRouter(rt string, workspaceIDs []string) []string {
 		nets := append([]string{net}, e.ProjectNetworks(rt, wid)...)
 		egressOn, known := e.Reg.EgressNetworks(wid) // unknown before the workspace's first start: all
 		for _, n := range nets {
-			for _, c := range []string{state.Router, state.Egress, state.StreamRouter} {
+			for _, c := range []string{state.Router, state.Egress, state.StreamRouter, state.UDPRouter} {
 				if c == state.Egress && known && !contains(egressOn, n) {
 					// No service here may go out: the proxy is not even reachable from this network.
 					e.Run([]string{rt, "network", "disconnect", n, c})

@@ -19,17 +19,18 @@ import (
 )
 
 // portSet is every host port setting one om needs for itself.
-type portSet struct{ http, https, private, public, stream, guest, guestTLS int }
+type portSet struct{ http, https, private, public, stream, guest, guestTLS, udp int }
 
 func nthPortSet(n int) portSet {
 	base := 23000 + 3000*(n-1)
-	return portSet{8080 + n, 8443 + n, base, base + 1000, base + 2000, 8180 + n, 8543 + n}
+	return portSet{8080 + n, 8443 + n, base, base + 1000, base + 2000, 8180 + n, 8543 + n, base + 2400}
 }
 
 func (s portSet) settings() []string {
 	return []string{"OM_HTTP_PORT=" + strconv.Itoa(s.http), "OM_HTTPS_PORT=" + strconv.Itoa(s.https),
 		"OM_PRIVATE_PORT_BASE=" + strconv.Itoa(s.private), "OM_PUBLIC_PORT_BASE=" + strconv.Itoa(s.public),
 		"OM_STREAM_PORT_BASE=" + strconv.Itoa(s.stream),
+		"OM_UDP_PORT_BASE=" + strconv.Itoa(s.udp),
 		"OM_GUEST_HTTP_PORT=" + strconv.Itoa(s.guest), "OM_GUEST_HTTPS_PORT=" + strconv.Itoa(s.guestTLS)}
 }
 
@@ -216,6 +217,8 @@ func (a *App) usePorts(s portSet) {
 	}
 	priv, pub, stream, _ := a.Settings().PortBases()
 	state.SetPortBases(priv, pub, stream)
+	udp, _ := a.Settings().UDPPortBase()
+	state.SetUDPPortBase(udp)
 	state.SetGuestPorts(a.Settings().GuestPorts())
 	a.p("  \033[32m✓ This om now uses its own ports: %s/\033[0m", a.BaseURL(""))
 }

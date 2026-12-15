@@ -25,6 +25,7 @@ Labels are how a service tells om what it needs. They go in the service's `compo
 | `om.route.dashboard_paths` | `/api/x*` | paths on this service's address answered by the dashboard |
 | `om.tcp` | `5432` | publish this container port as a raw TCP route |
 | `om.tcp.port` | `15432` | the host port for om.tcp (default: a free slot) |
+| `om.udp` | `47998-48000` | publish these container ports as raw UDP routes (a list, a range or host:container pairs) |
 
 ## Who can reach it
 

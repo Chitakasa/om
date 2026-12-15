@@ -56,16 +56,26 @@ func (a *App) forgetWorkspace(rt, ws string, dropHistory bool) []string {
 	}
 	gone(filepath.Join(a.D.State, "registry", "updates", ws+".json"))
 	a.Reg.ReleaseSlots(ws)
+	a.Syncer.Stream.PruneFragments(ws, rt) // a service with only stream ports has no route file that pruning would name
+	a.Syncer.SyncUDP()
 	a.Reg.SetEgressNetworks(ws, nil)
 	a.Age.Wipe(ws)
 	for _, n := range append([]string{ws + "_net"}, a.Eng.ProjectNetworks(rt, ws)...) {
-		for _, c := range []string{state.Router, state.Egress, state.StreamRouter} {
+		for _, c := range []string{state.Router, state.Egress, state.StreamRouter, state.UDPRouter} {
 			a.Run([]string{rt, "network", "disconnect", n, c})
 		}
-		if a.Run([]string{rt, "network", "rm", n}).Code == 0 { // not -f: a network a container still uses stays
-			removed = append(removed, "network "+n)
-		} else if a.Run([]string{rt, "network", "inspect", n}).Code == 0 {
+		// not -f: a network a container still uses stays. The engine's word is looked at, not believed (an engine that
+		// answers "removed" and keeps the network, or answers nothing): the list of networks decides, and when it
+		// cannot be read om says it could not confirm.
+		rmOK := a.Run([]string{rt, "network", "rm", n}).Code == 0
+		ls := a.Run([]string{rt, "network", "ls", "--format", "{{.Name}}"})
+		switch {
+		case ls.Code != 0:
+			a.p("  \033[33m⚠ Could not confirm that the network %s was removed: `%s network ls` shows.\033[0m", n, rt)
+		case slices.Contains(strings.Fields(ls.Stdout), n):
 			a.reportKeptNetwork(rt, n)
+		case rmOK:
+			removed = append(removed, "network "+n)
 		}
 	}
 	if dropHistory {

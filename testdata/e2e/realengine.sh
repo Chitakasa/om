@@ -40,12 +40,12 @@ cleanup() {
   fi
   echo "== clean up"
   (cd $WS 2>/dev/null && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1)
-  for x in gi ng; do (cd $W/$x 2>/dev/null && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1); done
+  for x in gi ng ud ue; do (cd $W/$x 2>/dev/null && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1); done
   $OM core stop >/dev/null 2>&1
-  podman ps -a --format '{{.Names}}' | grep -E '^(tst|rt|rt2|gi|ng)[_-]' | xargs -r podman rm -f >/dev/null 2>&1
-  podman network ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng)[_-]' | xargs -r -n1 podman network rm -f >/dev/null 2>&1
-  podman volume ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng)[_-]' | xargs -r podman volume rm >/dev/null 2>&1
-  left=$(podman ps -a --format '{{.Names}}' | grep -cE '^(tst|rt|rt2|gi|ng)[_-]'; podman network ls --format '{{.Name}}' | grep -cE '^(tst|rt|rt2|gi|ng)[_-]')
+  podman ps -a --format '{{.Names}}' | grep -E '^(tst|rt|rt2|gi|ng|ud|ue)[_-]' | xargs -r podman rm -f >/dev/null 2>&1
+  podman network ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng|ud|ue)[_-]' | xargs -r -n1 podman network rm -f >/dev/null 2>&1
+  podman volume ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng|ud|ue)[_-]' | xargs -r podman volume rm >/dev/null 2>&1
+  left=$(podman ps -a --format '{{.Names}}' | grep -cE '^(tst|rt|rt2|gi|ng|ud|ue)[_-]'; podman network ls --format '{{.Name}}' | grep -cE '^(tst|rt|rt2|gi|ng|ud|ue)[_-]')
   [ "$(echo $left | tr -d ' ')" = "00" ] && ok "no scratch container or network left" || bad "scratch left behind: $left"
   [ "$(live)" = "$(cat $W/live-before)" ] && ok "your core's containers are unchanged" || bad "YOUR CORE CHANGED"
   [ "$(units)" = "$(cat $W/units-before)" ] && ok "your systemd units are unchanged" || bad "YOUR SYSTEMD UNITS CHANGED"
@@ -148,13 +148,115 @@ EOC
 omw() { local d=$1; shift; (cd $d && printf 'y\ny\ny\ny\ny\ny\ny\ny\n' | timeout 900 script -qec "$OM $*; echo RC=\$?" /dev/null 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | tr -d '\r') | tee -a $LOG; }
 rc_in() { local d=$1; shift; omw $d "$@" | sed -n 's/^RC=//p' | tail -1; }
 
+# The UDP tier (ADR 0012), on the real engine: a service that echoes TCP and UDP on one number, a slot, a range on a
+# fixed range, a datagram through the edge and the router, a second workspace asking for a taken port (refused, the owner
+# named), the link network and the router's reach, and nothing left after stop and deinit. Ports come from the
+# scratch block; 31000-31001 are the fixed ones.
+udp_case() {
+  local dir=$W/ud dir2=$W/ue got o
+  mkdir -p $dir/services/echo $dir/services/lst $dir2/services/clash
+  cat > $dir/services/echo/compose.yml <<EOC
+services:
+  echo:
+    container_name: \${WORKSPACE_ID:-ud}_echo
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["(while true; do nc -l -p 9000 -e cat; done) & (while true; do nc -u -l -p 9000 -e cat; done) & (while true; do nc -u -l -p 9100 -e cat; done) & (while true; do nc -u -l -p 9101 -e cat; done) & exec sleep 100000"]
+    labels:
+      - "workspace.id=\${WORKSPACE_ID:-ud}"
+      - "om.udp=9000:31000,9100-9101:31001-31002"
+      - "om.tcp=9000"
+      - "om.tcp.port=31000"
+    networks:
+      - default
+networks:
+  default:
+    name: \${WORKSPACE_NET:-ud_net}
+    external: true
+EOC
+  cat > $dir/services/lst/compose.yml <<EOC
+services:
+  lst:
+    container_name: \${WORKSPACE_ID:-ud}_lst
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["(while true; do nc -l -p 9200 -e cat; done) & (while true; do nc -l -p 9201 -e cat; done) & exec sleep 100000"]
+    labels:
+      - "workspace.id=\${WORKSPACE_ID:-ud}"
+      - "om.tcp=9200-9201:31010-31011"
+    networks:
+      - default
+networks:
+  default:
+    name: \${WORKSPACE_NET:-ud_net}
+    external: true
+EOC
+  cat > $dir2/services/clash/compose.yml <<EOC
+services:
+  clash:
+    container_name: \${WORKSPACE_ID:-ue}_clash
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["exec sleep 100000"]
+    labels:
+      - "workspace.id=\${WORKSPACE_ID:-ue}"
+      - "om.udp=9000:31000"
+    networks:
+      - default
+networks:
+  default:
+    name: \${WORKSPACE_NET:-ue_net}
+    external: true
+EOC
+  (cd $dir && $OM init ud >/dev/null 2>&1 && git init -q -b main . && git config user.email t@t && git config user.name t && git add -A >/dev/null && git commit -qm udp) && ok "ud: om init" || { bad "ud: om init"; return; }
+  (cd $dir2 && $OM init ue >/dev/null 2>&1) || { bad "ue: om init"; return; }
+  [ "$(podman network inspect tst_udp_link --format '{{range .Subnets}}{{.Subnet}}{{end}}' 2>/dev/null | grep -c '^10\.254\.')" = 1 ] && ok "the UDP link network exists on a subnet of its own" || bad "no UDP link network: $(podman network ls --format '{{.Name}}' | grep tst_ | tr '\n' ' ')"
+  [ "$(podman network inspect tst_udp_link --format '{{.Internal}}' 2>/dev/null)" = true ] && ok "the UDP link is internal" || bad "the UDP link is not internal"
+  o=$(omw $dir start); echo "$o" | tail -3
+  echo "$o" | grep -q 'UDP edge does not publish every datagram port.*om core restart' && ok "ud: start says the edge needs a restart for the fixed ports" || bad "ud: no word about restarting the core"
+  $OM core restart >$W/core2.log 2>&1 && ok "core restart publishes the fixed ports" || bad "core restart: $(tail -2 $W/core2.log)"
+  podman port tst_udp_edge 2>/dev/null | grep -q '31002/udp' && ok "the UDP edge publishes 31000-31002" || bad "the UDP edge does not publish 31002/udp"
+  [ "$(podman ps --format '{{.Names}}' | grep -c '^ud_')" = 2 ] && ok "ud: both services run" || bad "ud: start ($(podman ps --format '{{.Names}}' | grep '^ud_' | tr '\n' ' '))"
+  sleep 3
+  for p in 31010 31011; do
+    got=$(printf "tcp$p" | timeout 4 nc -w 2 127.0.0.1 $p 2>/dev/null | head -c 8)
+    [ "$got" = "tcp$p" ] && ok "a TCP list: $p answers through the stream edge and router" || bad "TCP $p (a list) does not answer (got: '$got')"
+  done
+  [ "$(ls $W/state/stream/fragments/router | grep -c '^ud\.lst')" = 2 ] && ok "ud: one router fragment per port of the list" || bad "ud: fragments: $(ls $W/state/stream/fragments/router | tr '\n' ' ')"
+  [ "$(cat $W/state/stream/udp-router/udp.conf 2>/dev/null | grep -c '^route .*ud_echo:')" = 3 ] && ok "ud: three UDP routes in the router's config" || bad "ud: router config: $(grep -v '^#' $W/state/stream/udp-router/udp.conf 2>/dev/null | tr '\n' ';')"
+  podman network inspect ud_net --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null | grep -q tst_udp_router && ok "the UDP router is on the workspace network" || bad "the UDP router is not on ud_net"
+  sleep 3
+  for p in 31000 31001 31002; do
+    got=$(exec 3<>/dev/udp/127.0.0.1/$p 2>/dev/null && { echo "ping$p" >&3; timeout 4 head -c 9 <&3; } 2>/dev/null)
+    [ "$got" = "ping$p" ] && ok "a datagram to $p/udp comes back through the edge and the router" || bad "no answer on $p/udp (got: '$got')"
+  done
+  got=$(printf 'tcp31000' | timeout 4 nc -w 2 127.0.0.1 31000 2>/dev/null | head -c 8)
+  [ "$got" = tcp31000 ] && ok "TCP and UDP share the number 31000" || bad "TCP on 31000 does not answer (got: '$got')"
+  # the router listens only on the link, and a workspace container reaches neither UDP container
+  podman run --rm --network ud_net --read-only --cap-drop ALL -v $W/state/bin:/om:ro,z $(podman inspect tst_udp_router --format "{{.ImageName}}") /om/om-dashboard probe udp tst_udp_edge:31000 tst_udp_router:31000 2>/dev/null | grep -qE '^(refused|unreachable) (refused|unreachable)$' \
+    && ok "from the workspace network neither UDP container answers" || bad "a UDP container answered a workspace container"
+  o=$(omw $dir2 start); echo "$o" | grep -q 'UDP port 31000 is already reserved by ud/echo' && ok "ue: a taken port is refused and the owner is named" || bad "ue: said: $(echo "$o" | grep -i udp | head -2)"
+  [ "$(rc_in $dir stop)" = 0 ] && ok "ud: stop" || bad "ud: stop"
+  got=$(exec 3<>/dev/udp/127.0.0.1/31000 2>/dev/null && { echo x >&3; timeout 2 head -c 1 <&3; } 2>/dev/null)
+  [ -z "$got" ] && ok "after stop the datagram port answers nothing" || bad "a stopped service still answers ($got)"
+  [ "$(rc_in $dir start)" = 0 ] && sleep 3 && got=$(exec 3<>/dev/udp/127.0.0.1/31001 2>/dev/null && { echo again >&3; timeout 4 head -c 5 <&3; } 2>/dev/null)
+  [ "$got" = again ] && ok "ud: after stop and start the datagram goes through again" || bad "ud: after a restart no answer (got: '$got')"
+  (cd $dir && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1)
+  [ -z "$(grep -v '^#' $W/state/stream/udp-router/udp.conf 2>/dev/null | grep 'ud_echo')" ] && [ "$(podman ps -a --format '{{.Names}}' | grep -c '^ud_')" = 0 ] && [ "$(ls $W/state/stream/fragments/router $W/state/stream/fragments/edge | grep -c '^ud\.')" = 0 ] && ok "ud: deinit leaves no route and no container" || bad "ud: deinit left something"
+  grep -q '"ud/' $W/state/registry/udp_ports.json 2>/dev/null && bad "ud: deinit left its datagram ports in the registry" || ok "ud: its ports are released"
+}
+
 echo "== build (static: the dashboard container runs a copy of it)"
 (cd $REPO && CGO_ENABLED=0 go build -o $OM ./cmd/om) || { bad "build"; exit 1; }
 echo "== second core ($OM_CORE_PREFIX)"
 (cd $WS && git init -q -b main . && git config user.email t@t && git config user.name t)
 $OM core start >$W/core.log 2>&1 && ok "core start" || { bad "core start: $(tail -3 $W/core.log)"; exit 1; }
-[ "$(podman ps --format '{{.Names}}' | grep -c '^tst_')" = 7 ] && ok "seven core containers" || bad "core containers"
+[ "$(podman ps --format '{{.Names}}' | grep -c '^tst_')" = 9 ] && ok "nine core containers" || bad "core containers"
 if [ "${OM_REAL_ONLY:-}" = bigdata ]; then bigdata_case gi; bigdata_case ng; exit $FAIL; fi
+if [ "${OM_REAL_ONLY:-}" = udp ]; then udp_case; exit $FAIL; fi
 
 echo "== the workspace: one folder with three services (a build, a volume, a dependency), a worker, 24 shapes"
 (cd $WS && $OM init rt >/dev/null 2>&1) || { bad "init"; exit 1; }
@@ -220,3 +322,6 @@ r=$(reach rt2); [ "${r%%:*}" = 23 ] && ok "23 folders answer under rt2" || bad "
 echo "== a git repository whose data git does not keep, and a folder that is not a repository"
 bigdata_case gi
 bigdata_case ng
+
+echo "== the UDP tier (ADR 0012)"
+udp_case

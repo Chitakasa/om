@@ -98,7 +98,24 @@ type Meta struct {
 	HostPort      *int // nil: a slot of the default range
 	Scope         string
 	Log           string
+	Extra         []Pair // the further ports of a list or range (om.tcp=A-B or A,B), same scope and logging
 }
+
+// Pair is one more container port of a service and the host port it asks for (nil: a slot of the default range).
+type Pair struct {
+	ContainerPort int
+	HostPort      *int
+}
+
+// ExtraName is the name under which the n-th further port (n from 2) of service sname is registered and routed: a
+// service name cannot hold a '#', so it never clashes with one.
+func ExtraName(sname string, n int) string { return sname + "#" + strconv.Itoa(n) }
+
+// BaseName is the service a registered name belongs to (the name itself unless it is an ExtraName).
+func BaseName(name string) string { b, _, _ := strings.Cut(name, "#"); return b }
+
+// looksLikeList: the value of om.tcp is a list, a range or a pair, not a single number.
+var looksLikeList = regexp.MustCompile(`[,:]|[0-9]-[0-9]`)
 
 func unquote(s string) string { return strings.Trim(strings.Trim(py.Strip(s), `"`), `'`) }
 
@@ -117,6 +134,9 @@ func ParseMeta(labels map[string]string, sname string, edgeHTTP, edgeHTTPS int) 
 		return nil, nil
 	}
 	val := unquote(rawTCP)
+	if !state.IsNumber(val) && looksLikeList.MatchString(val) {
+		return parseTCPList(labels, sname, val, edgeHTTP, edgeHTTPS)
+	}
 	if !state.IsNumber(val) {
 		return nil, []string{fmt.Sprintf("%s: %s must be an integer port number (got '%s')", sname, LabelTCP, rawTCP)}
 	}
@@ -167,10 +187,16 @@ func RenderEdgeFragment(ws, sname string, hostPort int, log string) string {
 // RenderRouterFragment renders the HAProxy fragment for om_stream_router connecting the unix socket to the target
 // container.
 func RenderRouterFragment(ws, sname string, hostPort, containerPort int) string {
+	return RenderRouterFragmentFor(ws, sname, sname, hostPort, containerPort)
+}
+
+// RenderRouterFragmentFor is RenderRouterFragment for a registered name (owner) whose target container is another
+// service's (a further port of a list).
+func RenderRouterFragmentFor(ws, owner, target string, hostPort, containerPort int) string {
 	hp := strconv.Itoa(hostPort)
-	return "# Service: " + sname + " (" + ws + ")\n" +
+	return "# Service: " + owner + " (" + ws + ")\n" +
 		"frontend sock_" + hp + "\n    bind /run/om-stream/" + hp + ".sock mode 660\n    default_backend target_" + hp + "\n\n" +
-		"backend target_" + hp + "\n    server s1 " + ws + "_" + sname + ":" + strconv.Itoa(containerPort) + " resolvers docker init-addr libc,none check inter 5s\n"
+		"backend target_" + hp + "\n    server s1 " + ws + "_" + target + ":" + strconv.Itoa(containerPort) + " resolvers docker init-addr libc,none check inter 5s\n"
 }
 
 // What the structural check allows in each section: what om's own generated configs use.
@@ -243,7 +269,7 @@ func CheckStructure(content string) []string {
 	return problems
 }
 
-var fragmentOwnerRE = regexp.MustCompile(`^# Service: ([a-z0-9-]+) \(([a-z0-9-]+)\)`)
+var fragmentOwnerRE = regexp.MustCompile(`^# Service: ([a-z0-9#-]+) \(([a-z0-9-]+)\)`)
 
 // FragmentName is the file of one service's fragment. '.' cannot occur in either id, so two (workspace, service)
 // pairs never share a name (`a`+`b-web` and `a-b`+`web` both gave `a-b-web.cfg`). Ownership is read from the header.
@@ -376,6 +402,22 @@ func (s *Stream) EnsureConfigs() error {
 	return nil
 }
 
+// EnsureUDPConfigs writes the two UDP configs (no routes) where none is, so the containers can start on a machine that
+// has never used datagrams: their folders are mounted, and a relay refuses to run without its file.
+func (s *Stream) EnsureUDPConfigs() error {
+	edge, router := RenderUDPConfigs(nil)
+	for _, f := range []struct{ role, text string }{{"edge", edge}, {"router", router}} {
+		path := UDPConfigFile(s.D, f.role)
+		if _, err := os.Stat(path); err == nil {
+			continue
+		}
+		if err := state.WriteAtomic(path, f.text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func assemble(base string, dir string) (string, error) {
 	parts := []string{py.Strip(base)}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.cfg"))
@@ -425,6 +467,7 @@ func (s *Stream) Reload(runtime string) bool {
 type Service struct {
 	HostPort, ContainerPort int
 	Log                     string // "" means on
+	Target                  string // the service whose container is routed to, when the key is a further port's name
 }
 
 // SyncRoutes updates the stream fragments of workspace ws, assembles and validates the candidate configs. If valid
@@ -448,7 +491,7 @@ func (s *Stream) SyncRoutes(ws string, services map[string]Service, runtime stri
 		if err := os.WriteFile(filepath.Join(s.edgeFragments(), name), []byte(RenderEdgeFragment(ws, sname, m.HostPort, log)), 0o644); err != nil {
 			return false, nil, err
 		}
-		if err := os.WriteFile(filepath.Join(s.routerFragments(), name), []byte(RenderRouterFragment(ws, sname, m.HostPort, m.ContainerPort)), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(s.routerFragments(), name), []byte(RenderRouterFragmentFor(ws, sname, firstNonEmpty(m.Target, sname), m.HostPort, m.ContainerPort)), 0o644); err != nil {
 			return false, nil, err
 		}
 	}
@@ -513,4 +556,53 @@ func (s *Stream) PruneFragments(ws, runtime string) (bool, error) {
 		s.Reload(runtime)
 	}
 	return true, nil
+}
+
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// parseTCPList reads om.tcp as a list, a range or pairs (the shape of om.udp, ADR 0012). The first port is the
+// service's own; the rest are Extra. A fixed host port is checked like om.tcp.port; om.tcp.port itself belongs to the
+// single-number form only.
+func parseTCPList(labels map[string]string, sname, val string, edgeHTTP, edgeHTTPS int) (*Meta, []string) {
+	if raw, ok := labels[LabelTCPPort]; ok && py.Strip(raw) != "" {
+		return nil, []string{fmt.Sprintf("%s: %s goes with a single port: write the host port in %s (container:host)", sname, LabelTCPPort, LabelTCP)}
+	}
+	pairs, probs := ParseSpec(LabelTCP, sname, val)
+	if len(probs) > 0 {
+		return nil, probs
+	}
+	var out []string
+	var ps []Pair
+	for _, p := range pairs {
+		pr := Pair{ContainerPort: p.Container}
+		if p.Host != 0 {
+			if v := ValidateHostPort(big.NewInt(int64(p.Host)), edgeHTTP, edgeHTTPS); len(v) > 0 {
+				for _, x := range v {
+					out = append(out, sname+": "+x)
+				}
+				continue
+			}
+			h := p.Host
+			pr.HostPort = &h
+		}
+		ps = append(ps, pr)
+	}
+	if len(out) > 0 {
+		return nil, out
+	}
+	m := &Meta{ContainerPort: ps[0].ContainerPort, HostPort: ps[0].HostPort, Extra: ps[1:]}
+	m.Scope = "private"
+	if strings.ToLower(py.Strip(labels["dashboard.scope"])) == "public" {
+		m.Scope = "public"
+	}
+	m.Log = "on"
+	if strings.ToLower(py.Strip(labels["om.log"])) == "off" {
+		m.Log = "off"
+	}
+	return m, nil
 }

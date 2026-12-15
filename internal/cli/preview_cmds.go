@@ -85,8 +85,10 @@ func (a *App) removePreview(origin, pid, path, branch, rt string) error {
 		}
 	}
 	a.Reg.ReleaseSlots(pid)
+	a.Syncer.Stream.PruneFragments(pid, rt)
+	a.Syncer.SyncUDP()
 	a.Core.ReloadCaddy(rt, "", true)
-	for _, c := range []string{state.Router, state.Egress, state.StreamRouter} { // attached to every workspace network
+	for _, c := range []string{state.Router, state.Egress, state.StreamRouter, state.UDPRouter} { // attached to every workspace network
 		a.Run([]string{rt, "network", "disconnect", pid + "_net", c})
 	}
 	a.Run([]string{rt, "network", "rm", pid + "_net"})

@@ -568,6 +568,10 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 		return ok, nil
 	}
 	a.p("\n\033[32m✓ User workloads live (generation %d). Access via: %s\033[0m\n", genNumber(gen), a.BaseURL(wsID+".<service>.localhost"))
+	// a fixed datagram port is published by the UDP edge when the core starts: say so while it is not
+	if len(a.Reg.UDPPorts()) > 0 && a.Core.Running(a.Runtime()) && a.Core.PortsDrift() {
+		a.p("\033[33m⚠ The UDP edge does not publish every datagram port of this workspace yet. Run: om core restart\033[0m\n")
+	}
 	return ok, nil
 }
 

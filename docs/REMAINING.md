@@ -45,7 +45,7 @@ a machine, an account, a domain or a device that cannot be faked.
 | # | Work | First step | Done when | Ships as |
 |---|---|---|---|---|
 | 1 | ~~Folders that are not git, and large data~~ (section 3, item 8) | done 2026-12-15 | `om.backup=off`, the local-only line in `om status`, the setup wording and two real-engine cases (git with ignored data, no repository) are built and run | a patch release |
-| 2 | **Every protocol a router can carry** (section 9: `om.udp`, lists, ranges) | Write ADR 0012: the UDP router, the label shape, previews, scope. Measure the candidate router first | a datagram goes through the router on a real engine; one number on TCP and UDP; a range; a fixed port; two workspaces collide with the owner named; nothing left after stop, down, rename and deinit | its own minor release |
+| 2 | **Every protocol a router can carry** (section 9: `om.udp`, lists, ranges) | **Built on the fake engine, 2026-12-15, branch `udp-router`:** ADR 0012 (accepted), `om.udp` (lists, ranges, pairs), `om_udp_edge` and `om_udp_router` (the om relay), `OM_UDP_PORT_BASE`, the firewall, `om doctor` checks, docs. Previews refuse fixed numbers; the real-engine run passed (66 checks, 2026-12-15). `om.tcp` lists and ranges built; the proof matrix passed (2026-12-15; deinit fixed). **Left:** a real-engine shape for the TCP lists | a datagram goes through the router on a real engine; one number on TCP and UDP; a range; a fixed port; two workspaces collide with the owner named; nothing left after stop, down, rename and deinit | its own minor release |
 | 3 | **Graphical and streamed workloads verified** (section 3, item 9) | Run a browser desktop image as an ordinary web folder, then a streamed session once item 2 exists; add a shape for each | both run on a real engine with the VPN in the loop **(user: a client device)** | patch or with item 2 |
 | 4 | **Host devices and the GPU for a container** (section 10, A) | Design a narrow per-device rule (a label naming one device, visible to one service) so `privileged` stays a law | one device and the GPU reach one service and no other; a refusal when the host has none | minor |
 | 5 | **The machine stays usable** (section 10, B) | Start with the cheapest rows: one command that pauses heavy workspaces and brings them back; CPU and disk priority for server workloads; a warning before the disk fills | a stress workload runs while a desktop benchmark stays within a stated loss | minor |
@@ -380,7 +380,7 @@ release: signed releases are open. Publishing to package managers is the author'
 `om rename` on a running workspace was verified live on 2026-12-03 (signed deploys enforced: volume data and owner,
 port slot, trusted signers and the generation chain carried over).
 
-## 9. Planned, not started: every protocol a router can carry (`om.udp`, lists, ranges)
+## 9. UDP built, TCP lists left: every protocol a router can carry (`om.udp`, lists, ranges)
 
 Any workload that talks over UDP, or needs several ports, cannot be reached through om today: remote play and game
 streaming, voice and video calls, DNS or VPN endpoints, media servers, QUIC. The cause is om's design, not a bug: the

@@ -160,3 +160,27 @@ func TestPortBases(t *testing.T) {
 		}
 	}
 }
+
+func TestUDPPortBase(t *testing.T) {
+	cases := []struct {
+		name    string
+		s       Settings
+		want    int
+		problem string
+	}{
+		{"default", Settings{}, 22200, ""},
+		{"moved", Settings{"OM_UDP_PORT_BASE": "40000"}, 40000, ""},
+		{"not a number", Settings{"OM_UDP_PORT_BASE": "x"}, 22200, "must be a number"},
+		{"too low", Settings{"OM_UDP_PORT_BASE": "500"}, 22200, "1024-65535"},
+		{"does not fit", Settings{"OM_UDP_PORT_BASE": "65500"}, 22200, "1024-65535"},
+		{"overlaps the stream block", Settings{"OM_UDP_PORT_BASE": "22100"}, 22200, "OM_STREAM_PORT_BASE"},
+		{"overlaps a moved block", Settings{"OM_UDP_PORT_BASE": "30100", "OM_PRIVATE_PORT_BASE": "30000"}, 22200, "OM_PRIVATE_PORT_BASE"},
+		{"holds a front-door port", Settings{"OM_UDP_PORT_BASE": "7950"}, 22200, "front-door port 8080"},
+	}
+	for _, c := range cases {
+		got, problem := c.s.UDPPortBase()
+		if got != c.want || (c.problem == "") != (problem == "") || (c.problem != "" && !strings.Contains(problem, c.problem)) {
+			t.Errorf("%s: got %d %q, want %d %q", c.name, got, problem, c.want, c.problem)
+		}
+	}
+}

@@ -108,7 +108,7 @@ func TestClaimedPortsAreAvoidedWithoutAsking(t *testing.T) {
 		t.Fatalf("%d\n%s", http, out.String())
 	}
 	mine, _ := os.ReadFile(filepath.Join(a.ClaimsDir, strconv.Itoa(os.Getuid())))
-	if string(mine) != "8081 8444 23000 24000 25000 8181 8544\n" {
+	if string(mine) != "8081 8444 23000 24000 25000 8181 8544 25400\n" {
 		t.Errorf("claim: %q", mine)
 	}
 }

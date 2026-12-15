@@ -5,6 +5,13 @@
 networks:
   default:
     name: ${OM_CORE_PREFIX:-om}_core_net
+  # The UDP tier's private link (ADR 0012): internal, no workspace container is on it; only om_udp_edge and om_udp_router.
+  udp_link:
+    name: ${OM_CORE_PREFIX:-om}_udp_link
+    internal: true
+    ipam:
+      config:
+        - subnet: ${OM_UDP_LINK_SUBNET:-10.254.250.0/29}
 
 volumes:
   # Holds om_sockguard's filtered engine socket; shared only with the dashboard.
@@ -238,4 +245,61 @@ services:
       start_period: 5s
     labels:
       - "om.core=true"
+      - "dashboard.hide=true"
+
+  # UDP edge: the only container publishing datagram ports (ports.yml). It is `om udp-relay`: om copies its Linux binary
+  # to <state>/bin/om-dashboard on `om core start`, like the dashboard's. It forwards every datagram to om_udp_router on
+  # the private link. Sits on om_core_net and the link only, so no workspace container can reach it.
+  udp_edge:
+    <<: *hardened
+    image: docker.io/library/alpine:3.24@sha256:71e9b7bae160ba167fa17414401b94cbcdaf3c32feeab9298bd794a2a0614c35
+    container_name: ${OM_CORE_PREFIX:-om}_udp_edge
+    mem_limit: 128m
+    pids_limit: 128
+    restart: unless-stopped
+    command: ["/om/om-dashboard", "udp-relay", "run", "/etc/om-udp/udp.conf"]
+    networks:
+      default: {}
+      udp_link:
+        ipv4_address: ${OM_UDP_EDGE_IP:-10.254.250.2}
+    volumes:
+      - ${OM_STATE_DIR:?run om core start}/bin:/om:ro,z
+      # A folder, not the file: om replaces the config atomically (a new inode)
+      - ${OM_STATE_DIR:?run om core start}/stream/udp-edge:/etc/om-udp:ro,z
+    healthcheck:
+      test: ["CMD", "/om/om-dashboard", "udp-relay", "check", "/etc/om-udp/udp.conf"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    labels:
+      - "om.core=true"
+      - "om.heal=restart"
+      - "dashboard.hide=true"
+
+  # UDP router: on the private link and (attached by om) every workspace network. It listens only on the link, admits
+  # only the edge's address, and forwards to the workspace's containers by name.
+  udp_router:
+    <<: *hardened
+    image: docker.io/library/alpine:3.24@sha256:71e9b7bae160ba167fa17414401b94cbcdaf3c32feeab9298bd794a2a0614c35
+    container_name: ${OM_CORE_PREFIX:-om}_udp_router
+    mem_limit: 128m
+    pids_limit: 128
+    restart: unless-stopped
+    command: ["/om/om-dashboard", "udp-relay", "run", "/etc/om-udp/udp.conf"]
+    networks:
+      udp_link:
+        ipv4_address: ${OM_UDP_ROUTER_IP:-10.254.250.3}
+    volumes:
+      - ${OM_STATE_DIR:?run om core start}/bin:/om:ro,z
+      - ${OM_STATE_DIR:?run om core start}/stream/udp-router:/etc/om-udp:ro,z
+    healthcheck:
+      test: ["CMD", "/om/om-dashboard", "udp-relay", "check", "/etc/om-udp/udp.conf"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    labels:
+      - "om.core=true"
+      - "om.heal=restart"
       - "dashboard.hide=true"

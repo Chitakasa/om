@@ -17,7 +17,7 @@ The engine's `compose` command is available (docker-compose v2 as Podman's compo
 
 ### Ports
 
-A rootless engine on Linux is allowed to bind the front door's ports (80 and 443 by default), and the three port blocks (`OM_PRIVATE_PORT_BASE`, `OM_PUBLIC_PORT_BASE`, `OM_STREAM_PORT_BASE`) are valid: inside 1024-65535, not overlapping, not holding a front-door port.
+A rootless engine on Linux is allowed to bind the front door's ports (80 and 443 by default), and the four port blocks (`OM_PRIVATE_PORT_BASE`, `OM_PUBLIC_PORT_BASE`, `OM_STREAM_PORT_BASE`, `OM_UDP_PORT_BASE`) are valid: inside 1024-65535, not overlapping, not holding a front-door port.
 
 ### Core
 
@@ -170,3 +170,11 @@ Listed only while the feature is in use.
 ### Public domains
 
 Only listed while `OM_DOMAINS=on` or a domain route exists. No domain route may exist while `OM_DOMAINS=off`; every `om.domain` name is a valid public host name and has a DNS record.
+
+### UDP firewall
+
+Only listed while a service has datagram ports (`om.udp`). A host firewall rule exists for each datagram port: the default block (and fixed private ports) on the VPN addresses, a public service's ports on every address.
+
+### UDP isolation
+
+Only listed while a service has datagram ports. From inside a workspace container, om_udp_edge and om_udp_router do not answer a datagram and are not silently listening: the edge is not on the workspace network and the router listens only on its private link.

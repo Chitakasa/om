@@ -130,3 +130,31 @@ func TestEgressTargetSelection(t *testing.T) {
 		t.Fatal("isDigitsDots")
 	}
 }
+
+func TestUDPProbeTellsAnAnswerFromARefusalFromSilence(t *testing.T) {
+	echo, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer echo.Close()
+	go func() {
+		b := make([]byte, 16)
+		for {
+			n, a, err := echo.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			echo.WriteTo(b[:n], a)
+		}
+	}()
+	quiet, _ := net.ListenPacket("udp", "127.0.0.1:0") // takes datagrams, answers none
+	defer quiet.Close()
+	closed, _ := net.ListenPacket("udp", "127.0.0.1:0")
+	closedPort := closed.LocalAddr().(*net.UDPAddr).Port
+	closed.Close()
+	port := func(c net.PacketConn) string { return strconv.Itoa(c.LocalAddr().(*net.UDPAddr).Port) }
+	got := UDP([]string{"127.0.0.1:" + port(echo), "127.0.0.1:" + strconv.Itoa(closedPort), "127.0.0.1:" + port(quiet), "no-such-host.invalid:9", "noport"})
+	if got != "open refused silent unreachable unreachable" {
+		t.Errorf("got %q", got)
+	}
+}

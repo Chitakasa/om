@@ -199,6 +199,7 @@ func (s *Syncer) PruneOrphanRoutes(runtime string, reload, quiet, force bool) ([
 		if _, err := s.Stream.PruneFragments(ws, runtime); err != nil {
 			return removed, err
 		}
+		s.syncUDP()
 		if !quiet {
 			s.println("  \033[36m- Pruned " + strconv.Itoa(len(files)) + " route file(s) of missing workspace '" + ws + "'\033[0m")
 		}
@@ -212,8 +213,32 @@ func (s *Syncer) PruneOrphanRoutes(runtime string, reload, quiet, force bool) ([
 	if len(removed) > 0 && reload {
 		s.ReloadCaddy(runtime, "", true)
 	}
+	s.releaseGoneUDP()
 	return removed, nil
 }
+
+// releaseGoneUDP frees the datagram ports of workspaces that are no longer registered (a service with only datagram
+// ports has no route file, so the pruning above never names its workspace) and re-renders the relays' configs when
+// anything was freed.
+func (s *Syncer) releaseGoneUDP() {
+	have := s.Reg.Read()
+	freed := false
+	for k := range s.Reg.UDPPorts() {
+		ws, _, _ := strings.Cut(k, "/")
+		if _, ok := have[ws]; ok {
+			continue
+		}
+		if err := s.Reg.ReleaseUDPPorts(ws); err == nil {
+			freed = true
+		}
+	}
+	if freed {
+		s.syncUDP()
+	}
+}
+
+// SyncUDP re-renders the UDP tier's relay configs from the registry (after ports were released).
+func (s *Syncer) SyncUDP() { s.syncUDP() }
 
 // SyncCaddyRoutes regenerates this workspace's route files from its compose files and prunes stale ones. It is
 // serialized: two `om` processes (a scheduled sync and a manual start) never write routes at once. configs holds
@@ -301,9 +326,26 @@ type Candidate struct {
 	Net *routes.NetPolicy
 }
 
-func (s *Syncer) collectServices(root, runtime, wsID string, configs map[string]map[string]any) ([]service, map[string]Candidate, []string) {
+// isPreviewRoot: the folder is an `om preview` worktree (its .om/local.json says what it previews).
+func isPreviewRoot(root string) bool {
+	l := workspace.ReadLocal(root)
+	if l == nil {
+		return false
+	}
+	_, ok := l.Get("preview_of")
+	return ok
+}
+
+// UDPCandidate is a datagram service the labels ask for.
+type UDPCandidate struct {
+	*stream.DatagramMeta
+	Net *routes.NetPolicy
+}
+
+func (s *Syncer) collectServices(root, runtime, wsID string, configs map[string]map[string]any) ([]service, map[string]Candidate, []string, map[string]UDPCandidate) {
 	var services []service
 	cands := map[string]Candidate{}
+	udp := map[string]UDPCandidate{}
 	var candOrder []string
 	for _, p := range workspace.DiscoverComposeDirs(root, "") {
 		sname := filepath.Base(p.Dir)
@@ -330,24 +372,55 @@ func (s *Syncer) collectServices(root, runtime, wsID string, configs map[string]
 			s.refuse(sname+": om.tcp labels refused — no stream route until fixed:", probs)
 			meta = nil
 		}
+		dm, dprobs := stream.ParseDatagramMeta(r.labels, sname, 443, state.GuestHTTPSPort)
+		if dm != nil && len(dprobs) == 0 && isPreviewRoot(root) {
+			for _, p := range dm.Ports {
+				if p.Host != 0 { // two checkouts of one branch would ask for the same number
+					dprobs = append(dprobs, fmt.Sprintf("a preview takes its datagram ports from the block: %d:%d fixes host port %d (remove the host port from om.udp in this branch, or run it without a preview)", p.Container, p.Host, p.Host))
+					break
+				}
+			}
+		}
+		if len(dprobs) > 0 {
+			s.refuse(sname+": om.udp labels refused — no UDP route until fixed:", dprobs)
+			dm = nil
+		}
+		if dm != nil {
+			udp[sname] = UDPCandidate{dm, opts.Net}
+			if _, has := r.labels["dashboard.port"]; !has && strings.ToLower(r.labels["dashboard.web"]) != "true" {
+				noWeb = true
+			}
+		}
 		if meta != nil {
 			if _, seen := cands[sname]; !seen {
 				candOrder = append(candOrder, sname)
 			}
 			cands[sname] = Candidate{*meta, opts.Net}
+			for i, ex := range meta.Extra { // the further ports of a list or range: one registered name each
+				en := stream.ExtraName(sname, i+2)
+				if _, seen := cands[en]; !seen {
+					candOrder = append(candOrder, en)
+				}
+				cands[en] = Candidate{stream.Meta{ContainerPort: ex.ContainerPort, HostPort: ex.HostPort, Scope: meta.Scope, Log: meta.Log}, opts.Net}
+			}
 			if _, has := r.labels["dashboard.port"]; !has && strings.ToLower(r.labels["dashboard.web"]) != "true" {
 				noWeb = true
 			}
 		}
 		if !s.loadSnippet(p.Dir, &opts) {
-			delete(cands, sname) // a refused om.caddy is a refused service: no web route and no TCP route either
+			for n := range cands { // a refused om.caddy is a refused service: no web route and no TCP route either
+				if stream.BaseName(n) == sname {
+					delete(cands, n)
+				}
+			}
+			delete(udp, sname)
 			continue
 		}
 		if !noWeb {
 			services = append(services, service{name: sname, port: r.port, public: r.public, opts: opts})
 		}
 	}
-	return services, cands, candOrder
+	return services, cands, candOrder, udp
 }
 
 func (s *Syncer) assignPorts(wsID string, services []service, cands map[string]Candidate) (map[string]int, map[string]registry.StreamEntry) {
@@ -476,47 +549,82 @@ func (s *Syncer) streamRoutes(wsID string, cands map[string]Candidate, assigned 
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	for _, sname := range names {
-		meta := cands[sname]
-		key := wsID + "/" + sname
-		entry, ok := assigned[key]
+	// A service's own rule covers every port of its list: the policies and the unlogged ports are recorded under the
+	// service, and the host firewall is asked about all of them at once.
+	for _, name := range names {
+		meta, base := cands[name], stream.BaseName(name)
+		entry, ok := assigned[wsID+"/"+name]
 		if !ok {
 			continue
 		}
 		hp := entry.HostPort
 		if meta.Log == "off" {
-			noLog[sname] = append(noLog[sname], hp)
+			noLog[base] = append(noLog[base], hp)
 		}
-		if meta.Net != nil {
-			pol, ok := netPolicies[sname]
-			if !ok {
-				pol = map[string]any{"ports": []any{}}
-				netPolicies[sname] = pol
+		if meta.Net == nil {
+			continue
+		}
+		pol, ok := netPolicies[base]
+		if !ok {
+			pol = map[string]any{"ports": []any{}}
+			netPolicies[base] = pol
+		}
+		ports := map[int]bool{hp: true}
+		for _, p := range pol["ports"].([]any) {
+			ports[p.(int)] = true
+		}
+		var plist []int
+		for p := range ports {
+			plist = append(plist, p)
+		}
+		sort.Ints(plist)
+		pol["ports"] = toAnyInts(plist)
+		if meta.Net.Allow != nil { // an empty allow-list means nobody, not "no rule"
+			pol["allow"] = toAnyStrs(meta.Net.Allow)
+		}
+		if meta.Net.Deny != nil {
+			pol["deny"] = toAnyStrs(meta.Net.Deny)
+		}
+	}
+	closed := map[string]bool{}
+	for _, name := range names {
+		meta, base := cands[name], stream.BaseName(name)
+		if _, ok := assigned[wsID+"/"+name]; !ok {
+			continue
+		}
+		if meta.Net != nil && !closed[base] {
+			key := wsID + "/" + base
+			var all []int // this service's stream ports (its web ports are checked with its web routes)
+			for _, n2 := range names {
+				if e, ok := assigned[wsID+"/"+n2]; ok && stream.BaseName(n2) == base {
+					all = append(all, e.HostPort)
+				}
 			}
-			ports := map[int]bool{hp: true}
-			for _, p := range pol["ports"].([]any) {
-				ports[p.(int)] = true
-			}
-			var plist []int
-			for p := range ports {
-				plist = append(plist, p)
-			}
-			sort.Ints(plist)
-			pol["ports"] = toAnyInts(plist)
-			if meta.Net.Allow != nil { // an empty allow-list means nobody, not "no rule"
-				pol["allow"] = toAnyStrs(meta.Net.Allow)
-			}
-			if meta.Net.Deny != nil {
-				pol["deny"] = toAnyStrs(meta.Net.Deny)
-			}
-			if !s.NetPolicyEnforced(key, policyMap([]int{hp}, meta.Net)) {
-				s.refuse(sname+": its om.net rules are not in the host firewall yet; stream port "+strconv.Itoa(hp)+" stays closed until `om firewall apply`.", nil)
-				continue
+			sort.Ints(all)
+			if !s.NetPolicyEnforced(key, policyMap(all, meta.Net)) {
+				what := "stream port " + joinInts(all) + " stays"
+				if len(all) > 1 {
+					what = "stream ports " + joinInts(all) + " stay"
+				}
+				s.refuse(base+": its om.net rules are not in the host firewall yet; "+what+" closed until `om firewall apply`.", nil)
+				closed[base] = true
 			}
 		}
-		active[sname] = stream.Service{HostPort: hp, ContainerPort: meta.ContainerPort, Log: meta.Log}
+		if closed[base] {
+			continue
+		}
+		entry := assigned[wsID+"/"+name]
+		active[name] = stream.Service{HostPort: entry.HostPort, ContainerPort: meta.ContainerPort, Log: meta.Log, Target: base}
 	}
 	return active
+}
+
+func joinInts(l []int) string {
+	out := make([]string, len(l))
+	for i, x := range l {
+		out[i] = strconv.Itoa(x)
+	}
+	return strings.Join(out, ", ")
 }
 
 // writeRoutes writes the changed route files and removes this workspace's stale ones; true if anything changed.
@@ -577,7 +685,7 @@ func (s *Syncer) sync(root, runtime string, reload bool, configs map[string]map[
 	if err := os.MkdirAll(s.confD(), 0o755); err != nil {
 		return false, err
 	}
-	services, cands, _ := s.collectServices(root, runtime, wsID, configs)
+	services, cands, _, udp := s.collectServices(root, runtime, wsID, configs)
 	slots, assigned := s.assignPorts(wsID, services, cands)
 	expected, netPolicies, noLog := s.httpRoutes(wsID, services, slots)
 	active := s.streamRoutes(wsID, cands, assigned, netPolicies, noLog)
@@ -590,6 +698,7 @@ func (s *Syncer) sync(root, runtime string, reload bool, configs map[string]map[
 			s.println("  \033[31m✗ Stream config validation failed: " + p + "\033[0m")
 		}
 	}
+	s.assignUDP(wsID, udp, netPolicies, noLog)
 	pol := map[string]any{}
 	for k, v := range netPolicies {
 		pol[k] = v
@@ -597,6 +706,7 @@ func (s *Syncer) sync(root, runtime string, reload bool, configs map[string]map[
 	if err := s.Reg.SetNetPolicies(wsID, pol); err != nil {
 		return false, err
 	}
+	s.syncUDP() // after the address rules are recorded: it reads them
 	nl := map[string]any{}
 	for k, v := range noLog {
 		nl[k] = toAnyInts(v)
@@ -672,4 +782,79 @@ func (s *Syncer) domainOwner(name, self string) string {
 		}
 	}
 	return ""
+}
+
+// assignUDP reserves the datagram ports of the workspace's services (releasing those of services that are gone) and
+// fills their address rules and unlogged ports into netPolicies and noLog. A failure is said and leaves the tier as it
+// was: the ports of the other services keep working.
+func (s *Syncer) assignUDP(wsID string, udp map[string]UDPCandidate, netPolicies map[string]map[string]any, noLog map[string][]int) {
+	metas := map[string]registry.UDPMeta{}
+	for n, c := range udp {
+		um := registry.UDPMeta{Scope: c.Scope, Log: c.Log}
+		for _, p := range c.Ports {
+			um.Ports = append(um.Ports, registry.UDPRequest{Container: p.Container, Host: p.Host})
+		}
+		metas[n] = um
+	}
+	assigned, err := s.Reg.AssignUDPPorts(wsID, metas)
+	if err != nil {
+		s.warn(err.Error() + "; this workspace's datagram services are not routed")
+		if err := s.Reg.ReleaseUDPPorts(wsID); err != nil { // fail closed: no route keeps an address rule that was not recorded
+			s.warn(err.Error())
+		}
+		return
+	}
+	for n, c := range udp {
+		entry := assigned[wsID+"/"+n]
+		var hosts []int
+		for _, p := range entry.Ports {
+			hosts = append(hosts, p.HostPort)
+		}
+		sort.Ints(hosts)
+		if c.Log == "off" {
+			noLog[n] = append(noLog[n], hosts...)
+		}
+		if c.Net == nil {
+			continue
+		}
+		pol, ok := netPolicies[n]
+		if !ok {
+			pol = map[string]any{"ports": []any{}}
+			netPolicies[n] = pol
+		}
+		pol["udp"] = toAnyInts(hosts)
+		if c.Net.Allow != nil { // an empty allow-list means nobody, not "no rule"
+			pol["allow"] = toAnyStrs(c.Net.Allow)
+		}
+		if c.Net.Deny != nil {
+			pol["deny"] = toAnyStrs(c.Net.Deny)
+		}
+	}
+}
+
+// syncUDP renders the UDP tier's configs from the registry. A service whose address rules the host firewall does not
+// carry yet gets no route (the same fail-closed rule as the stream tier's), until `om firewall apply`.
+func (s *Syncer) syncUDP() {
+	var routes []stream.UDPRoute
+	entries, pols := s.Reg.UDPPorts(), s.Reg.NetPolicies()
+	keys := make([]string, 0, len(entries))
+	for k := range entries {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if pol, ok := pols[k]; ok {
+			if u, _ := pol["udp"].([]any); len(u) > 0 && s.NetPolicyEnforced != nil && !s.NetPolicyEnforced(k, pol) {
+				s.refuse(k+": its om.net rules are not in the host firewall yet; its datagram ports stay closed until `om firewall apply`.", nil)
+				continue
+			}
+		}
+		ws, svc, _ := strings.Cut(k, "/")
+		for _, p := range entries[k].Ports {
+			routes = append(routes, stream.UDPRoute{HostPort: p.HostPort, Workspace: ws, Service: svc, ContainerPort: p.ContainerPort})
+		}
+	}
+	if _, err := s.Stream.SyncUDP(routes); err != nil {
+		s.warn("the UDP tier's config was not written: " + err.Error())
+	}
 }

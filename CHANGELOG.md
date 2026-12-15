@@ -7,6 +7,18 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### UDP services: `om.udp` (2026-12-15)
+- A service can publish UDP ports with `om.udp=<spec>`: one port, a list, a range or `container:host` pairs, from a block
+  of 200 at `OM_UDP_PORT_BASE` (default 22200-22399) or fixed. Two core containers carry them (`om_udp_edge` and
+  `om_udp_router`, the om binary as a relay); nothing is published until a service asks.
+- `om.tcp` takes the same lists, ranges and `container:host` pairs (a single number and `om.tcp.port` are unchanged);
+  `om status` shows a service's further ports. A preview refuses a fixed datagram port number.
+- `om deinit` looked at the engine's "network removed" answer only by its exit code; it now reads the network list, names
+  a network that stayed and says when it cannot confirm (found by the proof's silent engine).
+- `om firewall` opens the datagram ports by scope (VPN addresses for the default block, every address for a public
+  service), `om.net` and `OM_VPN_ALLOW` apply to them, and `om doctor` gains *UDP firewall* and *UDP isolation* while
+  the tier is in use. Not for multicast, broadcast, LAN discovery, SCTP or ICMP. See docs/GUIDE.md and ADR 0012.
+
 ### Folders that are not git, and large data (2026-12-15)
 - `om.backup=off` on a service leaves its volumes and data folders out of every backup and says so in the list of what
   a backup does not hold (a rebuildable cache, a large download).

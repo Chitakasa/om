@@ -30,6 +30,8 @@ var settingAbout = map[string][2]string{
 		"The first port of the block of 200 that serves public web services on the LAN and VPN addresses. See `OM_PRIVATE_PORT_BASE`."},
 	"OM_STREAM_PORT_BASE": {"1024-65335, default 22000",
 		"The first port of the block of 200 that raw TCP stream services (`om.tcp`) get unless they ask for a port. See `OM_PRIVATE_PORT_BASE`."},
+	"OM_UDP_PORT_BASE": {"1024-65335, default 22200",
+		"The first port of the block of 200 that datagram services (`om.udp`) get unless they ask for a port. It must not overlap the other three blocks or hold a front-door port; otherwise the default is used and `om doctor` says so. See `OM_PRIVATE_PORT_BASE`."},
 	"OM_GUEST_HTTP_PORT": {"1024-65535, default 8080",
 		"The host port on a trusted VPN address that serves only the public tier (HTTP), for VPN guests. Move it when another user's om or server holds it."},
 	"OM_GUEST_HTTPS_PORT": {"1024-65535, default 8443",
@@ -62,7 +64,7 @@ var settingAbout = map[string][2]string{
 var doctorDocs = map[string]string{
 	"Engine":            "Podman answers, and runs rootless or in a VM (a rootful engine on Linux fails: om's core containers could not write your state folders).",
 	"Compose":           "The engine's `compose` command is available (docker-compose v2 as Podman's compose provider).",
-	"Ports":             "A rootless engine on Linux is allowed to bind the front door's ports (80 and 443 by default), and the three port blocks (`OM_PRIVATE_PORT_BASE`, `OM_PUBLIC_PORT_BASE`, `OM_STREAM_PORT_BASE`) are valid: inside 1024-65535, not overlapping, not holding a front-door port.",
+	"Ports":             "A rootless engine on Linux is allowed to bind the front door's ports (80 and 443 by default), and the four port blocks (`OM_PRIVATE_PORT_BASE`, `OM_PUBLIC_PORT_BASE`, `OM_STREAM_PORT_BASE`, `OM_UDP_PORT_BASE`) are valid: inside 1024-65535, not overlapping, not holding a front-door port.",
 	"Core":              "Every core container is running, and no part left over from an older om is still there.",
 	"Router":            "The internal router is attached to every workspace and folder network, so it can reach their services.",
 	"Edge isolation":    "The edge proxy is on `om_core_net` only: containers on workspace networks cannot reach the private tier.",
@@ -96,6 +98,8 @@ var doctorDocs = map[string]string{
 	"Secret files":      "Files that hold secrets are readable by their owner only (POSIX; Windows follows the profile's ACLs).",
 	"State":             "om's program folder must hold no machine state (CA key, edge token, registry).",
 	"Registry":          "Every registered workspace's folder still exists.",
+	"UDP firewall":      "Only listed while a service has datagram ports (`om.udp`). A host firewall rule exists for each datagram port: the default block (and fixed private ports) on the VPN addresses, a public service's ports on every address.",
+	"UDP isolation":     "Only listed while a service has datagram ports. From inside a workspace container, om_udp_edge and om_udp_router do not answer a datagram and are not silently listening: the edge is not on the workspace network and the router listens only on its private link.",
 	"Public domains":    "Only listed while `OM_DOMAINS=on` or a domain route exists. No domain route may exist while `OM_DOMAINS=off`; every `om.domain` name is a valid public host name and has a DNS record.",
 	"Orphan routes":     "Routes of workspaces whose folder is gone (deleted without `om remove`).",
 }

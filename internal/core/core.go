@@ -89,6 +89,9 @@ func (c *Core) EnsureCorePrerequisites() error {
 	if err := c.Stream.EnsureConfigs(); err != nil {
 		return err
 	}
+	if err := c.Stream.EnsureUDPConfigs(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(d.Registry), 0o755); err != nil {
 		return err
 	}
@@ -343,7 +346,7 @@ func (c *Core) finishUp(runtime string, composed bool) bool {
 	return stays && len(failed) == 0
 }
 
-// attachRouter puts the router (and the egress proxy and the stream router) on every registered workspace's networks.
+// attachRouter puts the router (and the egress proxy, the stream router and the UDP router) on every registered workspace's networks.
 func (c *Core) attachRouter(runtime string) []string {
 	var ids []string
 	for id := range c.Reg.Read() {
@@ -423,9 +426,31 @@ func (c *Core) hooks() settings.Hooks {
 			}
 			return out
 		},
+		UDPPorts: func() map[string][]settings.UDPPort {
+			out := map[string][]settings.UDPPort{}
+			for k, v := range c.Reg.UDPPorts() {
+				for _, p := range v.Ports {
+					out[k] = append(out[k], settings.UDPPort{HostPort: p.HostPort, Scope: v.Scope})
+				}
+			}
+			return out
+		},
 		NetPolicies:       c.Reg.NetPolicies,
 		NetPolicyEnforced: func(key string, pol map[string]any) bool { return c.FW.NetPolicyEnforced(key, pol) },
 	}
+}
+
+// portsDrift: the ports.yml the running edges were started with is not what detection and the registry say now.
+func (c *Core) portsDrift(have string) bool {
+	r := c.Settings().Resolve(c.D, c.Det)
+	r.VPNPrivate = c.vpnPrivateOpen()
+	return have != settings.RenderPorts(c.D, r, c.hooks())
+}
+
+// PortsDrift reports whether the running edges lack a published port or address (a fixed port added since).
+func (c *Core) PortsDrift() bool {
+	b, err := py.ReadText(c.D.PortsFile)
+	return err == nil && c.portsDrift(b)
 }
 
 // RuntimeDrift lists the differences between what the running edge was started with and what detection says now.
@@ -435,9 +460,7 @@ func (c *Core) RuntimeDrift() []string {
 		return nil
 	}
 	var drift []string
-	r := c.Settings().Resolve(c.D, c.Det)
-	r.VPNPrivate = c.vpnPrivateOpen()
-	if b != settings.RenderPorts(c.D, r, c.hooks()) {
+	if c.portsDrift(b) {
 		drift = append(drift, "Ingress addresses changed since the core was started (e.g. new LAN IP, or a VPN came up/down). Run: om core restart")
 	}
 	mounts, _ := py.ReadText(c.D.MountsFile)
@@ -467,6 +490,9 @@ func (c *Core) WriteRuntimeFiles(runtime string) (settings.Resolved, error) {
 	}
 	resolved.VPNPrivate = c.vpnPrivateOpen()
 	if err := c.Stream.EnsureConfigs(); err != nil {
+		return resolved, err
+	}
+	if err := c.Stream.EnsureUDPConfigs(); err != nil {
 		return resolved, err
 	}
 	if err := os.MkdirAll(filepath.Dir(c.D.PortsFile), 0o755); err != nil {

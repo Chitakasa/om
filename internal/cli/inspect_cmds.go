@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/Chitakasa/om/internal/stream"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,7 +21,7 @@ import (
 )
 
 var coreRoles = [][2]string{{state.Edge, "edge proxy"}, {state.Router, "internal router"}, {state.Egress, "outbound allow-list proxy"},
-	{state.Sockguard, "read-only engine filter"}, {state.StreamEdge, "raw TCP edge"}, {state.StreamRouter, "raw TCP router"},
+	{state.Sockguard, "read-only engine filter"}, {state.StreamEdge, "raw TCP edge"}, {state.StreamRouter, "raw TCP router"}, {state.UDPEdge, "UDP edge"}, {state.UDPRouter, "UDP router"},
 	{state.Dashboard, "dashboard  http://localhost/"}}
 
 var stateBadges = map[string]string{"absent": "\033[90m⚪ Offline\033[0m", "running": "\033[32m🟢 Running\033[0m",
@@ -217,6 +218,9 @@ func (a *App) printWorkspaceStatus(root, rt string, states map[string]containerS
 		url := a.serviceURL(wsID, name, st, lan)
 		unknown = unknown || url == "—"
 		a.p("  %s %s %s %s %s", ljust(name, 20), ljust(kind, 8), ljust(badge, 22), ljust(a.serviceTier(wsID, name, scope), 8), url)
+		if note := a.morePorts(wsID, name); note != "" {
+			a.p("  \033[90m%s%s\033[0m", strings.Repeat(" ", 21), note)
+		}
 	}
 	if unknown {
 		a.p("  \033[90m— = no web address (a background service)\033[0m")
@@ -544,7 +548,7 @@ func (a *App) hardenNetwork(root, wsID, rt string) bool {
 	}
 	a.p("\033[1m🔒 Hardening %s\033[0m: services will reach only the hosts in their om.egress label.", net)
 	a.cmdStop(root, Namespace{"target": nil}, false)
-	for _, c := range []string{state.Router, state.Egress, state.StreamRouter} {
+	for _, c := range []string{state.Router, state.Egress, state.StreamRouter, state.UDPRouter} {
 		a.Run([]string{rt, "network", "disconnect", "-f", net, c})
 	}
 	if r := a.Run([]string{rt, "network", "rm", net}); r.Code != 0 {
@@ -743,4 +747,33 @@ func (a *App) cmdNotify() error {
 		a.p("  Notifications are off (OM_NOTIFY=off). Set OM_NOTIFY=auto, or add webhook with OM_NOTIFY_URL=https://ntfy.sh/<topic>, in %s", a.D.UserEnv)
 	}
 	return nil
+}
+
+// morePorts names the ports a service has besides its one web or TCP address: the further ports of an om.tcp list and
+// its om.udp ports ("also tcp 22001, 22002 · udp 22200-22202"), or "".
+func (a *App) morePorts(wsID, name string) string {
+	var tcp, udp []int
+	for k, v := range a.Reg.StreamPorts() {
+		if w, svc, _ := strings.Cut(k, "/"); w == wsID && svc != name && stream.BaseName(svc) == name {
+			tcp = append(tcp, v.HostPort)
+		}
+	}
+	if e, ok := a.Reg.UDPPorts()[wsID+"/"+name]; ok {
+		for _, p := range e.Ports {
+			udp = append(udp, p.HostPort)
+		}
+	}
+	sort.Ints(tcp)
+	sort.Ints(udp)
+	var parts []string
+	if len(tcp) > 0 {
+		parts = append(parts, "tcp "+joinInts(tcp, ", "))
+	}
+	if len(udp) > 0 {
+		parts = append(parts, "udp "+joinInts(udp, ", "))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "also " + strings.Join(parts, " · ")
 }
