@@ -189,7 +189,7 @@ func TestQuietSessionsAreForgotten(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("%d sessions", n)
 	}
-	l.idle = 0
+	l.idle = -time.Second // past on any clock: Windows' time.Now is coarse enough to make 0 equal to the last datagram
 	l.reap()
 	l.mu.Lock()
 	n = len(l.subs)

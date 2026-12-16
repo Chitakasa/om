@@ -568,9 +568,9 @@ func (a *App) startWorkspace(root, target string, build bool, kind string) (bool
 		return ok, nil
 	}
 	a.p("\n\033[32m✓ User workloads live (generation %d). Access via: %s\033[0m\n", genNumber(gen), a.BaseURL(wsID+".<service>.localhost"))
-	// a fixed datagram port is published by the UDP edge when the core starts: say so while it is not
-	if len(a.Reg.UDPPorts()) > 0 && a.Core.Running(a.Runtime()) && a.Core.PortsDrift() {
-		a.p("\033[33m⚠ The UDP edge does not publish every datagram port of this workspace yet. Run: om core restart\033[0m\n")
+	// a fixed port, and a public service's port on the LAN, are published when the core starts: say so while they are not
+	if a.hasOwnPublishedPorts() && a.Core.Running(a.Runtime()) && a.Core.PortsDrift() {
+		a.p("\033[33m⚠ Not every TCP or UDP port of the services is published yet (a fixed port, or a public one on the LAN). Run: om core restart\033[0m\n")
 	}
 	return ok, nil
 }
@@ -1291,4 +1291,21 @@ func (a *App) removeLeftover(root, rt string, ns Namespace, notFound error) erro
 	a.Syncer.SyncCaddyRoutes(root, rt, true, nil)
 	a.p("\033[32m✓ Removed what was left of %s.\033[0m", svc)
 	return nil
+}
+
+// hasOwnPublishedPorts: some service has a port the edges publish by itself rather than with a default block.
+func (a *App) hasOwnPublishedPorts() bool {
+	for _, e := range a.Reg.StreamPorts() {
+		if e.Scope == "public" || e.Slot == nil {
+			return true
+		}
+	}
+	for _, e := range a.Reg.UDPPorts() {
+		for _, p := range e.Ports {
+			if e.Scope == "public" || p.Slot == nil {
+				return true
+			}
+		}
+	}
+	return false
 }

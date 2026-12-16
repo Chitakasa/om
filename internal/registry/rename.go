@@ -4,7 +4,7 @@ import "strings"
 
 // RenameSlots moves a workspace's port slots and stream ports to a new id, so its port numbers stay the same.
 func (r Registry) RenameSlots(from, to string) error {
-	for _, path := range []string{r.D.ServicePorts, r.D.StreamPorts} {
+	for _, path := range []string{r.D.ServicePorts, r.D.StreamPorts, r.D.UDPPorts} {
 		if err := renameKeys(path, from, to); err != nil {
 			return err
 		}
