@@ -1,6 +1,8 @@
 package registry
 
 import (
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -102,5 +104,21 @@ func TestUDPAGarbledFileReadsAsEmpty(t *testing.T) {
 	}
 	if e := r.UDPPorts()["w/b"]; len(e.Ports) != 0 || e.Scope != "private" || e.Log != "on" {
 		t.Fatalf("%+v", e)
+	}
+}
+
+func TestRenamingAWorkspaceKeepsItsDatagramPorts(t *testing.T) {
+	dir := t.TempDir()
+	r := New(state.Dirs{ServicePorts: filepath.Join(dir, "s.json"), StreamPorts: filepath.Join(dir, "t.json"), UDPPorts: filepath.Join(dir, "u.json")})
+	before, err := r.AssignUDPPorts("old", map[string]UDPMeta{"game": {Ports: []UDPRequest{{Container: 7}, {Container: 8, Host: 45000}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.RenameSlots("old", "new"); err != nil {
+		t.Fatal(err)
+	}
+	after := r.UDPPorts()
+	if _, left := after["old/game"]; left || !reflect.DeepEqual(after["new/game"], before["old/game"]) {
+		t.Errorf("before %v, after %v", before, after)
 	}
 }

@@ -42,10 +42,10 @@ cleanup() {
   (cd $WS 2>/dev/null && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1)
   for x in gi ng ud ue; do (cd $W/$x 2>/dev/null && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1); done
   $OM core stop >/dev/null 2>&1
-  podman ps -a --format '{{.Names}}' | grep -E '^(tst|rt|rt2|gi|ng|ud|ue)[_-]' | xargs -r podman rm -f >/dev/null 2>&1
-  podman network ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng|ud|ue)[_-]' | xargs -r -n1 podman network rm -f >/dev/null 2>&1
-  podman volume ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng|ud|ue)[_-]' | xargs -r podman volume rm >/dev/null 2>&1
-  left=$(podman ps -a --format '{{.Names}}' | grep -cE '^(tst|rt|rt2|gi|ng|ud|ue)[_-]'; podman network ls --format '{{.Name}}' | grep -cE '^(tst|rt|rt2|gi|ng|ud|ue)[_-]')
+  podman ps -a --format '{{.Names}}' | grep -E '^(tst|rt|rt2|gi|ng|ud|ud2|ue)[_-]' | xargs -r podman rm -f >/dev/null 2>&1
+  podman network ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng|ud|ud2|ue)[_-]' | xargs -r -n1 podman network rm -f >/dev/null 2>&1
+  podman volume ls --format '{{.Name}}' | grep -E '^(tst|rt|rt2|gi|ng|ud|ud2|ue)[_-]' | xargs -r podman volume rm >/dev/null 2>&1
+  left=$(podman ps -a --format '{{.Names}}' | grep -cE '^(tst|rt|rt2|gi|ng|ud|ud2|ue)[_-]'; podman network ls --format '{{.Name}}' | grep -cE '^(tst|rt|rt2|gi|ng|ud|ud2|ue)[_-]')
   [ "$(echo $left | tr -d ' ')" = "00" ] && ok "no scratch container or network left" || bad "scratch left behind: $left"
   [ "$(live)" = "$(cat $W/live-before)" ] && ok "your core's containers are unchanged" || bad "YOUR CORE CHANGED"
   [ "$(units)" = "$(cat $W/units-before)" ] && ok "your systemd units are unchanged" || bad "YOUR SYSTEMD UNITS CHANGED"
@@ -153,8 +153,27 @@ rc_in() { local d=$1; shift; omw $d "$@" | sed -n 's/^RC=//p' | tail -1; }
 # named), the link network and the router's reach, and nothing left after stop and deinit. Ports come from the
 # scratch block; 31000-31001 are the fixed ones.
 udp_case() {
-  local dir=$W/ud dir2=$W/ue got o
-  mkdir -p $dir/services/echo $dir/services/lst $dir2/services/clash
+  local dir=$W/ud dir2=$W/ue got o lan pp
+  mkdir -p $dir/services/echo $dir/services/lst $dir/services/pub $dir2/services/clash
+  cat > $dir/services/pub/compose.yml <<EOC
+services:
+  pub:
+    container_name: \${WORKSPACE_ID:-ud}_pub
+    image: haproxy:3.0-alpine
+    user: "0"
+    entrypoint: ["sh","-c"]
+    command: ["while true; do nc -u -l -p 9300 -e cat; done"]
+    labels:
+      - "workspace.id=\${WORKSPACE_ID:-ud}"
+      - "om.udp=9300"
+      - "dashboard.scope=public"
+    networks:
+      - default
+networks:
+  default:
+    name: \${WORKSPACE_NET:-ud_net}
+    external: true
+EOC
   cat > $dir/services/echo/compose.yml <<EOC
 services:
   echo:
@@ -216,16 +235,21 @@ EOC
   [ "$(podman network inspect tst_udp_link --format '{{range .Subnets}}{{.Subnet}}{{end}}' 2>/dev/null | grep -c '^10\.254\.')" = 1 ] && ok "the UDP link network exists on a subnet of its own" || bad "no UDP link network: $(podman network ls --format '{{.Name}}' | grep tst_ | tr '\n' ' ')"
   [ "$(podman network inspect tst_udp_link --format '{{.Internal}}' 2>/dev/null)" = true ] && ok "the UDP link is internal" || bad "the UDP link is not internal"
   o=$(omw $dir start); echo "$o" | tail -3
-  echo "$o" | grep -q 'UDP edge does not publish every datagram port.*om core restart' && ok "ud: start says the edge needs a restart for the fixed ports" || bad "ud: no word about restarting the core"
+  echo "$o" | grep -q 'Not every TCP or UDP port of the services is published yet.*om core restart' && ok "ud: start says the edge needs a restart for the fixed ports" || bad "ud: no word about restarting the core"
   $OM core restart >$W/core2.log 2>&1 && ok "core restart publishes the fixed ports" || bad "core restart: $(tail -2 $W/core2.log)"
   podman port tst_udp_edge 2>/dev/null | grep -q '31002/udp' && ok "the UDP edge publishes 31000-31002" || bad "the UDP edge does not publish 31002/udp"
-  [ "$(podman ps --format '{{.Names}}' | grep -c '^ud_')" = 2 ] && ok "ud: both services run" || bad "ud: start ($(podman ps --format '{{.Names}}' | grep '^ud_' | tr '\n' ' '))"
+  [ "$(podman ps --format '{{.Names}}' | grep -c '^ud_')" = 3 ] && ok "ud: all three services run" || bad "ud: start ($(podman ps --format '{{.Names}}' | grep '^ud_' | tr '\n' ' '))"
   sleep 3
   for p in 31010 31011; do
     got=$(printf "tcp$p" | timeout 4 nc -w 2 127.0.0.1 $p 2>/dev/null | head -c 8)
     [ "$got" = "tcp$p" ] && ok "a TCP list: $p answers through the stream edge and router" || bad "TCP $p (a list) does not answer (got: '$got')"
   done
   [ "$(ls $W/state/stream/fragments/router | grep -c '^ud\.lst')" = 2 ] && ok "ud: one router fragment per port of the list" || bad "ud: fragments: $(ls $W/state/stream/fragments/router | tr '\n' ' ')"
+  lan=$(sed -n 's/^LAN_IP=//p' $W/state/runtime.env); pp=$(sed -n 's/^route [0-9.]*:\([0-9]*\) ud_pub:9300$/\1/p' $W/state/stream/udp-router/udp.conf)
+  [ -z "$(podman port tst_stream_edge 2>/dev/null | grep -vE '127\.0\.0\.1|::1')" ] && ok "no private TCP port is bound on the LAN" || bad "TCP bound off loopback: $(podman port tst_stream_edge | grep -vE '127\.0\.0\.1|::1' | head -3)"
+  case "$lan" in ""|*.invalid) echo "  (no LAN address: the public-port-on-the-LAN check is skipped)";;
+  *) [ -n "$pp" ] && [ "$(podman port tst_udp_edge 2>/dev/null | grep -vE '127\.0\.0\.1|::1' | sed 's/.* -> //')" = "$lan:$pp" ] && ok "of the UDP ports only the public service's is bound on the LAN" || bad "UDP on the LAN: want $lan:$pp, got: $(podman port tst_udp_edge | grep -vE '127\.0\.0\.1|::1' | head -3)";;
+  esac
   [ "$(cat $W/state/stream/udp-router/udp.conf 2>/dev/null | grep -c '^route .*ud_echo:')" = 3 ] && ok "ud: three UDP routes in the router's config" || bad "ud: router config: $(grep -v '^#' $W/state/stream/udp-router/udp.conf 2>/dev/null | tr '\n' ';')"
   podman network inspect ud_net --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null | grep -q tst_udp_router && ok "the UDP router is on the workspace network" || bad "the UDP router is not on ud_net"
   sleep 3
@@ -244,9 +268,14 @@ EOC
   [ -z "$got" ] && ok "after stop the datagram port answers nothing" || bad "a stopped service still answers ($got)"
   [ "$(rc_in $dir start)" = 0 ] && sleep 3 && got=$(exec 3<>/dev/udp/127.0.0.1/31001 2>/dev/null && { echo again >&3; timeout 4 head -c 5 <&3; } 2>/dev/null)
   [ "$got" = again ] && ok "ud: after stop and start the datagram goes through again" || bad "ud: after a restart no answer (got: '$got')"
+  (cd $dir && printf 'ud2\ny\ny\ny\ny\n' | timeout 900 script -qec "$OM rename ud2" /dev/null >>$LOG 2>&1)
+  sleep 5
+  got=$(exec 3<>/dev/udp/127.0.0.1/31001 2>/dev/null && { echo moved >&3; timeout 4 head -c 5 <&3; } 2>/dev/null)
+  [ "$got" = moved ] && ok "ud2: after a rename the datagram port is the same and answers" || bad "ud2: after a rename no answer on 31001/udp (got: '$got')"
+  ! grep -q ' ud_echo:' $W/state/stream/udp-router/udp.conf && ! grep -q '"ud/' $W/state/registry/udp_ports.json $W/state/registry/stream_ports.json && ok "ud2: nothing is left under the old name" || bad "ud2: routes or ports left under the old name"
   (cd $dir && printf 'y\n' | timeout 300 script -qec "$OM deinit --yes" /dev/null >/dev/null 2>&1)
-  [ -z "$(grep -v '^#' $W/state/stream/udp-router/udp.conf 2>/dev/null | grep 'ud_echo')" ] && [ "$(podman ps -a --format '{{.Names}}' | grep -c '^ud_')" = 0 ] && [ "$(ls $W/state/stream/fragments/router $W/state/stream/fragments/edge | grep -c '^ud\.')" = 0 ] && ok "ud: deinit leaves no route and no container" || bad "ud: deinit left something"
-  grep -q '"ud/' $W/state/registry/udp_ports.json 2>/dev/null && bad "ud: deinit left its datagram ports in the registry" || ok "ud: its ports are released"
+  [ -z "$(grep -v '^#' $W/state/stream/udp-router/udp.conf 2>/dev/null | grep -E 'ud2?_echo')" ] && [ "$(podman ps -a --format '{{.Names}}' | grep -cE '^ud2?_')" = 0 ] && [ "$(ls $W/state/stream/fragments/router $W/state/stream/fragments/edge | grep -cE '^ud2?\.')" = 0 ] && ok "ud: deinit leaves no route and no container" || bad "ud: deinit left something"
+  grep -qE '"ud2?/' $W/state/registry/udp_ports.json 2>/dev/null && bad "ud: deinit left its datagram ports in the registry" || ok "ud: its ports are released"
 }
 
 echo "== build (static: the dashboard container runs a copy of it)"

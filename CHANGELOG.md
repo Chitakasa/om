@@ -13,6 +13,11 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   `om_udp_router`, the om binary as a relay); nothing is published until a service asks.
 - `om.tcp` takes the same lists, ranges and `container:host` pairs (a single number and `om.tcp.port` are unchanged);
   `om status` shows a service's further ports. A preview refuses a fixed datagram port number.
+- **Private TCP and UDP ports are no longer bound on the LAN address.** The default stream block (22000-22199) used to be
+  published on the LAN too and was closed to it only by `om firewall`, so on a machine without the firewall applied a
+  private `om.tcp` service was reachable from the LAN. Both default blocks are now bound on loopback and the VPN; a
+  public service's port is bound on the LAN by itself. After upgrading run `om core restart` once.
+- `om rename` keeps a service's UDP port numbers.
 - `om deinit` looked at the engine's "network removed" answer only by its exit code; it now reads the network list, names
   a network that stayed and says when it cannot confirm (found by the proof's silent engine).
 - `om firewall` opens the datagram ports by scope (VPN addresses for the default block, every address for a public

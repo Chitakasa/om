@@ -132,6 +132,9 @@ func TestEgressTargetSelection(t *testing.T) {
 }
 
 func TestUDPProbeTellsAnAnswerFromARefusalFromSilence(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the probe runs inside Linux containers; Go on Windows does not report a refused UDP port")
+	}
 	echo, err := net.ListenPacket("udp", "127.0.0.1:0")
 	if err != nil {
 		t.Skip(err)

@@ -45,7 +45,7 @@ a machine, an account, a domain or a device that cannot be faked.
 | # | Work | First step | Done when | Ships as |
 |---|---|---|---|---|
 | 1 | ~~Folders that are not git, and large data~~ (section 3, item 8) | done 2026-12-15 | `om.backup=off`, the local-only line in `om status`, the setup wording and two real-engine cases (git with ignored data, no repository) are built and run | a patch release |
-| 2 | **Every protocol a router can carry** (section 9: `om.udp`, lists, ranges) | **Built on the fake engine, 2026-12-15, branch `udp-router`:** ADR 0012 (accepted), `om.udp` (lists, ranges, pairs), `om_udp_edge` and `om_udp_router` (the om relay), `OM_UDP_PORT_BASE`, the firewall, `om doctor` checks, docs. Previews refuse fixed numbers; the real-engine run passed (66 checks, 2026-12-15). `om.tcp` lists and ranges built; the proof matrix passed (2026-12-15; deinit fixed). **Left:** a real-engine shape for the TCP lists | a datagram goes through the router on a real engine; one number on TCP and UDP; a range; a fixed port; two workspaces collide with the owner named; nothing left after stop, down, rename and deinit | its own minor release |
+| 2 | ~~Every protocol a router can carry~~ (`om.udp`, lists, ranges; ADR 0012) | done 2026-12-16 | `om.udp` and `om.tcp` lists and ranges, proved on the fake engine and on a real one (`realengine.sh`, the UDP tier). Left, and it needs a device: one session through a VPN client (user) | in 1.0.0 |
 | 3 | **Graphical and streamed workloads verified** (section 3, item 9) | Run a browser desktop image as an ordinary web folder, then a streamed session once item 2 exists; add a shape for each | both run on a real engine with the VPN in the loop **(user: a client device)** | patch or with item 2 |
 | 4 | **Host devices and the GPU for a container** (section 10, A) | Design a narrow per-device rule (a label naming one device, visible to one service) so `privileged` stays a law | one device and the GPU reach one service and no other; a refusal when the host has none | minor |
 | 5 | **The machine stays usable** (section 10, B) | Start with the cheapest rows: one command that pauses heavy workspaces and brings them back; CPU and disk priority for server workloads; a warning before the disk fills | a stress workload runs while a desktop benchmark stays within a stated loss | minor |
@@ -54,8 +54,12 @@ a machine, an account, a domain or a device that cannot be faked.
 | 8 | **Public names against a real authority** (section 6) | Add a `.domain` file to the `caddy-config` job's fixtures and validate it | the runbook in section 6 is recorded, on a staging authority first **(user: a VPS and a domain)** | patch |
 | 9 | **A second machine, a second user, the platforms** (section 1, items 2, 3 and 8; section 10, D and G) | Run the live test plan for macOS and Windows; sync between two real machines | each platform and the two-machine sync are recorded **(user: the machines)** | patches |
 | 10 | **Working with others** (section 5: om collab; section 10, D) | Write the ADR and the design of accounts and roles first (section 2, item 1) | two machines edit one folder both ways with no loss, and a collaborator cannot read secrets or deploy | a major or minor |
+| 11 | **A password of its own for each service** | ADR first. A service can have its own set of logins; a service with none keeps the dashboard's (`private_auth`), and `om.auth=off` stays. Passwords are stored hashed in om's state, set with a command and in `om ui`, never written in a compose file or a label. Today the only way is a hand-written `basic_auth` in the service's `om.caddy` | two services with different passwords: each refuses the other's and the dashboard's; a service with none takes the dashboard's; a wrong or unreadable record refuses instead of opening; removing the service's logins falls back; covers its subdomain, its own port and its aliases. Web routes only: raw TCP and UDP have no login | its own minor release |
+| 12 | **Host ports below 1024** for `om.tcp` and `om.udp` (DNS on 53, mail on 25) | ADR first: rootless engines cannot bind them without a host setting, so it is an explicit opt-in like the front door's ports | a service answers on 53/udp on a real engine; off by default; `om doctor` says what is missing | with 11 or later |
+| 13 | **The client's real address** for TCP and UDP services (bans, rate limits, mail) | ADR first: PROXY protocol for TCP where the service reads it; UDP may need a different forwarder | a service on a real engine logs a LAN client's own address; a client cannot forge it | later |
+| 14 | **A service with an address of its own** on the VPN or LAN | ADR first. This is what covers the rest at once: multicast and discovery (mDNS, Chromecast), ICMP, SCTP, GRE, DHCP, Wake-on-LAN. It gives up some isolation, so it is opt-in per service and never the default | discovery and ping work against the service from a second device; other workspaces stay unreachable from it | later, the largest |
 
-Row 1 is done. Row 2 is the biggest change to the core since the stream tier and takes a release of its own.
+Rows 1 and 2 are done.
 
 ### What only the owner can do
 
@@ -254,10 +258,10 @@ stays marked "not yet verified" in the README until steps 1-8 pass on it.
    fit: a browser desktop (`lscr.io/linuxserver/webtop`, KasmVNC: any PC or Android browser, one HTTP route, low
    effort) and a streaming session (`josh5/steam-headless`, Sunshine and Moonlight: low latency and controller
    support, needs a GPU through `/dev/dri` under rootless Podman). The first is an ordinary web folder for om. The
-   second needs UDP ports besides its web page, and om cannot carry them today (checked in the code, 2026-12-14): the
-   stream tier is TCP only (HAProxy has no UDP proxy), `ports:` in a compose file is a law, and
+   second needs UDP ports besides its web page:
+   UDP ports are declared with `om.udp` (built 2026-12-16), `ports:` in a compose file is a law, and
    `OM_FIREWALL_EXTRA_UDP` only opens the host firewall. There is no stopgap: joining the host network
-   would break om's isolation, so a UDP workload waits for section 9. Test both images on the
+   would break om's isolation. Test both images on the
    real engine, with the VPN in the loop, and add a shape for each to the script; record the result here.
 
 ## 4. Code health
@@ -380,53 +384,12 @@ release: signed releases are open. Publishing to package managers is the author'
 `om rename` on a running workspace was verified live on 2026-12-03 (signed deploys enforced: volume data and owner,
 port slot, trusted signers and the generation chain carried over).
 
-## 9. UDP built, TCP lists left: every protocol a router can carry (`om.udp`, lists, ranges)
+## 9. Every protocol a router can carry (`om.udp`, lists, ranges): built
 
-Any workload that talks over UDP, or needs several ports, cannot be reached through om today: remote play and game
-streaming, voice and video calls, DNS or VPN endpoints, media servers, QUIC. The cause is om's design, not a bug: the
-edge routes HTTP, the stream tier routes TCP one container port per service (`om.tcp`, optionally a fixed host port
-with `om.tcp.port`, from 200 slots at `OM_STREAM_PORT_BASE`), and the `ports` law stops a compose file from publishing
-host ports itself. Opening more TCP ports is not the answer; om must open exactly what a service asks for, on private
-addresses, and close it when the service goes.
-
-Coverage, stated so nobody expects more than it gives:
-
-| Protocol | Today | After this item |
-|---|---|---|
-| HTTP, HTTPS, WebSocket, streaming responses | yes (Caddy) | yes |
-| gRPC, HTTP/3 to a service | not tested by om (HTTP/3 only for om's own edge) | a real-engine check, then documented |
-| Raw TCP | yes, one port per service | several ports, ranges, fixed numbers |
-| UDP | no | yes |
-| The same number on TCP and UDP | no | yes |
-| Fixed port numbers a client cannot change | TCP only | TCP and UDP; refused with the owner named when taken |
-| Multicast, broadcast, LAN discovery, SCTP, ICMP | no | no: they cannot cross a proxy or a VPN; the docs say so and the client types the address |
-| Host network | refused (policy) | still refused |
-
-Use, once built: put `om.udp=47998-48000` and `om.tcp=47989` (lists and ranges allowed) in the service's labels, run
-`om start`; `om status` prints the address a client types. Nothing else is configured.
-
-Decide first (each answer goes in ADR 0012):
-
-1. The UDP router: HAProxy cannot proxy UDP and om has no daemon, so it is a core container (candidate: nginx
-   stream), as one container or as an edge and a router like the TCP tier. Measure latency, idle timeout, memory and
-   restart behaviour before choosing.
-2. One label shape for TCP and UDP (lists, ranges, `host:container` pairs), strict and fail closed like `om.tcp`.
-3. Previews: their own slots, or a refusal when the workspace asks for fixed numbers.
-4. Scope: private (VPN and LAN addresses) by default; `public` stays an explicit opt-in, as for `om.tcp`.
-
-Build: label parsing and validation; config generation; allocation across workspaces from a block
-(`OM_UDP_PORT_BASE`); `om firewall` opens exactly these ports and closes them when the service goes; `om status`,
-the dashboard and an `om doctor` probe show and check them; the `ports` law is unchanged.
-
-Prove (CLAUDE.md's checklist, all of it): the commands' classes in `proofClass` and the proof tests at every call
-point, with the silent engine and with pairs; the row in ADR 0011's table; hand-edited goldens for the new core
-containers (deliberate behaviour change, listed in CLAUDE.md); real-engine shapes that send and receive a datagram
-through the router, use TCP and UDP on one number, a range and a fixed port, collide two workspaces, preview, and
-leave nothing behind after stop, down, rename and deinit; and one run with a VPN client in the loop (the user's side).
-The refusals (a taken port, a port outside the block, a service on the host network) each say why and what to change.
-
-Document: this section's table in the user docs, `OM_UDP_PORT_BASE` in SETTINGS.md, CHANGELOG, and a generic example
-(a remote desktop, a streamed session), never shaped around one product. It ships as its own release.
+Done 2026-12-16 (ADR 0012, `docs/GUIDE.md`, `docs/ARCHITECTURE.md`). Not tested: a session through a VPN client, which
+needs a second device (user). Not built, queued: host ports below 1024 (row 12), the client's real address for TCP and UDP (row 13), and a service
+with an address of its own for multicast, discovery, ICMP, SCTP and the rest (row 14). Negotiated-port protocols
+(WebRTC, SIP, passive FTP) work only with a fixed range and an app that advertises the host's address.
 
 ## 10. The checklist: a PC that is a server and a workstation at once, for any developer
 
@@ -502,9 +465,9 @@ something legitimate and is changed (a law forbids only what is never legitimate
 | Case | Status | Exit test |
 |---|---|---|
 | Web apps, several folders, one workspace | built | the 26-shape real-engine run |
-| Raw TCP, one port per service (ADR 0005) | partly: one port, no ranges | section 9 |
-| UDP, several ports, ranges, fixed numbers | planned (section 9) | a datagram through the router on a real engine, with a VPN client |
-| Graphical sessions: a browser desktop, a streamed session | unverified (section 3, item 9) | both run on a real engine; the second needs section 9 |
+| Raw TCP, several ports, ranges, fixed numbers (ADR 0005, 0012) | built | nothing |
+| UDP, several ports, ranges, fixed numbers (ADR 0012) | built | a session through a VPN client (user) |
+| Graphical sessions: a browser desktop, a streamed session | unverified (section 3, item 9) | both run on a real engine; the second uses `om.udp` |
 | GPU use by a container (compute, rendering, video) | open: device access under rootless Podman, and a rule for it that does not weaken `privileged` | a workload that uses the GPU, a refusal when the host has none |
 | Host devices (serial, USB, audio, input) | open: needs a narrow, per-device rule, never `privileged` | one device, named in a label, visible to one service only |
 | Large data, folders that are not git (section 3, item 8) | built (2026-12-15); the signed-deploy gate without a repository is unchecked | the real-engine script's two cases, `om.backup=off` |
@@ -532,7 +495,7 @@ something legitimate and is changed (a law forbids only what is never legitimate
 | Case | Status | Exit test |
 |---|---|---|
 | Hot reload from the host's files into a container (bind mounts, file-watch events) | unverified | edit a file, see it in the running service within a second |
-| Attach a debugger or an IDE to a container | unverified (needs the TCP tier, section 9 for ranges) | attach, break, step, on a real engine |
+| Attach a debugger or an IDE to a container | unverified (the TCP tier, with ranges) | attach, break, step, on a real engine |
 | Dev containers (a repository's own definition of its environment) | open: decide whether to read them or to document the equivalent | one real repository, started from its own definition |
 | Toolchains and caches in volumes (package, build, model caches) | partly: volumes work; cache sharing between workspaces is not designed | a rebuild after `down` reuses the cache |
 | Programs that expect a Docker-style socket | partly: a socket guard exists in the core | a known tool works through it, and what it may not do is refused |
@@ -561,7 +524,7 @@ something legitimate and is changed (a law forbids only what is never legitimate
 | Public names with certificates (ADR 0007) | partly: never run against a real authority (section 6) | the runbook in section 6, recorded |
 | Behind home routers and CGNAT (no inbound ports) | open: an outbound tunnel as an option | a public name reached with no router change |
 | IPv6 | open (section 3, item 3) | a service reached over IPv6 on each tier |
-| Raw TCP and UDP for any workload | partly / planned (section 9) | see A |
+| Raw TCP and UDP for any workload | built (ADR 0012) | see A |
 | Redirect from HTTP to HTTPS on public names | open (section 6, row d) | a plain request is redirected |
 | Real client addresses at the edge, for limits and logs | open (section 2, item 4) | a per-source limit that works |
 | Multicast, broadcast, LAN discovery, SCTP, ICMP | no: they cannot cross a proxy or a VPN; the docs say so | the docs row |
@@ -620,18 +583,18 @@ the code without a row here (`policy.Laws`, `policy.Waivable`), or when a row ha
 | Refusal | Why | The way forward |
 |---|---|---|
 | `privileged` (law) | root on the host from inside the container | ask for only what is needed: `caps` for one capability, `devices` for one device |
-| `ports` (law) | a published host port skips the front door, the scope and the firewall | web names by label; raw TCP with `om.tcp`; UDP and ranges with `om.udp` (section 9, planned) |
+| `ports` (law) | a published host port skips the front door, the scope and the firewall | web names by label; raw TCP with `om.tcp`; UDP with `om.udp`, lists and ranges with both (ADR 0012) |
 | `core-names` (law) | the names starting `om_` belong to the core containers | any other `container_name`, or none |
 | `om-state` (law) | an engine socket or om's own folders hand over every workspace | none needed by a workload; tools that need an engine socket use the core's socket guard (section C) |
-| `host-namespace` | the container shares the host's network, processes or hostname and loses its isolation | waive for one service in a signed, reviewed `om.policy.allow`; a UDP workload does not need it once section 9 is built |
+| `host-namespace` | the container shares the host's network, processes or hostname and loses its isolation | waive for one service in a signed, reviewed `om.policy.allow`; a UDP workload does not need it (`om.udp`) |
 | `caps` | a capability beyond the engine's default set | waive for the one service that needs it, by name |
 | `devices` | a host device handed to a container | waive for one service; a narrow per-device rule is planned (section A) |
 | `unconfined` | switches off seccomp, AppArmor or SELinux for a container | waive for one service, with the reason in a comment |
 | `mounts` | a sensitive host folder (home dot-folders, system paths, removable media) inside a container | mount a narrower sub-folder, read-only, or waive for one service |
 | `networks` | joining another stack's network breaks the workspace's boundary | put both services in one workspace, or waive for one service |
 | `egress`, `egress-caps` | direct internet access with raw-socket power would bypass the egress proxy | list the hosts with `om.egress`, or `om.egress=learn` with a comment saying why |
-| Raw ports beyond one TCP port per service | the stream tier routes TCP only, one port per service (ADR 0005) | section 9 builds lists, ranges and UDP |
-| More than 200 stream ports in one core | the stream block is `OM_STREAM_PORT_BASE` plus 200 slots | a slot is freed when its service is removed; section 9 sizes the block to what is needed |
+| Raw ports below 1024, or the client's real address on them | host ports below 1024 are refused; rootless port forwarding hides the sender | rows 12 and 13 of the queue |
+| More than 200 stream ports in one core | the stream block is `OM_STREAM_PORT_BASE` plus 200 slots | a slot is freed when its service or the port in its list is removed |
 | `om sync` on a folder that is not a git repository, and no signed deploy or rollback there | signatures and rollback are built on git commits | the folder runs as local-only with a plain notice; it is backed up as data; `git init` is the user's choice, never om's |
 | A rootful engine | om's isolation rests on rootless | use rootless Podman |
 

@@ -173,18 +173,26 @@ func streamBindsFor(r Resolved, h Hooks, port string, public bool, proto string)
 			binds = append(binds, ip+":"+port+":"+port+proto)
 		}
 	}
-	if public && r.LANIP != "" && !contains(r.VPNIPs, r.LANIP) {
-		binds = append(binds, r.LANIP+":"+port+":"+port+proto)
+	if public {
+		binds = append(binds, lanBind(r, port, proto)...)
 	}
 	return binds
 }
 
-// streamBinds are the raw TCP stream bindings: the default range (22000-22199) on loopback and VPN, and on the
-// LAN too; plus the explicit ports (e.g. 25565) reserved in stream_ports.json, whose LAN binding needs a public
+func lanBind(r Resolved, port, proto string) []string {
+	if r.LANIP == "" || contains(r.VPNIPs, r.LANIP) {
+		return nil
+	}
+	return []string{r.LANIP + ":" + port + ":" + port + proto}
+}
+
+// streamBinds are the raw TCP stream bindings: the default range (22000-22199) on loopback and VPN only, a public
+// service's own port of that range on the LAN too (a private port is never bound on the LAN, so it is private with or
+// without the host firewall); plus the explicit ports (e.g. 25565) reserved in stream_ports.json, whose LAN binding needs a public
 // scope and whose address policy must be enforced by the firewall.
 func streamBinds(r Resolved, h Hooks) []string {
 	def := strconv.Itoa(state.StreamPortBase) + "-" + strconv.Itoa(state.StreamPortBase+state.StreamPortSlots-1)
-	binds := streamBindsFor(r, h, def, true, "")
+	binds := streamBindsFor(r, h, def, false, "")
 	ports := h.StreamPorts()
 	keys := make([]string, 0, len(ports))
 	for k := range ports {
@@ -194,7 +202,8 @@ func streamBinds(r Resolved, h Hooks) []string {
 	for _, key := range keys {
 		info := ports[key]
 		hp := info.HostPort
-		if hp == 0 || (hp >= state.StreamPortBase && hp <= state.StreamPortBase+state.StreamPortSlots-1) {
+		inBlock := hp >= state.StreamPortBase && hp <= state.StreamPortBase+state.StreamPortSlots-1
+		if hp == 0 || (inBlock && info.Scope != "public") {
 			continue
 		}
 		pkey, _, _ := strings.Cut(key, "#") // a further port of a list (ws/svc#2) is under its service's rule
@@ -204,6 +213,10 @@ func streamBinds(r Resolved, h Hooks) []string {
 		scope := info.Scope
 		if scope == "" {
 			scope = "private"
+		}
+		if inBlock { // loopback and the VPN have it with the block
+			binds = append(binds, lanBind(r, strconv.Itoa(hp), "")...)
+			continue
 		}
 		binds = append(binds, streamBindsFor(r, h, strconv.Itoa(hp), scope == "public", "")...)
 	}
@@ -272,7 +285,7 @@ type UDPPort struct {
 // LAN too: the firewall opens only the ports a service asked for), plus the fixed ports services asked for.
 func datagramBinds(r Resolved, h Hooks) []string {
 	def := strconv.Itoa(state.UDPPortBase) + "-" + strconv.Itoa(state.UDPPortBase+state.UDPPortSlots-1)
-	binds := streamBindsFor(r, h, def, true, "/udp")
+	binds := streamBindsFor(r, h, def, false, "/udp")
 	if h.UDPPorts == nil {
 		return unique(binds)
 	}
@@ -284,7 +297,12 @@ func datagramBinds(r Resolved, h Hooks) []string {
 	sortStrings(keys)
 	for _, key := range keys {
 		for _, p := range ports[key] {
-			if p.HostPort == 0 || (p.HostPort >= state.UDPPortBase && p.HostPort < state.UDPPortBase+state.UDPPortSlots) {
+			inBlock := p.HostPort >= state.UDPPortBase && p.HostPort < state.UDPPortBase+state.UDPPortSlots
+			if p.HostPort == 0 || (inBlock && p.Scope != "public") {
+				continue
+			}
+			if inBlock {
+				binds = append(binds, lanBind(r, strconv.Itoa(p.HostPort), "/udp")...)
 				continue
 			}
 			binds = append(binds, streamBindsFor(r, h, strconv.Itoa(p.HostPort), p.Scope == "public", "/udp")...)

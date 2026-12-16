@@ -393,7 +393,8 @@ Host ports come from a block of 200 at `OM_UDP_PORT_BASE` (default 22200-22399);
 (1024 or above, and not 443, 8443 or 444, which carry HTTP/3). A fixed port another workspace holds is refused and the
 message names the owner. A preview (`om preview`) takes its ports from the block only: a `container:host` pair in a preview is refused, because every checkout of the branch would ask for the same number. The same number may be used for TCP (`om.tcp.port`) and UDP. `om.net.allow`, `om.net.deny` and
 `om.log=off` work as they do for TCP, and while the firewall lacks a service's address rules its datagram ports stay
-closed. Run `om firewall apply` after the first service with datagram ports: until then the host's own rules decide.
+closed. A private service's ports are never bound on the LAN address; a public one's are, after one `om core restart`
+(`om start` says so). Run `om firewall apply` for `om.net` rules and the VPN allow-list to be enforced.
 
 What it cannot do: multicast, broadcast, LAN discovery (mDNS, SSDP), SCTP and ICMP do not cross a proxy or a VPN, so the
 client types the address. The service sees datagrams from the UDP router's address, not from the client's: rootless port
