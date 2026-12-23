@@ -56,18 +56,32 @@ func portAnswers(host string, port int) bool {
 	return false
 }
 
+func isAddrInUse(err error) bool {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return true
+	}
+	if runtime.GOOS == "windows" {
+		const wsaeAddrInUse syscall.Errno = 10048 // Go's syscall.EADDRINUSE is not Winsock's value on Windows
+		return errors.Is(err, wsaeAddrInUse)
+	}
+	return false
+}
+
 // udpPortAnswers reports that the UDP port is held: on host, or with host "" anywhere on this machine.
 func udpPortAnswers(host string, port int) bool {
-	addr := ":" + strconv.Itoa(port)
+	p := strconv.Itoa(port)
+	inUse := func(network, addr string) bool {
+		pc, err := net.ListenPacket(network, addr)
+		if err != nil {
+			return isAddrInUse(err)
+		}
+		pc.Close()
+		return false
+	}
 	if host != "" {
-		addr = net.JoinHostPort(host, strconv.Itoa(port))
+		return inUse("udp", net.JoinHostPort(host, p))
 	}
-	pc, err := net.ListenPacket("udp", addr)
-	if err != nil {
-		return errors.Is(err, syscall.EADDRINUSE)
-	}
-	pc.Close()
-	return false
+	return inUse("udp4", "127.0.0.1:"+p) || inUse("udp4", ":"+p) || inUse("udp6", "[::1]:"+p) || inUse("udp", ":"+p)
 }
 
 func (a *App) udpPortTaken(host string, port int) bool {
