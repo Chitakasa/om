@@ -121,9 +121,11 @@ type App struct {
 	Exe      string         // the running binary
 	Releases release.Source // where published binaries come from
 	Build    string         // the commit this binary was built from ("" when unknown)
-	// PortTaken reports that a port is held: on a host address, or with "" anywhere on this machine.
-	PortTaken  func(host string, port int) bool
-	portsAsked bool
+	// PortTaken reports that a TCP port is held: on a host address, or with "" anywhere on this machine.
+	PortTaken func(host string, port int) bool
+	// UDPPortTaken reports that a UDP port is held: on a host address, or with "" anywhere on this machine.
+	UDPPortTaken func(host string, port int) bool
+	portsAsked   bool
 	// ClaimsDir is where accounts record their ports ("": not used).
 	ClaimsDir string
 }
@@ -182,7 +184,7 @@ func NewApp(version string, in io.Reader, out, errOut io.Writer) *App {
 		a.Exe = r
 	}
 	a.Releases = release.New(a.Getenv("OM_RELEASE_URL"))
-	a.PortTaken, a.Build = portAnswers, buildCommit()
+	a.PortTaken, a.UDPPortTaken, a.Build = portAnswers, udpPortAnswers, buildCommit()
 	a.Run = func(c []string) state.Result { return state.Run(c) }
 	a.RunIn = func(c []string, dir string, env []string) state.Result {
 		var opts []func(*exec.Cmd)

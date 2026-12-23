@@ -56,16 +56,45 @@ func portAnswers(host string, port int) bool {
 	return false
 }
 
+// udpPortAnswers reports that the UDP port is held: on host, or with host "" anywhere on this machine.
+func udpPortAnswers(host string, port int) bool {
+	addr := ":" + strconv.Itoa(port)
+	if host != "" {
+		addr = net.JoinHostPort(host, strconv.Itoa(port))
+	}
+	pc, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		return errors.Is(err, syscall.EADDRINUSE)
+	}
+	pc.Close()
+	return false
+}
+
+func (a *App) udpPortTaken(host string, port int) bool {
+	if a.UDPPortTaken != nil {
+		return a.UDPPortTaken(host, port)
+	}
+	return a.PortTaken(host, port)
+}
+
 // firstTaken returns the lowest held port of a block, or 0. The ports are asked at once: some systems take the whole
 // timeout to refuse a connection.
 func (a *App) firstTaken(from, n int) int {
+	return firstTakenWith(from, n, a.PortTaken)
+}
+
+func (a *App) firstUDPTaken(from, n int) int {
+	return firstTakenWith(from, n, a.udpPortTaken)
+}
+
+func firstTakenWith(from, n int, taken func(string, int) bool) int {
 	held := make([]bool, n)
 	var wg sync.WaitGroup
 	for i := range held {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			held[i] = a.PortTaken("", from+i)
+			held[i] = taken("", from+i)
 		}()
 	}
 	wg.Wait()
@@ -78,9 +107,9 @@ func (a *App) firstTaken(from, n int) int {
 }
 
 // takenPorts are the ports this om's core is about to publish that something else holds: those its settings can move
-// (the front door and the three port blocks; the first held port of each) and those they cannot, each with the remedy.
+// (the front door and the four port blocks; the first held port of each) and those they cannot, each with the remedy.
 // A running edge of this om holds its own ports, so those are not asked.
-func (a *App) takenPorts(rt string) (movable, fixed []string) {
+func (a *App) takenPorts(rt string) (movable, udpMovable, fixed []string) {
 	ask := func(from, n int) {
 		if p := a.firstTaken(from, n); p != 0 {
 			movable = append(movable, strconv.Itoa(p))
@@ -116,7 +145,27 @@ func (a *App) takenPorts(rt string) (movable, fixed []string) {
 			}
 		}
 	}
-	return movable, fixed
+	if !a.Eng.ContainerRunning(rt, state.UDPEdge) {
+		if p := a.firstUDPTaken(state.UDPPortBase, state.UDPPortSlots); p != 0 {
+			udpMovable = append(udpMovable, strconv.Itoa(p))
+		}
+		reserved := a.Reg.UDPPorts()
+		keys := make([]string, 0, len(reserved))
+		for k := range reserved {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			for _, rp := range reserved[k].Ports {
+				p := rp.HostPort
+				inBlock := p >= state.UDPPortBase && p < state.UDPPortBase+state.UDPPortSlots
+				if rp.Slot == nil && !inBlock && a.udpPortTaken("", p) {
+					fixed = append(fixed, fmt.Sprintf("UDP port %d of %s (om.udp) is in use: change that label, or stop what holds it.", p, k))
+				}
+			}
+		}
+	}
+	return movable, udpMovable, fixed
 }
 
 func (a *App) coreIsMine(rt string) bool { return a.Eng.ContainerRunning(rt, state.CoreContainers[0]) }
@@ -136,14 +185,45 @@ next:
 		if a.claimed(s) {
 			continue
 		}
-		for _, b := range s.ranges() { // every om binds whole blocks
+		for _, b := range s.tcpRanges() { // every om binds whole blocks
 			if a.firstTaken(b[0], b[1]) != 0 {
 				continue next
 			}
 		}
+		if a.firstUDPTaken(s.udp, state.UDPPortSlots) != 0 || a.firstUDPTaken(s.https, 1) != 0 {
+			continue next
+		}
 		return s, true
 	}
 	return portSet{}, false
+}
+
+func (a *App) freeUDPBase(p portSet) (int, bool) {
+	cands := []int{p.stream + 400}
+	for n := 1; n <= 9; n++ {
+		cands = append(cands, nthPortSet(n).udp)
+	}
+	for _, base := range cands {
+		if base < 1024 || base+state.UDPPortSlots-1 > 65535 {
+			continue
+		}
+		if overlapsAny(base, state.UDPPortSlots, p.tcpRanges()) {
+			continue
+		}
+		if a.rangeClaimed(base, state.UDPPortSlots) {
+			continue
+		}
+		if a.firstUDPTaken(base, state.UDPPortSlots) != 0 {
+			continue
+		}
+		return base, true
+	}
+	return 0, false
+}
+
+func (a *App) udpBaseUnset() bool {
+	raw, err := state.ParseEnvFile(a.D.UserEnv)
+	return err == nil && raw["OM_UDP_PORT_BASE"] == ""
 }
 
 // offerFreePorts, before this om's core starts: when something else holds its ports (another user's om, a web
@@ -158,6 +238,14 @@ func (a *App) offerFreePorts(rt string) {
 			a.p("    No free set of ports found; see docs/TROUBLESHOOTING.md.")
 		}
 	} else {
+		if a.claimsDir() != "" && a.udpBaseUnset() && a.rangeClaimed(state.UDPPortBase, state.UDPPortSlots) && !a.Eng.ContainerRunning(rt, state.UDPEdge) {
+			// An account configured before om had UDP keeps its other ports and moves only the unset datagram block.
+			if base, ok := a.freeUDPBase(a.currentPorts()); ok {
+				a.useUDPPort(base)
+			} else {
+				a.p("    No free set of UDP ports found; see docs/TROUBLESHOOTING.md.")
+			}
+		}
 		a.offerTakenPorts(rt)
 	}
 	a.recordClaim()
@@ -168,28 +256,49 @@ func (a *App) offerTakenPorts(rt string) {
 	if (!a.Interactive && !first) || a.portsAsked {
 		return
 	}
-	taken, fixed := a.takenPorts(rt)
-	if len(taken) == 0 && len(fixed) == 0 {
+	tcpTaken, udpTaken, fixed := a.takenPorts(rt)
+	if len(tcpTaken) == 0 && len(udpTaken) == 0 && len(fixed) == 0 {
 		return
 	}
 	a.portsAsked = true
 	for _, f := range fixed {
 		a.p("  \033[33m⚠ %s\033[0m", f)
 	}
-	if len(taken) == 0 {
+	if len(tcpTaken) == 0 && len(udpTaken) == 0 {
 		return
 	}
+	taken := append(append([]string{}, tcpTaken...), udpTaken...)
 	a.p("  \033[33m⚠ Port(s) %s are in use (another user's om, or another server).\033[0m", strings.Join(taken, ", "))
+	if len(tcpTaken) == 0 {
+		base, ok := a.freeUDPBase(a.currentPorts())
+		if !ok {
+			a.p("    No free set of UDP ports found; see docs/TROUBLESHOOTING.md.")
+			return
+		}
+		chosen := fmt.Sprintf("UDP ports %d-%d", base, base+state.UDPPortSlots-1)
+		if first {
+			a.p("  First start here, so om takes free ones: %s (`om config` changes them).", chosen)
+		} else {
+			fmt.Fprintf(a.Out, "  Use free ones instead? %s [Y/n] ", chosen)
+			line, err := a.In.ReadString('\n')
+			if answer := strings.ToLower(py.Strip(line)); (err != nil && line == "") || (answer != "" && answer != "y" && answer != "yes") {
+				a.p("    Ports left as they are.")
+				return
+			}
+		}
+		a.useUDPPort(base)
+		return
+	}
 	s, ok := a.freePortSet()
 	if !ok {
 		a.p("    No free set of ports found; see docs/TROUBLESHOOTING.md.")
 		return
 	}
 	http, https := a.Settings().EdgePorts()
-	if a.coreIsMine(rt) || (a.firstTaken(http, 1) == 0 && a.firstTaken(https, 1) == 0) {
+	if a.coreIsMine(rt) || (a.firstTaken(http, 1) == 0 && a.firstTaken(https, 1) == 0 && a.firstUDPTaken(https, 1) == 0) {
 		s.http, s.https = http, https // the front door is not the problem: it stays
 	}
-	chosen := fmt.Sprintf("http %d, https %d, port blocks from %d, %d and %d", s.http, s.https, s.private, s.public, s.stream)
+	chosen := fmt.Sprintf("http %d, https %d, port blocks from %d, %d, %d and %d", s.http, s.https, s.private, s.public, s.stream, s.udp)
 	if first {
 		a.p("  First start here, so om takes free ones: %s (`om config` changes them).", chosen)
 	} else {
@@ -201,6 +310,21 @@ func (a *App) offerTakenPorts(rt string) {
 		}
 	}
 	a.usePorts(s)
+}
+
+func (a *App) useUDPPort(base int) {
+	out := a.Out
+	kv := "OM_UDP_PORT_BASE=" + strconv.Itoa(base)
+	a.Out = io.Discard
+	err := a.runOm("config", "set", kv)
+	a.Out = out
+	if err != nil {
+		a.p("  \033[31m✗ %s: %s\033[0m", kv, err)
+		return
+	}
+	udp, _ := a.Settings().UDPPortBase()
+	state.SetUDPPortBase(udp)
+	a.p("  \033[32m✓ This om now uses UDP ports %d-%d\033[0m", udp, udp+state.UDPPortSlots-1)
 }
 
 // usePorts writes a port set into om.env and takes it for the rest of this command.

@@ -17,21 +17,32 @@ import (
 // it makes om choose other ports.
 const defaultClaimsDir = "/var/lib/om/ports.d"
 
-func (s portSet) ranges() [][2]int {
-	r := [][2]int{{s.http, 1}, {s.https, 1}, {s.private, state.PortSlots}, {s.public, state.PortSlots},
+func (s portSet) tcpRanges() [][2]int {
+	return [][2]int{{s.http, 1}, {s.https, 1}, {s.private, state.PortSlots}, {s.public, state.PortSlots},
 		{s.stream, state.StreamPortSlots}, {s.guest, 1}, {s.guestTLS, 1}}
+}
+
+func (s portSet) ranges() [][2]int {
+	r := s.tcpRanges()
 	if s.udp != 0 { // an older om's claim has no datagram block
 		r = append(r, [2]int{s.udp, state.UDPPortSlots})
 	}
 	return r
 }
 
+func overlapsAny(from, n int, ranges [][2]int) bool {
+	for _, b := range ranges {
+		if from < b[0]+b[1] && b[0] < from+n {
+			return true
+		}
+	}
+	return false
+}
+
 func (s portSet) overlaps(o portSet) bool {
 	for _, a := range s.ranges() {
-		for _, b := range o.ranges() {
-			if a[0] < b[0]+b[1] && b[0] < a[0]+a[1] {
-				return true
-			}
+		if overlapsAny(a[0], a[1], o.ranges()) {
+			return true
 		}
 	}
 	return false
@@ -78,6 +89,15 @@ func (a *App) otherClaims() []portSet {
 func (a *App) claimed(s portSet) bool {
 	for _, o := range a.otherClaims() {
 		if s.overlaps(o) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) rangeClaimed(from, n int) bool {
+	for _, o := range a.otherClaims() {
+		if overlapsAny(from, n, o.ranges()) {
 			return true
 		}
 	}

@@ -18,6 +18,10 @@ fixes; `om version` names the commit. An install from before these fixes is repl
   private `om.tcp` service was reachable from the LAN. Both default blocks are now bound on loopback and the VPN; a
   public service's port is bound on the LAN by itself. After upgrading run `om core restart` once.
 - `om rename` keeps a service's UDP port numbers.
+- Second accounts no longer collide on UDP ports: `om` probes UDP ports (the `OM_UDP_PORT_BASE` block, fixed `om.udp`
+  ports and the HTTPS/QUIC port) when checking for taken or free ports, moves only an unset `OM_UDP_PORT_BASE` (keeping
+  an account configured before UDP on its existing ports, e.g. `25400` after `OM_STREAM_PORT_BASE=25000`), and names
+  `OM_UDP_PORT_BASE=25400` in the `address already in use` hint.
 - `om deinit` looked at the engine's "network removed" answer only by its exit code; it now reads the network list, names
   a network that stayed and says when it cannot confirm (found by the proof's silent engine).
 - `om firewall` opens the datagram ports by scope (VPN addresses for the default block, every address for a public

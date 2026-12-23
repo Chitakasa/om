@@ -20,6 +20,7 @@ func setupApp(t *testing.T, answers string) (*App, *bytes.Buffer, *[]string) {
 	a.Interactive, a.In = answers != "", bufio.NewReader(strings.NewReader(answers))
 	a.Core.ProcRoot = t.TempDir()
 	a.PortTaken = func(string, int) bool { return false }
+	a.UDPPortTaken = func(string, int) bool { return false }
 	port := filepath.Join(a.Core.ProcRoot, "sys", "net", "ipv4", "ip_unprivileged_port_start")
 	os.MkdirAll(filepath.Dir(port), 0o755)
 	os.WriteFile(port, []byte("1024\n"), 0o644)
