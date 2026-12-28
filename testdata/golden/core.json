@@ -203,6 +203,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -533,6 +542,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -802,6 +820,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -1031,6 +1058,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -1139,6 +1175,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -1243,6 +1288,15 @@
        "info",
        "--format",
        "{{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}"
+      ],
+      [
+       "podman",
+       "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
       ],
       [
        "podman",
@@ -2946,6 +3000,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -3258,6 +3321,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -3465,6 +3537,15 @@
        "info",
        "--format",
        "{{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}"
+      ],
+      [
+       "podman",
+       "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
       ],
       [
        "podman",
@@ -3938,6 +4019,15 @@
        "container",
        "inspect",
        "portainer"
+      ],
+      [
+       "podman",
+       "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
       ],
       [
        "podman",
@@ -5713,6 +5803,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -6180,6 +6279,15 @@
        "info",
        "--format",
        "{{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}"
+      ],
+      [
+       "podman",
+       "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
       ],
       [
        "podman",
@@ -6718,6 +6826,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -7186,6 +7303,15 @@
        "info",
        "--format",
        "{{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}"
+      ],
+      [
+       "podman",
+       "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
       ],
       [
        "podman",
@@ -7912,6 +8038,15 @@
       [
        "podman",
        "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
+      ],
+      [
+       "podman",
+       "ps",
        "--format",
        "{{.Names}}"
       ],
@@ -8384,6 +8519,15 @@
        "info",
        "--format",
        "{{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}"
+      ],
+      [
+       "podman",
+       "ps",
+       "-a",
+       "--filter",
+       "label=com.docker.compose.project=core",
+       "--format",
+       "{{.Names}}|{{index .Labels \"com.docker.compose.replace\"}}"
       ],
       [
        "podman",

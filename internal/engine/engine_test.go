@@ -376,3 +376,93 @@ func TestSmallHelpers(t *testing.T) {
 		t.Fatal(n, ok)
 	}
 }
+
+func TestComposeReplacementDetectionAndCleanup(t *testing.T) {
+	// Canonical core containers are never treated as replacements even with com.docker.compose.replace set.
+	if IsCoreReplacement("om_egress", "596c66e12e43") {
+		t.Fatal("canonical core container flagged as replacement")
+	}
+	if IsComposeReplacement("om_egress", "true", "", "core", "596c66e12e43") {
+		t.Fatal("canonical core container flagged by IsComposeReplacement")
+	}
+	// Hash-prefixed replacement names are detected.
+	for _, n := range []string{"596c66e12e43_om_egress", "07de5886f462_om_router", "7218a4a9ab51_om_udp_router"} {
+		if !IsCoreReplacement(n, "") {
+			t.Errorf("expected %s to be detected as core replacement", n)
+		}
+		if !IsComposeReplacement(n, "true", "", "core", "") {
+			t.Errorf("expected %s to be detected by IsComposeReplacement", n)
+		}
+	}
+	// Workspace hash-prefixed replacement vs unrelated container whose workspace id happens to be 12 hex chars.
+	if !IsComposeReplacement("abc123def456_demo_web", "", "demo", "demo", "") {
+		t.Error("expected workspace replacement container to be detected")
+	}
+	if IsComposeReplacement("deadbeef1234_web", "", "deadbeef1234", "deadbeef1234", "") {
+		t.Error("normal workspace container with hex workspace id falsely flagged")
+	}
+	// Cleanup removes only orphaned hash-prefixed core containers, never canonical om_* ones.
+	var removed []string
+	e, _ := newFake("linux", nil)
+	e.Run = func(c []string) state.Result {
+		k := strings.Join(c, " ")
+		switch {
+		case strings.HasPrefix(k, "podman ps -a --filter label=com.docker.compose.project=core"):
+			return state.Result{Stdout: strings.Join([]string{
+				"om_caddy|abcdef123456",
+				"596c66e12e43_om_egress|om_egress",
+				"07de5886f462_om_router|",
+				"7218a4a9ab51_om_udp_router|om_udp_router",
+			}, "\n") + "\n"}
+		case len(c) == 4 && c[1] == "rm" && c[2] == "-f":
+			removed = append(removed, c[3])
+			return state.Result{}
+		}
+		return state.Result{}
+	}
+	got := e.CleanupReplacedCoreContainers("podman")
+	want := []string{"596c66e12e43_om_egress", "07de5886f462_om_router", "7218a4a9ab51_om_udp_router"}
+	if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(removed, want) {
+		t.Fatalf("removed %v (returned %v), want %v", removed, got, want)
+	}
+}
+
+func TestReviveZombiesSkipsComposeReplacementsAndHonorsGuard(t *testing.T) {
+	proc := t.TempDir()
+	const dead = "1073741824"
+	var touched []string
+	e, _ := newFake("linux", nil)
+	e.ProcRoot = proc
+	e.Run = func(c []string) state.Result {
+		k := strings.Join(c, " ")
+		switch {
+		case strings.HasPrefix(k, "podman info"):
+			return state.Result{Stdout: "true|unix:///x.sock|false\n"}
+		case strings.HasPrefix(k, "podman ps --format"):
+			return state.Result{Stdout: "596c66e12e43_om_egress\nabcdef123456_demo_web\nom_dashboard\n"}
+		case strings.HasPrefix(k, "podman container inspect -f {{.Name}}|{{.State.Pid}}"):
+			return state.Result{Stdout: strings.Join([]string{
+				"/596c66e12e43_om_egress|" + dead + "|true|",
+				"/abcdef123456_demo_web|" + dead + "||demo",
+				"/om_dashboard|" + dead + "|true|",
+			}, "\n") + "\n"}
+		case strings.HasPrefix(k, "podman container inspect -f {{.Name}}|{{index"):
+			return state.Result{Stdout: "/abcdef123456_demo_web||demo|demo|demo_web\n"}
+		case c[1] == "stop" || c[1] == "start" || c[1] == "rm":
+			touched = append(touched, c[1]+" "+c[len(c)-1])
+			return state.Result{}
+		}
+		return state.Result{}
+	}
+	rev, failed := e.ReviveZombies("podman")
+	if !reflect.DeepEqual(rev, []string{"om_dashboard"}) || len(failed) != 0 {
+		t.Fatalf("rev=%v failed=%v touched=%v", rev, failed, touched)
+	}
+	// With ReviveGuard returning true, even canonical om_dashboard must not be touched.
+	touched = nil
+	e.ReviveGuard = func() bool { return true }
+	rev, failed = e.ReviveZombies("podman")
+	if len(rev) != 0 || len(failed) != 0 || len(touched) != 0 {
+		t.Fatalf("guard failed: rev=%v failed=%v touched=%v", rev, failed, touched)
+	}
+}

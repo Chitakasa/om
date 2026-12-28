@@ -24,6 +24,7 @@ podman container inspect om_wg
 podman container inspect om_gate
 podman container inspect portainer
 podman info --format {{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}
+podman ps -a --filter label=com.docker.compose.project=core --format {{.Names}}|{{index .Labels "com.docker.compose.replace"}}
 podman ps --format {{.Names}}
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml up -d --remove-orphans
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_caddy
@@ -817,6 +818,7 @@ podman container inspect om_wg
 podman container inspect om_gate
 podman container inspect portainer
 podman info --format {{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}
+podman ps -a --filter label=com.docker.compose.project=core --format {{.Names}}|{{index .Labels "com.docker.compose.replace"}}
 podman ps --format {{.Names}}
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml up -d --remove-orphans
 podman container inspect -f {{.State.Running}} {{.State.Pid}} om_caddy
@@ -1675,6 +1677,7 @@ podman info --format {{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.
 podman container inspect om_wg
 podman container inspect om_gate
 podman container inspect portainer
+podman ps -a --filter label=com.docker.compose.project=core --format {{.Names}}|{{index .Labels "com.docker.compose.replace"}}
 podman ps --format {{.Names}}
 podman container inspect -f {{.Name}}|{{.State.Pid}}|{{index .Config.Labels "om.core"}}|{{index .Config.Labels "workspace.id"}} demo_api demo_proj demo_web demo_worker om_caddy om_egress om_sockguard om_dashboard om_stream_edge om_stream_router om_udp_edge om_udp_router
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml up -d --remove-orphans
@@ -1762,6 +1765,7 @@ podman container inspect om_wg
 podman container inspect om_gate
 podman container inspect portainer
 podman info --format {{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}
+podman ps -a --filter label=com.docker.compose.project=core --format {{.Names}}|{{index .Labels "com.docker.compose.replace"}}
 podman ps --format {{.Names}}
 podman container inspect -f {{.Name}}|{{.State.Pid}}|{{index .Config.Labels "om.core"}}|{{index .Config.Labels "workspace.id"}} demo_api demo_proj demo_web demo_worker
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml up -d --remove-orphans
@@ -1804,6 +1808,7 @@ podman container inspect om_wg
 podman container inspect om_gate
 podman container inspect portainer
 podman info --format {{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}
+podman ps -a --filter label=com.docker.compose.project=core --format {{.Names}}|{{index .Labels "com.docker.compose.replace"}}
 podman ps --format {{.Names}}
 podman container inspect -f {{.Name}}|{{.State.Pid}}|{{index .Config.Labels "om.core"}}|{{index .Config.Labels "workspace.id"}} demo_api demo_proj demo_web demo_worker om_caddy om_router om_egress om_sockguard om_dashboard om_stream_edge om_stream_router om_udp_edge om_udp_router
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml up -d --remove-orphans --force-recreate
@@ -1856,6 +1861,7 @@ podman container inspect om_wg
 podman container inspect om_gate
 podman container inspect portainer
 podman info --format {{.Host.Security.Rootless}}|{{.Host.RemoteSocket.Path}}|{{.Host.ServiceIsRemote}}
+podman ps -a --filter label=com.docker.compose.project=core --format {{.Names}}|{{index .Labels "com.docker.compose.replace"}}
 podman ps --format {{.Names}}
 podman container inspect -f {{.Name}}|{{.State.Pid}}|{{index .Config.Labels "om.core"}}|{{index .Config.Labels "workspace.id"}} demo_api demo_proj demo_web demo_worker om_caddy om_router om_egress om_sockguard om_dashboard om_stream_edge om_stream_router om_udp_edge om_udp_router
 podman compose --env-file OUT/home/.local/state/om/runtime.env -f OUT/home/.om/core/compose.yml -f OUT/home/.local/state/om/ports.yml -f OUT/home/.local/state/om/dashboard-mounts.yml up -d --remove-orphans

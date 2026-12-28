@@ -119,6 +119,26 @@ func TestFileLockExclusive(t *testing.T) {
 	}
 }
 
+func TestTryFileLock(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "core.lock")
+	un1, ok, err := TryFileLock(p)
+	if err != nil || !ok {
+		t.Fatalf("first TryFileLock: ok=%v err=%v", ok, err)
+	}
+	// A second non-blocking acquire while held must return ok=false immediately.
+	un2, ok2, err2 := TryFileLock(p)
+	if err2 != nil || ok2 || un2 != nil {
+		t.Fatalf("contended TryFileLock: ok=%v err=%v", ok2, err2)
+	}
+	un1()
+	// After release, acquiring again succeeds.
+	un3, ok3, err3 := TryFileLock(p)
+	if err3 != nil || !ok3 {
+		t.Fatalf("re-acquire TryFileLock: ok=%v err=%v", ok3, err3)
+	}
+	un3()
+}
+
 func TestCoreNamesAreTodaysByDefaultAndAPrefixIsChecked(t *testing.T) {
 	if CorePrefix != "om" || CorePrefixError != "" {
 		t.Skip("OM_CORE_PREFIX is set in this environment")

@@ -199,3 +199,43 @@ func TestAServiceWithASecretThatHasNoValueIsNotStarted(t *testing.T) {
 		t.Fatalf("%v\n%s", *started, out.String())
 	}
 }
+
+func TestBeforeFirstLoginRestoresMissingSecretsAndCapsRetries(t *testing.T) {
+	a, _, _, state_ := bootStartApp(t)
+	if err := os.WriteFile(a.bootFile(), []byte(`{"at":"login"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	*state_ = "active"
+	// Set up an override file referencing a missing tmpfs secret.
+	ovDir := filepath.Join(a.D.State, "secrets", "overrides")
+	os.MkdirAll(ovDir, 0o755)
+	missing := filepath.Join(t.TempDir(), "om-secrets", "ws", "deadbeef", "key")
+	if err := os.WriteFile(filepath.Join(ovDir, "ws-000000000000.yml"), []byte("secrets:\n  \"key\":\n    file: \""+filepath.ToSlash(missing)+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	starts := 0
+	a.Sched.Run = func(c []string) state.Result {
+		if strings.Join(c, " ") == "systemctl --user start podman-restart.service" {
+			starts++
+			return state.Result{Code: 1, Stderr: "open /run/user/1001/om-secrets/ws/key: no such file or directory"}
+		}
+		return state.Result{Stdout: "State=" + *state_ + "\n"}
+	}
+	var lastMsg string
+	for i := 0; i < 4; i++ {
+		_, msg := a.beforeFirstLogin("podman")
+		if msg != "" {
+			lastMsg = msg
+		}
+	}
+	if starts != bootTries {
+		t.Fatalf("expected podman-restart retries capped at %d, got %d", bootTries, starts)
+	}
+	if !strings.Contains(lastMsg, "om-secrets") {
+		t.Fatalf("expected clear om-secrets error, got %q", lastMsg)
+	}
+	// Once marked done, subsequent heal runs do not re-trigger podman-restart.service.
+	if w, msg := a.beforeFirstLogin("podman"); w || msg != "" || starts != bootTries {
+		t.Fatalf("expected no further retries after cap: w=%v msg=%q starts=%d", w, msg, starts)
+	}
+}

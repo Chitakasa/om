@@ -565,8 +565,307 @@ func TestRouterIsAttachedEvenWhenTheCoreDoesNotStayUp(t *testing.T) {
 		t.Errorf("the failure is reported: %s", out.String())
 	}
 	connects = nil
-	if c.finishUp("podman", false); len(connects) == 0 {
-		t.Error("even when compose itself failed, the router is attached")
+	if c.finishUp("podman", false) {
+		t.Error("failed compose must return false")
+	}
+	if len(connects) != 0 {
+		t.Errorf("when compose itself failed, router attach must be skipped to avoid no-such-container noise: %v", connects)
+	}
+}
+
+func TestWatchSkipsWhenLifecycleLockHeld(t *testing.T) {
+	t.Setenv("OM_STATE_DIR", t.TempDir())
+	d := state.NewDirs()
+	reg := registry.New(d)
+	var restarts []string
+	run := func(c []string) state.Result {
+		k := strings.Join(c, " ")
+		switch {
+		case strings.HasPrefix(k, "podman info"):
+			return state.Result{Stdout: "true|unix:///x|false\n"}
+		case strings.HasPrefix(k, "podman ps --format"):
+			return state.Result{Stdout: "om_egress\nom_dashboard\nom_udp_router\n"}
+		case strings.HasPrefix(k, "podman container inspect -f {{.Name}}"):
+			return state.Result{Stdout: "/om_egress|1073741824|true|\n/om_dashboard|1073741824|true|\n/om_udp_router|1073741824|true|\n"}
+		case c[1] == "start" || c[1] == "stop":
+			restarts = append(restarts, c[1]+" "+c[len(c)-1])
+			return state.Result{}
+		}
+		return state.Result{}
+	}
+	eng := engine.New(reg)
+	eng.OS, eng.Run, eng.Getenv = "linux", run, func(string) string { return "" }
+	eng.ProcRoot = t.TempDir()
+	var out bytes.Buffer
+	c := &Core{D: d, Reg: reg, Eng: eng, Out: &out, Run: run, GOOS: "linux",
+		Now:   func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
+		Sleep: func(time.Duration) {}}
+	// Hold the lifecycle lock before round 1; release it before round 2.
+	unlock, err := state.FileLock(c.LifecycleLockPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := 0
+	c.NewWatcher = func(string) (Watcher, error) {
+		return &callbackWatcher{wait: func() ([]string, bool) {
+			step++
+			if step == 1 {
+				return []string{"om_egress", "om_dashboard", "om_udp_router"}, false
+			}
+			unlock()
+			return []string{"om_egress"}, false
+		}}, nil
+	}
+	if code := c.Watch("podman", 1); code != 0 {
+		t.Fatalf("code %d", code)
+	}
+	if !strings.Contains(out.String(), "core lifecycle operation in progress; skipping om_egress, om_dashboard, om_udp_router") {
+		t.Fatalf("expected skip log while locked:\n%s", out.String())
+	}
+	// Only after the lock was released should restarts happen.
+	if !strings.Contains(out.String(), "process of om_egress died unseen; restarted") || len(restarts) == 0 {
+		t.Fatalf("expected recovery after unlock:\n%s\nrestarts=%v", out.String(), restarts)
+	}
+}
+
+type callbackWatcher struct{ wait func() ([]string, bool) }
+
+func (w *callbackWatcher) Refresh()               {}
+func (w *callbackWatcher) Wait() ([]string, bool) { return w.wait() }
+func (w *callbackWatcher) Count() int             { return 3 }
+func (w *callbackWatcher) Close()                 {}
+
+func TestWatchIgnoresComposeReplacedContainers(t *testing.T) {
+	t.Setenv("OM_STATE_DIR", t.TempDir())
+	d := state.NewDirs()
+	reg := registry.New(d)
+	var restarts []string
+	run := func(c []string) state.Result {
+		k := strings.Join(c, " ")
+		switch {
+		case strings.HasPrefix(k, "podman info"):
+			return state.Result{Stdout: "true|unix:///x|false\n"}
+		case strings.HasPrefix(k, "podman ps --format"):
+			return state.Result{Stdout: "596c66e12e43_om_egress\n07de5886f462_om_router\nom_egress\n"}
+		case strings.HasPrefix(k, "podman container inspect -f {{.Name}}"):
+			return state.Result{Stdout: "/596c66e12e43_om_egress|1073741824|true|\n/07de5886f462_om_router|1073741824|true|\n/om_egress|1073741824|true|\n"}
+		case c[1] == "start" || c[1] == "stop":
+			restarts = append(restarts, c[1]+" "+c[len(c)-1])
+			return state.Result{}
+		}
+		return state.Result{}
+	}
+	eng := engine.New(reg)
+	eng.OS, eng.Run, eng.Getenv = "linux", run, func(string) string { return "" }
+	eng.ProcRoot = t.TempDir()
+	var out bytes.Buffer
+	c := &Core{D: d, Reg: reg, Eng: eng, Out: &out, Run: run, GOOS: "linux",
+		Now:   func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) },
+		Sleep: func(time.Duration) {}}
+	fw := &fakeWatcher{rounds: [][]string{{"596c66e12e43_om_egress", "om_egress"}}, count: 3}
+	c.NewWatcher = func(string) (Watcher, error) { return fw, nil }
+	if code := c.Watch("podman", 1); code != 0 {
+		t.Fatalf("code %d", code)
+	}
+	for _, r := range restarts {
+		if strings.Contains(r, "596c66e12e43_om_egress") || strings.Contains(r, "07de5886f462_om_router") {
+			t.Fatalf("watch restarted replaced container: %v", restarts)
+		}
+	}
+	if !strings.Contains(strings.Join(restarts, ","), "start om_egress") {
+		t.Fatalf("canonical om_egress should still be restarted: %v", restarts)
+	}
+}
+
+func newTestCore(t *testing.T, run func([]string) state.Result, runDir func([]string, string) state.Result, isLocal func(string) bool) (*Core, *bytes.Buffer, string) {
+	t.Helper()
+	T := t.TempDir()
+	t.Setenv("OM_HOME", filepath.Join(T, "home"))
+	t.Setenv("OM_STATE_DIR", filepath.Join(T, "state"))
+	t.Setenv("OM_CONFIG_DIR", filepath.Join(T, "cfg"))
+	put := func(rel, text string) {
+		p := filepath.Join(T, filepath.FromSlash(rel))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(text), 0o644)
+	}
+	put("home/core/egress/Containerfile", "FROM x\n")
+	put("home/core/compose.yml", "services: {}\n")
+	put("home/core/caddy/Caddyfile", "# caddyfile\n")
+	put("state/data/edge_token", strings.Repeat("a", 64)+"\n")
+	put("cfg/om.env", "OM_LAN_IP=192.168.1.10\nOM_WALLPAPERS_DIR="+filepath.Join(T, "wp")+"\n")
+	put("proc/sys/net/ipv4/ip_unprivileged_port_start", "80\n")
+	d := state.NewDirs()
+	reg := registry.New(d)
+	now := func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) }
+	eng := engine.New(reg)
+	eng.OS, eng.Run, eng.Getenv = "linux", run, func(string) string { return "" }
+	eng.LookPath = func(name string) (string, error) { return "/usr/bin/" + name, nil }
+	eng.ProcRoot = filepath.Join(T, "proc")
+	eg := egress.New(d)
+	eg.Run, eg.Now = run, now
+	st := &stream.Stream{D: d, Eng: eng, Run: run, LookPath: func(string) (string, error) { return "", os.ErrNotExist }}
+	if isLocal == nil {
+		isLocal = func(string) bool { return true }
+	}
+	det := &netdetect.Detector{OS: "linux", Run: run, ResolvConf: "/nonexistent",
+		Hostname: func() (string, error) { return "box", nil },
+		PTR:      func(string, string, time.Duration) string { return "" },
+		IsLocal:  isLocal}
+	load := func() settings.Settings { s, _ := settings.Load(d); return s }
+	fw := firewall.New(d, reg, "linux")
+	fw.Run = run
+	fw.EdgePorts = func() (int, int) { return load().EdgePorts() }
+	fw.VPNIPs = func() []string { return load().Resolve(d, det).VPNIPs }
+	fw.VPNAllow = func() []string { return load().VPNAllow() }
+	fw.ExtraTCP = func() string { return load().Get("OM_FIREWALL_EXTRA_TCP", "") }
+	fw.ExtraUDP = func() string { return load().Get("OM_FIREWALL_EXTRA_UDP", "") }
+	var out bytes.Buffer
+	c := &Core{D: d, Reg: reg, Eng: eng, Egress: eg, Stream: st, Det: det, FW: fw, Out: &out, Settings: load,
+		Run: run, RunDir: runDir, RunTTY: func(cmd []string, dir string) int { return runDir(cmd, dir).Code },
+		Now: now, Sleep: func(time.Duration) {}, Hostname: func() string { return "box" },
+		ProcRoot: "/proc", CgroupRoot: "/sys/fs/cgroup", GOOS: "linux", PortFree: func(int) bool { return true }}
+	return c, &out, T
+}
+
+func TestHealAndUpRecoverFromReplacedCoreContainers(t *testing.T) {
+	var removed []string
+	var composed int
+	leftovers := true
+	run := func(cmd []string) state.Result {
+		k := strings.Join(cmd, " ")
+		switch {
+		case strings.HasPrefix(k, "podman info"):
+			return state.Result{Stdout: "true|unix:///run/user/1000/podman/podman.sock|false\n"}
+		case strings.HasPrefix(k, "podman compose version"):
+			return state.Result{Stdout: "v2\n"}
+		case strings.HasPrefix(k, "podman image inspect"):
+			return state.Result{}
+		case strings.HasPrefix(k, "podman ps -a --filter label=com.docker.compose.project=core"):
+			if leftovers {
+				return state.Result{Stdout: "596c66e12e43_om_egress|om_egress\n07de5886f462_om_router|\n7218a4a9ab51_om_udp_router|om_udp_router\n"}
+			}
+			return state.Result{}
+		case len(cmd) == 4 && cmd[1] == "rm" && cmd[2] == "-f":
+			removed = append(removed, cmd[3])
+			leftovers = false
+			return state.Result{}
+		case strings.HasPrefix(k, "podman container inspect -f {{.State.Running}}"):
+			if composed == 0 {
+				return state.Result{Code: 1, Stderr: "Error: no such container"}
+			}
+			return state.Result{Stdout: "true 0\n"}
+		case strings.HasPrefix(k, "podman ps --format"):
+			return state.Result{}
+		case strings.HasPrefix(k, "podman container inspect om_"), k == "podman container inspect portainer":
+			return state.Result{Code: 1}
+		}
+		return state.Result{}
+	}
+	runDir := func(cmd []string, dir string) state.Result {
+		composed++
+		return state.Result{}
+	}
+	c, out, _ := newTestCore(t, run, runDir, nil)
+	msg, err := c.Heal("podman")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(msg, "core restarted") || composed != 1 {
+		t.Fatalf("msg=%q composed=%d out=\n%s", msg, composed, out.String())
+	}
+	wantRemoved := []string{"596c66e12e43_om_egress", "07de5886f462_om_router", "7218a4a9ab51_om_udp_router"}
+	if !reflect.DeepEqual(removed, wantRemoved) {
+		t.Fatalf("removed=%v want=%v", removed, wantRemoved)
+	}
+}
+
+func TestUpRetriesOnceOnVanishingIngressIP(t *testing.T) {
+	ipPresent := true
+	composeCalls := 0
+	var portsDuring []string
+	var c *Core
+	run := func(cmd []string) state.Result {
+		k := strings.Join(cmd, " ")
+		switch {
+		case strings.HasPrefix(k, "podman info"):
+			return state.Result{Stdout: "true|unix:///run/user/1000/podman/podman.sock|false\n"}
+		case strings.HasPrefix(k, "podman compose version"):
+			return state.Result{Stdout: "v2\n"}
+		case strings.HasPrefix(k, "podman image inspect"):
+			return state.Result{}
+		case strings.HasPrefix(k, "podman container inspect -f {{.State.Running}}"):
+			return state.Result{Stdout: "true 0\n"}
+		case strings.HasPrefix(k, "podman ps"):
+			return state.Result{}
+		}
+		return state.Result{}
+	}
+	runDir := func(cmd []string, dir string) state.Result {
+		composeCalls++
+		b, _ := os.ReadFile(c.D.PortsFile)
+		portsDuring = append(portsDuring, string(b))
+		if composeCalls == 1 {
+			ipPresent = false
+			return state.Result{Code: 1, Stderr: "rootlessport listen tcp 192.168.1.10:80: bind: cannot assign requested address"}
+		}
+		return state.Result{}
+	}
+	var out *bytes.Buffer
+	c, out, _ = newTestCore(t, run, runDir, func(ip string) bool {
+		if ip == "192.168.1.10" {
+			return ipPresent
+		}
+		return true
+	})
+	ok, err := c.Up("podman", true, false)
+	if err != nil || !ok || composeCalls != 2 {
+		t.Fatalf("ok=%v err=%v composeCalls=%d out=\n%s", ok, err, composeCalls, out.String())
+	}
+	if !strings.Contains(portsDuring[0], "192.168.1.10") || strings.Contains(portsDuring[1], "192.168.1.10") {
+		t.Fatalf("expected vanished IP to be dropped on retry:\nfirst:\n%s\nsecond:\n%s", portsDuring[0], portsDuring[1])
+	}
+	// portsDrift must agree with the filtered ports.yml so heal does not loop on drift.
+	if c.PortsDrift() {
+		t.Fatalf("unexpected portsDrift after vanished static IP was dropped")
+	}
+}
+
+func TestHealReportsActualComposeFailureWithoutAttachSpam(t *testing.T) {
+	attachCalls := 0
+	run := func(cmd []string) state.Result {
+		k := strings.Join(cmd, " ")
+		switch {
+		case strings.HasPrefix(k, "podman info"):
+			return state.Result{Stdout: "true|unix:///run/user/1000/podman/podman.sock|false\n"}
+		case strings.HasPrefix(k, "podman compose version"):
+			return state.Result{Stdout: "v2\n"}
+		case strings.HasPrefix(k, "podman image inspect"):
+			return state.Result{}
+		case strings.HasPrefix(k, "podman network connect"):
+			attachCalls++
+			return state.Result{Code: 1, Stderr: "no such container"}
+		case strings.HasPrefix(k, "podman container inspect -f {{.State.Running}}"):
+			return state.Result{Code: 1, Stderr: "no such container"}
+		case strings.HasPrefix(k, "podman ps"):
+			return state.Result{}
+		}
+		return state.Result{}
+	}
+	runDir := func(cmd []string, dir string) state.Result {
+		return state.Result{Code: 1, Stderr: "Container om_sockguard Error response from daemon: conmon process killed"}
+	}
+	c, out, T := newTestCore(t, run, runDir, nil)
+	os.MkdirAll(filepath.Dir(c.D.Registry), 0o755)
+	os.WriteFile(c.D.Registry, []byte(`{"lab":{"path":"`+filepath.ToSlash(filepath.Join(T, "lab"))+`"}}`), 0o644)
+	msg, err := c.Heal("podman")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(msg, "FAILED to restart") || !strings.Contains(msg, "conmon process killed") {
+		t.Fatalf("heal message missing actual compose failure: %q", msg)
+	}
+	if attachCalls != 0 || strings.Contains(out.String(), "Could not attach the router") {
+		t.Fatalf("expected no attachRouter spam on failed compose: attachCalls=%d out=\n%s", attachCalls, out.String())
 	}
 }
 

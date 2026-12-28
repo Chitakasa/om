@@ -86,6 +86,11 @@ func (a *App) cmdCore(ns Namespace) error {
 		a.p("\033[32m✓ Global Core restarted.\033[0m")
 	case "update":
 		a.p("\033[1m⬇ Pulling Global Core images...\033[0m")
+		unlock, err := a.Core.AcquireLifecycleLock()
+		if err != nil {
+			return Die("%s", err)
+		}
+		defer unlock()
 		if _, err := a.Core.WriteRuntimeFiles(rt); err != nil {
 			return Die("%s", err)
 		}
@@ -142,6 +147,11 @@ func (a *App) coreRestartContainers(rt string, names []string) error {
 		}
 		return Die("Unknown core container(s): %s (known: %s)", strings.Join(bad, ", "), strings.Join(known, ", "))
 	}
+	unlock, err := a.Core.AcquireLifecycleLock()
+	if err != nil {
+		return Die("%s", err)
+	}
+	defer unlock()
 	// Lifecycle: on local Podman om first matches the healthcheck timers' oom_score_adj
 	a.Passthrough(a.Eng.Lifecycle(rt, append([]string{"restart"}, full...)...), "", nil)
 	var down []string

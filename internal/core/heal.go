@@ -21,6 +21,13 @@ func (c *Core) Heal(runtime string) (string, error) {
 	if !c.Eng.Info(runtime).OK {
 		return "", nil
 	}
+	unlock, ok, lockErr := c.TryLifecycleLock()
+	if lockErr == nil && !ok {
+		return "", nil
+	}
+	if unlock != nil {
+		defer unlock()
+	}
 	var notes []string
 	revived, dead := c.Eng.ReviveZombies(runtime)
 	if len(revived) > 0 {
@@ -68,6 +75,9 @@ func (c *Core) Heal(runtime string) (string, error) {
 		res := "restarted"
 		if !ok {
 			res = "FAILED to restart"
+			if c.lastUpErr != "" {
+				res += ": " + c.lastUpErr
+			}
 		}
 		return strings.Join(append(notes, reason+"; core "+res), "; "), nil
 	}

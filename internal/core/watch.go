@@ -36,14 +36,27 @@ func (c *Core) Watch(runtime string, maxEvents int) int {
 	defer w.Close()
 	log := func(msg string) { fmt.Fprintf(c.Out, "[%s] %s\n", c.Now().Format("2006-01-02 15:04:05"), msg) }
 	w.Refresh()
-	c.Eng.ReviveZombies(runtime)
+	if unlock, ok, _ := c.TryLifecycleLock(); ok {
+		c.Eng.ReviveZombies(runtime)
+		unlock()
+	}
 	log(fmt.Sprintf("watching %d container(s)", w.Count()))
 	handled := 0
 	for maxEvents < 0 || handled < maxEvents {
 		exited, changed := w.Wait()
 		if len(exited) > 0 {
 			c.Sleep(2 * time.Second)
+			// Double-check and hold the core lifecycle lock across zombie revival so watch never restarts
+			// a container while `om core start|restart|stop|update|heal` is recreating the core.
+			unlock, ok, err := c.TryLifecycleLock()
+			if err != nil || !ok {
+				log("core lifecycle operation in progress; skipping " + strings.Join(exited, ", "))
+				changed = true
+				w.Refresh()
+				continue
+			}
 			revived, failed := c.Eng.ReviveZombies(runtime)
+			unlock()
 			if len(revived) > 0 || len(failed) > 0 {
 				msg := "process of " + strings.Join(exited, ", ") + " died unseen; restarted " + pyList(revived)
 				if len(failed) > 0 {

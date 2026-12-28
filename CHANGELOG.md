@@ -7,6 +7,21 @@ binary installed system-wide; macOS, Windows, other Linux setups, two-machine sy
 certificate authority are not verified yet (docs/REMAINING.md). `v1.0.0` has been published again since, with later
 fixes; `om version` names the commit. An install from before these fixes is replaced by rerunning the install line.
 
+### Core lifecycle recovery and watch coordination (2026-12-28)
+- `om core start`, `restart`, `stop`, `update`, `heal`, and edge recreate now coordinate via `$OM_STATE_DIR/core.lock`
+  so `om core watch` and `om core heal` never race with an in-progress recreate.
+- `om core watch` and `ReviveZombies` skip containers renamed by compose for replacement (`<hash>_<name>`), and
+  `om core start` removes orphaned hash-prefixed core replacement containers left by aborted recreates before
+  running `compose up`.
+- When `compose up` itself fails, `om core start` skips attaching the router to avoid burying the real compose/bind
+  failure under `no such container` errors, and `om core heal` includes the failure reason in its log/notification.
+- Candidate LAN/VPN bind addresses are re-verified right before writing `ports.yml` (and in `portsDrift` so heal does
+  not loop on a vanished static IP), and `om core start` retries once after re-detecting addresses when compose fails
+  with `cannot assign requested address`.
+- Before `podman-restart.service` runs at login (`--at login`), `om core heal` re-decrypts missing ephemeral secret
+  files referenced by `<state>/secrets/overrides/*.yml`, caps `podman-restart.service` retries at 3, and reports
+  missing `om-secrets` mounts clearly.
+
 ### UDP services: `om.udp` (2026-12-15)
 - A service can publish UDP ports with `om.udp=<spec>`: one port, a list, a range or `container:host` pairs, from a block
   of 200 at `OM_UDP_PORT_BASE` (default 22200-22399) or fixed. Two core containers carry them (`om_udp_edge` and

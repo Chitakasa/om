@@ -30,6 +30,8 @@ type Engine struct {
 	Getuid   func() int // the user's id (replaced in tests); no id (Windows) is -1
 	Reg      registry.Registry
 	LookPath func(string) (string, error)
+	// ReviveGuard, when set, is checked right before ReviveZombies stops/starts a container; returning true aborts revival.
+	ReviveGuard func() bool
 
 	mu     sync.Mutex
 	infos  map[string]Info
@@ -497,6 +499,110 @@ func (e *Engine) psNames(rt string) []string {
 	return strings.Fields(r.Stdout)
 }
 
+var composeReplaceNameRE = regexp.MustCompile(`^[0-9a-f]{12,64}_(.+)$`)
+
+// CoreProject returns the compose project name for the active core prefix ("core" or "<prefix>_core").
+func CoreProject() string {
+	if state.CorePrefix != "om" {
+		return state.CorePrefix + "_core"
+	}
+	return "core"
+}
+
+func coreContainerPrefix() string {
+	return state.CorePrefix + "_"
+}
+
+// IsCoreReplacement reports whether name (and optional com.docker.compose.replace label) is an orphaned
+// hash-prefixed compose replacement container for the core. Canonical core container names always return false.
+func IsCoreReplacement(name, replaceLabel string) bool {
+	name = strings.TrimLeft(py.Strip(name), "/")
+	if name == "" || contains(state.CoreContainers, name) {
+		return false
+	}
+	m := composeReplaceNameRE.FindStringSubmatch(name)
+	if m == nil {
+		return false
+	}
+	suffix := m[1]
+	if contains(state.CoreContainers, suffix) || strings.HasPrefix(suffix, coreContainerPrefix()) {
+		return true
+	}
+	rep := py.Strip(replaceLabel)
+	return rep != "" && rep != "<no value>" && suffix == rep
+}
+
+// IsComposeReplacement reports whether a container has been renamed by compose as a temporary replacement
+// container (e.g. "<12-hex>_om_egress" or "<12-hex>_<ws>_<svc>"). Canonical core container names always return false,
+// because compose keeps com.docker.compose.replace on the newly created canonical container after recreate.
+func IsComposeReplacement(name, coreLabel, wsLabel, project, replaceLabel string) bool {
+	name = strings.TrimLeft(py.Strip(name), "/")
+	if name == "" || contains(state.CoreContainers, name) {
+		return false
+	}
+	m := composeReplaceNameRE.FindStringSubmatch(name)
+	if m == nil {
+		return false
+	}
+	suffix := m[1]
+	if IsCoreReplacement(name, replaceLabel) {
+		return true
+	}
+	if project == CoreProject() && notEmptyLabel(coreLabel) {
+		return true
+	}
+	if notEmptyLabel(wsLabel) && strings.HasPrefix(suffix, py.Strip(wsLabel)+"_") {
+		return true
+	}
+	return false
+}
+
+const replaceInspectFmt = `{{.Name}}|{{index .Config.Labels "om.core"}}|{{index .Config.Labels "workspace.id"}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.replace"}}`
+
+func (e *Engine) isComposeReplacementContainer(rt, name string) bool {
+	if IsCoreReplacement(name, "") {
+		return true
+	}
+	if !composeReplaceNameRE.MatchString(strings.TrimLeft(name, "/")) {
+		return false
+	}
+	info := e.Run([]string{rt, "container", "inspect", "-f", replaceInspectFmt, name})
+	if info.Code != 0 {
+		return false
+	}
+	line := py.Strip(info.Stdout)
+	if line == "" {
+		return false
+	}
+	p := append(strings.Split(line, "|"), "", "", "", "", "")[:5]
+	return IsComposeReplacement(p[0], p[1], p[2], p[3], p[4])
+}
+
+// CleanupReplacedCoreContainers removes orphaned core containers left behind under hash-prefixed compose
+// replacement names (e.g. "596c66e12e43_om_egress") after an aborted recreate. It never removes canonical
+// state.CoreContainers entries.
+func (e *Engine) CleanupReplacedCoreContainers(rt string) []string {
+	r := e.Run([]string{rt, "ps", "-a", "--filter", "label=com.docker.compose.project=" + CoreProject(), "--format", `{{.Names}}|{{index .Labels "com.docker.compose.replace"}}`})
+	if r.Code != 0 {
+		return nil
+	}
+	var removed []string
+	for _, line := range py.SplitLines(r.Stdout) {
+		line = py.Strip(line)
+		if line == "" {
+			continue
+		}
+		name, rep, _ := strings.Cut(line, "|")
+		if !IsCoreReplacement(name, rep) {
+			continue
+		}
+		if e.Run([]string{rt, "rm", "-f", name}).Code == 0 {
+			removed = append(removed, name)
+		}
+	}
+	return removed
+}
+
 // ZombieContainers lists om's containers (core or workspace) listed as running whose process is gone.
 func (e *Engine) ZombieContainers(rt string) []string {
 	if !(e.localEngine(rt) || e.vmEngine(rt)) {
@@ -517,17 +623,30 @@ func (e *Engine) ZombieContainers(rt string) []string {
 
 // ReviveZombies restarts containers whose process died unseen. `stop` clears the stale 'running' record and
 // `start` reuses the container exactly as created (same config, mounts, networks). A failed core container is
-// removed so core up recreates it.
+// removed so core up recreates it. Containers renamed by compose for replacement are skipped, and ReviveGuard
+// (if set) is checked before each restart.
 func (e *Engine) ReviveZombies(rt string) (revived, failed []string) {
 	revived, failed = []string{}, []string{}
 	for _, name := range e.ZombieContainers(rt) {
+		if e.ReviveGuard != nil && e.ReviveGuard() {
+			break
+		}
+		if e.isComposeReplacementContainer(rt, name) {
+			continue
+		}
+		if e.ReviveGuard != nil && e.ReviveGuard() {
+			break
+		}
 		e.Run([]string{rt, "stop", "-t", "0", name})
+		if e.ReviveGuard != nil && e.ReviveGuard() {
+			break
+		}
 		if e.Run(e.Lifecycle(rt, "start", name)).Code == 0 {
 			revived = append(revived, name)
 			continue
 		}
 		failed = append(failed, name)
-		if contains(state.CoreContainers, name) {
+		if contains(state.CoreContainers, name) && (e.ReviveGuard == nil || !e.ReviveGuard()) {
 			e.Run([]string{rt, "rm", "-f", name})
 		}
 	}

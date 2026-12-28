@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Chitakasa/om/internal/egress"
@@ -61,6 +62,114 @@ type Core struct {
 	// <state>/bin/om-dashboard (mounted read-only at /om).
 	DashboardBinary func() (string, error)
 	GOOS            string
+
+	lockMu    sync.Mutex
+	lockDepth int
+	lockFree  func()
+	lastUpErr string
+}
+
+// LifecycleLockPath is the inter-process lock file held during core lifecycle operations
+// (start, restart, stop, update, heal recreate, edge recreate).
+func (c *Core) LifecycleLockPath() string {
+	return filepath.Join(c.D.State, "core.lock")
+}
+
+// AcquireLifecycleLock takes the core lifecycle lock, blocking until available. Calls on the same Core are re-entrant.
+func (c *Core) AcquireLifecycleLock() (func(), error) {
+	c.lockMu.Lock()
+	if c.lockDepth > 0 {
+		c.lockDepth++
+		c.lockMu.Unlock()
+		return c.releaseLifecycleLockOnce(), nil
+	}
+	c.lockMu.Unlock()
+	free, err := state.FileLock(c.LifecycleLockPath())
+	if err != nil {
+		return nil, err
+	}
+	c.lockMu.Lock()
+	c.lockDepth = 1
+	c.lockFree = free
+	c.lockMu.Unlock()
+	return c.releaseLifecycleLockOnce(), nil
+}
+
+// TryLifecycleLock attempts to take the core lifecycle lock without blocking.
+// Returns ok=false when another process already holds it. Calls on the same Core are re-entrant.
+func (c *Core) TryLifecycleLock() (func(), bool, error) {
+	c.lockMu.Lock()
+	if c.lockDepth > 0 {
+		c.lockDepth++
+		c.lockMu.Unlock()
+		return c.releaseLifecycleLockOnce(), true, nil
+	}
+	c.lockMu.Unlock()
+	free, ok, err := state.TryFileLock(c.LifecycleLockPath())
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	c.lockMu.Lock()
+	c.lockDepth = 1
+	c.lockFree = free
+	c.lockMu.Unlock()
+	return c.releaseLifecycleLockOnce(), true, nil
+}
+
+func (c *Core) releaseLifecycleLockOnce() func() {
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			var free func()
+			c.lockMu.Lock()
+			if c.lockDepth > 0 {
+				c.lockDepth--
+				if c.lockDepth == 0 {
+					free = c.lockFree
+					c.lockFree = nil
+				}
+			}
+			c.lockMu.Unlock()
+			if free != nil {
+				free()
+			}
+		})
+	}
+}
+
+func isBindAddressUnavailable(errText string) bool {
+	return strings.Contains(strings.ToLower(errText), "cannot assign requested address")
+}
+
+func compactErr(s string, max int) string {
+	s = strings.Join(py.Fields(s), " ")
+	return lastRunes(s, max)
+}
+
+func (c *Core) filterLocalIngress(r settings.Resolved) (settings.Resolved, []string) {
+	if c.Det == nil || c.Det.IsLocal == nil {
+		return r, nil
+	}
+	var dropped []string
+	if r.LANIP != "" && !c.Det.IsLocal(r.LANIP) {
+		dropped = append(dropped, r.LANIP)
+		r.LANIP = ""
+	}
+	if len(r.VPNIPs) > 0 {
+		kept := make([]string, 0, len(r.VPNIPs))
+		for _, ip := range r.VPNIPs {
+			if c.Det.IsLocal(ip) {
+				kept = append(kept, ip)
+			} else {
+				dropped = append(dropped, ip)
+			}
+		}
+		r.VPNIPs = kept
+		if len(r.VPNIPs) == 0 {
+			r.VPNNames = nil
+		}
+	}
+	return r, dropped
 }
 
 func (c *Core) p(format string, a ...any) { fmt.Fprintf(c.Out, format+"\n", a...) }
@@ -244,6 +353,7 @@ func (c *Core) composeUp(runtime string, recreate bool) bool {
 	}
 	r := c.RunDir(cmd, c.D.Core)
 	if r.Code == 0 {
+		c.lastUpErr = ""
 		return true
 	}
 	errText := r.Stderr
@@ -251,6 +361,7 @@ func (c *Core) composeUp(runtime string, recreate bool) bool {
 		errText = r.Stdout
 	}
 	errText = py.Strip(errText)
+	c.lastUpErr = compactErr(errText, 300)
 	c.p("\033[31m✗ Global Core failed to start:\033[0m\n%s", lastRunes(errText, 1500))
 	low := strings.ToLower(errText)
 	if strings.Contains(low, "address") && (strings.Contains(low, "assign") || strings.Contains(low, "in use")) {
@@ -292,6 +403,12 @@ func (c *Core) coreStaysUp(runtime string) bool {
 
 // Up starts the core (recreating its containers with recreate).
 func (c *Core) Up(runtime string, recreate, quiet bool) (bool, error) {
+	unlock, err := c.AcquireLifecycleLock()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	c.lastUpErr = ""
 	if err := c.EnsureCorePrerequisites(); err != nil {
 		return false, err
 	}
@@ -326,19 +443,36 @@ func (c *Core) Up(runtime string, recreate, quiet bool) (bool, error) {
 		c.announceIngress(resolved)
 	}
 	c.removeRetiredParts(runtime)
+	if removed := c.Eng.CleanupReplacedCoreContainers(runtime); len(removed) > 0 {
+		c.p("  \033[33m↻ Cleaned up interrupted compose replacement container(s): %s\033[0m", strings.Join(removed, ", "))
+	}
 	c.Eng.ReviveZombies(runtime) // compose would treat a container with a dead process as already running
-	up := c.finishUp(runtime, c.composeUp(runtime, recreate))
+	composed := c.composeUp(runtime, recreate)
+	if !composed && isBindAddressUnavailable(c.lastUpErr) {
+		c.p("  \033[33m↻ Ingress address disappeared during start; re-detecting addresses and retrying once...\033[0m")
+		if removed := c.Eng.CleanupReplacedCoreContainers(runtime); len(removed) > 0 {
+			c.p("  \033[33m↻ Cleaned up interrupted compose replacement container(s): %s\033[0m", strings.Join(removed, ", "))
+		}
+		if _, rerr := c.WriteRuntimeFiles(runtime); rerr == nil {
+			composed = c.composeUp(runtime, recreate)
+		}
+	}
+	up := c.finishUp(runtime, composed)
 	if up {
 		c.rememberProgram()
 	}
 	return up, nil
 }
 
-// finishUp checks that the core stays up and attaches the router to every workspace, always both: compose may have
-// recreated the router even when another core container then fails, and a router left on om_core_net alone turns
-// every workspace's routes into 502s.
+// finishUp checks that the core stays up and attaches the router to every workspace when compose succeeded: compose
+// may have recreated the router even when another core container then fails, and a router left on om_core_net alone
+// turns every workspace's routes into 502s. When compose itself failed, skip attaching so the real compose/bind error
+// is not buried under follow-on "no such container" errors.
 func (c *Core) finishUp(runtime string, composed bool) bool {
-	stays := composed && c.coreStaysUp(runtime)
+	if !composed {
+		return false
+	}
+	stays := c.coreStaysUp(runtime)
 	failed := c.attachRouter(runtime)
 	for _, net := range failed {
 		c.p("\033[33m⚠ Could not attach the router to %s\033[0m", net)
@@ -358,6 +492,11 @@ func (c *Core) attachRouter(runtime string) []string {
 
 // Down stops the core; the self-heal timer leaves it stopped until `om core start`.
 func (c *Core) Down(runtime string) (bool, error) {
+	unlock, err := c.AcquireLifecycleLock()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	for _, f := range []string{c.D.RuntimeEnv, c.D.PortsFile, c.D.MountsFile} {
 		if _, err := os.Stat(f); err != nil {
 			if _, err := c.WriteRuntimeFiles(runtime); err != nil {
@@ -442,7 +581,7 @@ func (c *Core) hooks() settings.Hooks {
 
 // portsDrift: the ports.yml the running edges were started with is not what detection and the registry say now.
 func (c *Core) portsDrift(have string) bool {
-	r := c.Settings().Resolve(c.D, c.Det)
+	r, _ := c.filterLocalIngress(c.Settings().Resolve(c.D, c.Det))
 	r.VPNPrivate = c.vpnPrivateOpen()
 	return have != settings.RenderPorts(c.D, r, c.hooks())
 }
@@ -473,7 +612,10 @@ func (c *Core) RuntimeDrift() []string {
 // WriteRuntimeFiles resolves the settings and writes runtime.env, ports.yml and dashboard-mounts.yml.
 func (c *Core) WriteRuntimeFiles(runtime string) (settings.Resolved, error) {
 	s := c.Settings()
-	resolved := s.Resolve(c.D, c.Det)
+	resolved, dropped := c.filterLocalIngress(s.Resolve(c.D, c.Det))
+	for _, ip := range dropped {
+		c.p("  \033[33m⚠ Ingress address %s is not assigned locally — skipping it\033[0m", ip)
+	}
 	eng := c.Eng.Info(runtime)
 	if err := os.MkdirAll(resolved.WallpapersDir, 0o755); err != nil {
 		return resolved, err
@@ -494,6 +636,20 @@ func (c *Core) WriteRuntimeFiles(runtime string) (settings.Resolved, error) {
 	}
 	if err := c.Stream.EnsureUDPConfigs(); err != nil {
 		return resolved, err
+	}
+	// Re-verify candidate LAN/VPN bind addresses right before generating ports.yml.
+	var lateDropped []string
+	resolved, lateDropped = c.filterLocalIngress(resolved)
+	if len(lateDropped) > 0 {
+		for _, ip := range lateDropped {
+			c.p("  \033[33m⚠ Ingress address %s disappeared before writing ports.yml — skipping it\033[0m", ip)
+		}
+		pairs = settings.RuntimeEnvPairs(c.D, resolved, settings.RuntimeInputs{
+			EngineSocket: eng.Socket, EgressImage: c.Egress.Image(), EdgeToken: token, Hostname: c.Hostname(),
+		})
+		if err := state.WritePrivate(c.D.RuntimeEnv, settings.RenderRuntimeEnv(c.D, pairs)); err != nil {
+			return resolved, err
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(c.D.PortsFile), 0o755); err != nil {
 		return resolved, err
@@ -533,6 +689,12 @@ func (c *Core) ReloadCaddyReport(runtime, ws string, quiet bool) (applied, edgeR
 		return false, false
 	}
 	if c.caddyfileStale(runtime) {
+		unlock, err := c.AcquireLifecycleLock()
+		if err != nil {
+			c.p("\033[31mEdge recreate failed:\033[0m %s", err)
+			return false, true
+		}
+		defer unlock()
 		if _, err := c.WriteRuntimeFiles(runtime); err != nil {
 			c.p("\033[31mEdge recreate failed:\033[0m %s", err)
 			return false, true

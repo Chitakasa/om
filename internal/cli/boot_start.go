@@ -3,6 +3,7 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -185,15 +186,26 @@ func (a *App) loginBootStatus(st string) (line string, stops bool) {
 	return "", false
 }
 
-// beforeFirstLogin reports that, with --at login, nobody has logged in since the boot. At the first login it starts the
-// containers with a restart policy; problem is for heal's log.
+// beforeFirstLogin reports that, with --at login, nobody has logged in since the boot. At the first login it
+// re-decrypts any missing ephemeral tmpfs secrets and starts the containers with a restart policy; problem is for
+// heal's log. Failures are retried at most bootTries times so a container with missing ephemeral secrets cannot
+// poison every subsequent heal run.
 func (a *App) beforeFirstLogin(rt string) (waiting bool, problem string) {
 	marker := a.marker(enginePhase)
 	if rt != "podman" || marker == "" || a.bootChoice().At != "login" {
 		return false, ""
 	}
-	if _, err := os.Stat(marker); err == nil {
-		return false, ""
+	tried := 0
+	if b, err := os.ReadFile(marker); err == nil {
+		s := strings.TrimSpace(string(b))
+		if s == "done" {
+			return false, ""
+		}
+		if n, convErr := strconv.Atoi(s); convErr != nil {
+			return false, "" // legacy marker file: already done
+		} else {
+			tried = n
+		}
 	}
 	switch in, known := a.loggedIn(); {
 	case !known:
@@ -201,11 +213,108 @@ func (a *App) beforeFirstLogin(rt string) (waiting bool, problem string) {
 	case !in:
 		return true, ""
 	}
-	if a.Sched.Run([]string{"systemctl", "--user", "start", "podman-restart.service"}).Code != 0 {
-		return false, "could not start podman-restart (at login)"
+	secretProblems := a.restoreMissingSecrets(rt)
+	r := a.Sched.Run([]string{"systemctl", "--user", "start", "podman-restart.service"})
+	if r.Code != 0 {
+		tried++
+		if tried >= bootTries {
+			a.markStarted(enginePhase)
+		} else {
+			_ = os.WriteFile(marker, []byte(strconv.Itoa(tried)+"\n"), 0o600)
+		}
+		msg := "could not start podman-restart (at login)"
+		low := strings.ToLower(r.Stderr + r.Stdout)
+		if strings.Contains(low, "om-secrets") || len(secretProblems) > 0 {
+			msg += ": missing ephemeral secrets in om-secrets"
+			if len(secretProblems) > 0 {
+				msg += " (" + strings.Join(secretProblems, ", ") + ")"
+			}
+			msg += "; run `om start` in that workspace"
+		}
+		return false, msg
 	}
 	a.markStarted(enginePhase)
+	if len(secretProblems) > 0 {
+		return false, "could not restore ephemeral secrets for " + strings.Join(secretProblems, ", ")
+	}
 	return false, ""
+}
+
+// restoreMissingSecrets re-decrypts ephemeral secret files referenced by <state>/secrets/overrides/*.yml when
+// tmpfs has been cleared (e.g. after reboot/logout), before podman-restart.service starts containers that mount them.
+func (a *App) restoreMissingSecrets(rt string) []string {
+	overrideDir := filepath.Join(a.D.State, "secrets", "overrides")
+	entries, err := os.ReadDir(overrideDir)
+	if err != nil || len(entries) == 0 {
+		return nil
+	}
+	reg := a.Reg.Read()
+	var failed []string
+	for _, ent := range entries {
+		if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".yml") {
+			continue
+		}
+		base := strings.TrimSuffix(ent.Name(), ".yml")
+		sep := strings.LastIndexByte(base, '-')
+		if sep <= 0 || len(base)-sep-1 != 12 {
+			continue
+		}
+		ws, hash12 := base[:sep], base[sep+1:]
+		b, err := os.ReadFile(filepath.Join(overrideDir, ent.Name()))
+		if err != nil {
+			continue
+		}
+		missing := false
+		for _, ln := range py.SplitLines(string(b)) {
+			t := strings.TrimSpace(ln)
+			if !strings.HasPrefix(t, "file:") {
+				continue
+			}
+			val := strings.TrimSpace(strings.TrimPrefix(t, "file:"))
+			var target string
+			if json.Unmarshal([]byte(val), &target) != nil {
+				target = strings.Trim(val, `"'`)
+			}
+			if target == "" {
+				continue
+			}
+			if _, err := os.Stat(target); err != nil {
+				missing = true
+				break
+			}
+		}
+		if !missing {
+			continue
+		}
+		root, _ := reg[ws]["path"].(string)
+		if root == "" {
+			failed = append(failed, ws)
+			continue
+		}
+		restored := false
+		for _, p := range workspace.DiscoverComposeDirs(root, "") {
+			sum := sha256.Sum256([]byte(p.Dir))
+			if hex.EncodeToString(sum[:])[:12] != hash12 {
+				continue
+			}
+			cf, ok := workspace.FindComposeFile(p.Dir)
+			if !ok {
+				break
+			}
+			cfg := a.composeConfig(rt, cf, a.wsEnv(root, ws, rt)).cfg
+			if cfg == nil {
+				break
+			}
+			if _, err := a.Age.WriteOverride(rt, ws, p.Dir, cfg, overrideDir); err == nil {
+				restored = true
+			}
+			break
+		}
+		if !restored {
+			failed = append(failed, ws)
+		}
+	}
+	return failed
 }
 
 // startBeforeLogin is what heal does while beforeFirstLogin waits: only om.boot=boot services start.
