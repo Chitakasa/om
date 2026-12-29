@@ -1256,6 +1256,7 @@ $ om uninstall --yes
 rc=0
 --- files
 ~/.config/om/om.env
+~/.local/state/om/core.lock
 ~/.local/state/om/dashboard-mounts.yml
 ~/.local/state/om/data/edge_token
 ~/.local/state/om/data/heal-state.json

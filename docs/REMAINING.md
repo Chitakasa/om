@@ -568,7 +568,7 @@ A threat model document (who, what they want, what stops them) is written before
 | Upgrade with rollback (`om upgrade`, generations) | built | an upgrade that fails half-way leaves the old version running |
 | Backups and a restore drill | built | restore twice; off-machine copy: open |
 | Alerts (desktop, webhook) | partly: never run live (section 4, item 0) | each channel fires on a real failure |
-| Self-healing after reboot and crash (`om boot`, `om core heal`) | built on systemd | reboot with workspaces running; a killed core container |
+| Self-healing after reboot and crash (`om boot`, `om core heal`) | partly: fixed 2026-12-28 (`core.lock`, `<hash>_om_*` cleanup, vanishing IP retry, `podman-restart` secret restore + retry cap); live checks open | reboot with workspaces running (including tmpfs `om-secrets` under `--at login`); repeated `om core restart` alongside `om core watch` with no spurious restarts or leftover `<hash>_om_*` containers; VPN/LAN IP disappearing mid-recreate |
 | Moving a workspace to another machine | open | export, import, same data, same state |
 | Several users on one machine | unverified (section 8) | two accounts, two cores, no interference |
 | Watching what is happening (status, logs, dashboard) | built | the dashboard shows what the CLI shows |
