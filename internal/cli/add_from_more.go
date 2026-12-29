@@ -84,13 +84,21 @@ func labelAnswers(svc map[string]any) (scaffold.AddArgs, addAnswers) {
 		update: get("om.update"), authOff: get("om.auth") == "off", logOff: get("om.log") == "off"}
 }
 
+// isSecretFileEnv reports whether k/val is a file-pointer env var rather than a plaintext secret value.
+func isSecretFileEnv(k, val string) bool {
+	if strings.HasSuffix(k, "_FILE") {
+		return true
+	}
+	return strings.HasSuffix(k, "_SECRETFILE") && strings.HasPrefix(val, "/run/secrets/")
+}
+
 // plainSecrets lists settings in the compose file that look like passwords or tokens written in plain text.
 func plainSecrets(cfg map[string]any, folder string) []string {
 	var out []string
 	for name, sv := range cfgServices(cfg) {
 		env, _ := sv["environment"].(map[string]any)
 		for k, v := range env {
-			if val, _ := v.(string); val != "" && secretishRE.MatchString(k) && !strings.HasSuffix(k, "_FILE") {
+			if val, _ := v.(string); val != "" && secretishRE.MatchString(k) && !isSecretFileEnv(k, val) {
 				out = append(out, fmt.Sprintf("%s sets %s in plain text in the compose file (and in git, if you commit it). To keep it encrypted: om secrets set %s/%s, then read /run/secrets/%s (many images take %s_FILE).",
 					name, k, folder, strings.ToLower(k), strings.ToLower(k), k))
 			}

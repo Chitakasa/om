@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -237,5 +239,65 @@ func TestBeforeFirstLoginRestoresMissingSecretsAndCapsRetries(t *testing.T) {
 	// Once marked done, subsequent heal runs do not re-trigger podman-restart.service.
 	if w, msg := a.beforeFirstLogin("podman"); w || msg != "" || starts != bootTries {
 		t.Fatalf("expected no further retries after cap: w=%v msg=%q starts=%d", w, msg, starts)
+	}
+}
+
+func TestBeforeFirstLoginReDecryptsMissingSecretBeforePodmanRestart(t *testing.T) {
+	a, _, _, state_ := bootStartApp(t)
+	if err := os.WriteFile(a.bootFile(), []byte(`{"at":"login"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	*state_ = "active"
+	reg := a.Reg.Read()
+	root := reg["ws"]["path"].(string)
+	projDir := filepath.Join(root, "services", "vpn")
+	secFile := filepath.Join(projDir, "secrets", "wg_key")
+	os.MkdirAll(filepath.Dir(secFile), 0o755)
+	os.WriteFile(filepath.Join(projDir, "compose.yml"), []byte("services:\n  vpn:\n    image: x\nsecrets:\n  wg_key:\n    file: ./secrets/wg_key\n"), 0o644)
+	os.WriteFile(secFile+".age", []byte("ciphertext"), 0o644)
+	os.MkdirAll(filepath.Dir(a.Age.KeyFile()), 0o700)
+	os.WriteFile(a.Age.KeyFile(), []byte("AGE-SECRET-KEY-TEST\n"), 0o600)
+
+	sum := sha256.Sum256([]byte(projDir))
+	hash12 := hex.EncodeToString(sum[:])[:12]
+	ovDir := filepath.Join(a.D.State, "secrets", "overrides")
+	os.MkdirAll(ovDir, 0o755)
+	runtimeDir, err := a.Age.RuntimeDir("ws", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(runtimeDir, "wg_key")
+	os.Remove(target) // simulate cleared tmpfs after reboot/logout
+	if err := os.WriteFile(filepath.Join(ovDir, "ws-"+hash12+".yml"), []byte("secrets:\n  \"wg_key\":\n    file: \""+filepath.ToSlash(target)+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	a.RunIn = func(c []string, dir string, env []string) state.Result {
+		return state.Result{Stdout: `{"services":{"vpn":{"image":"x"}},"secrets":{"wg_key":{"file":"` + filepath.ToSlash(secFile) + `"}}}`}
+	}
+	a.Age.Exec = func(cmd []string, stdin []byte) (int, []byte, string) {
+		return 0, []byte("decrypted-wg-key"), ""
+	}
+	secretPresentAtRestart := false
+	starts := 0
+	a.Sched.Run = func(c []string) state.Result {
+		if strings.Join(c, " ") == "systemctl --user start podman-restart.service" {
+			starts++
+			b, err := os.ReadFile(target)
+			secretPresentAtRestart = err == nil && string(b) == "decrypted-wg-key"
+			return state.Result{}
+		}
+		return state.Result{Stdout: "State=" + *state_ + "\n"}
+	}
+
+	if waiting, msg := a.beforeFirstLogin("podman"); waiting || msg != "" {
+		t.Fatalf("unexpected result: waiting=%v msg=%q", waiting, msg)
+	}
+	if !secretPresentAtRestart || starts != 1 {
+		t.Fatalf("secretPresentAtRestart=%v starts=%d", secretPresentAtRestart, starts)
+	}
+	// Second run must not re-invoke podman-restart.service.
+	if waiting, msg := a.beforeFirstLogin("podman"); waiting || msg != "" || starts != 1 {
+		t.Fatalf("second run: waiting=%v msg=%q starts=%d", waiting, msg, starts)
 	}
 }

@@ -153,21 +153,85 @@ func (a *App) docCore(rt string) docResult {
 	return dr(docPass, strings.Join(state.CoreContainers, ", ")+" running", "")
 }
 
+func hasHealthStatus(status string) bool {
+	low := strings.ToLower(status)
+	return strings.Contains(low, "(healthy)") || strings.Contains(low, "(unhealthy)") || strings.Contains(low, "(starting)")
+}
+
+// sidecarHealthTarget returns the service name whose network namespace containerName shares if its compose file
+// declares `network_mode: service:<target>` (or `container:<target>`).
+func (a *App) sidecarHealthTargets(ws string, root string) map[string]string {
+	if st, err := os.Stat(root); root == "" || err != nil || !st.IsDir() {
+		return nil
+	}
+	out := map[string]string{}
+	for _, t := range workspace.DiscoverComposeDirs(root, "") {
+		cf, _ := workspace.FindComposeFile(t.Dir)
+		b, err := os.ReadFile(cf)
+		if err != nil {
+			continue
+		}
+		for svc, mode := range routes.ServiceNetworkModes(string(b)) {
+			if target, ok := strings.CutPrefix(mode, "service:"); ok && target != "" {
+				out[svc] = target
+				out[ws+"_"+svc] = target
+			} else if target, ok := strings.CutPrefix(mode, "container:"); ok && target != "" {
+				out[svc] = target
+				out[ws+"_"+svc] = target
+			}
+		}
+	}
+	return out
+}
+
 func (a *App) docHealthchecks(rt string) docResult {
 	wanted := a.Reg.Read()
 	r := a.Run([]string{rt, "ps", "--format", `{{.Names}}` + "\t" + `{{.Status}}` + "\t" + `{{index .Labels "com.docker.compose.project"}}`})
-	var bare []string
+	type row struct{ name, ws, status string }
+	var rows []row
+	healthy := map[string]bool{}
 	if r.Code == 0 {
 		for _, line := range py.SplitLines(r.Stdout) {
 			f := append(strings.Split(line, "\t"), "", "")
-			if _, ok := wanted[f[2]]; ok && !strings.Contains(f[1], "(") {
-				bare = append(bare, f[0])
+			if _, ok := wanted[f[2]]; !ok {
+				continue
+			}
+			rows = append(rows, row{name: f[0], ws: f[2], status: f[1]})
+			if hasHealthStatus(f[1]) {
+				healthy[f[2]+"/"+f[0]] = true
+				healthy[f[2]+"/"+strings.TrimPrefix(f[0], f[2]+"_")] = true
 			}
 		}
+	}
+	var bare, sidecars []string
+	targetsCache := map[string]map[string]string{}
+	for _, c := range rows {
+		if hasHealthStatus(c.status) {
+			continue
+		}
+		targets, cached := targetsCache[c.ws]
+		if !cached {
+			root, _ := wanted[c.ws]["path"].(string)
+			targets = a.sidecarHealthTargets(c.ws, root)
+			targetsCache[c.ws] = targets
+		}
+		target := targets[c.name]
+		if target == "" {
+			target = targets[strings.TrimPrefix(c.name, c.ws+"_")]
+		}
+		if target != "" && (healthy[c.ws+"/"+target] || healthy[c.ws+"/"+strings.TrimPrefix(target, c.ws+"_")]) {
+			sidecars = append(sidecars, c.name+" (shares "+target+" netns)")
+			continue
+		}
+		bare = append(bare, c.name)
 	}
 	if len(bare) > 0 {
 		sort.Strings(bare)
 		return dr(docWarn, "no healthcheck: "+strings.Join(bare, ", "), "add a healthcheck: to the service in its compose file")
+	}
+	if len(sidecars) > 0 {
+		sort.Strings(sidecars)
+		return dr(docPass, "every running workspace container has a healthcheck (sidecars sharing a healthy container's network: "+strings.Join(sidecars, ", ")+")", "")
 	}
 	return dr(docPass, "every running workspace container has a healthcheck", "")
 }

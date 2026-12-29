@@ -67,6 +67,9 @@ func TestAnImportedFileCannotAllowItselfExceptions(t *testing.T) {
 	if !strings.Contains(strings.Join(changes, "\n"), "removed om.policy.allow") {
 		t.Fatalf("the user must be told: %v", changes)
 	}
+	if !strings.Contains(strings.Join(changes, "\n"), "already-approved workspace service") {
+		t.Fatalf("when om.policy.seen is present, message should reconcile om check vs om start: %v", changes)
+	}
 }
 
 func TestTheImportProofAcceptsTheRemovedWaiver(t *testing.T) {

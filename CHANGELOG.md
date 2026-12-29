@@ -21,6 +21,11 @@ fixes; `om version` names the commit. An install from before these fixes is repl
 - Before `podman-restart.service` runs at login (`--at login`), `om core heal` re-decrypts missing ephemeral secret
   files referenced by `<state>/secrets/overrides/*.yml`, caps `podman-restart.service` retries at 3, and reports
   missing `om-secrets` mounts clearly.
+- Later fixes (2026-12-29): `om routes` reads `OM_PRIVATE_PORT_BASE` / `OM_PUBLIC_PORT_BASE` directly from settings;
+  `om check` no longer flags `*_SECRETFILE=/run/secrets/...` as plaintext secrets; `om exposure` reports direct
+  egress via external non-internal networks; `om doctor` checks explicit health statuses and notes sidecars sharing a
+  monitored container's network namespace; `om check` reconciles `om.policy.allow` / `om.policy.seen` wording with
+  `om start`.
 
 ### UDP services: `om.udp` (2026-12-15)
 - A service can publish UDP ports with `om.udp=<spec>`: one port, a list, a range or `container:host` pairs, from a block

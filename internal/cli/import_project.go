@@ -174,13 +174,17 @@ func (p *project) apply(cfg map[string]any, main, wsID, name string, defaults, c
 			continue
 		}
 		for _, svc := range d.Services() {
-			if !contains(d.LabelNames(svc), policy.AllowLabel) && !contains(d.LabelNames(svc), policy.SeenLabel) {
+			names := d.LabelNames(svc)
+			hasAllow, hasSeen := contains(names, policy.AllowLabel), contains(names, policy.SeenLabel)
+			if !hasAllow && !hasSeen {
 				continue
 			}
 			if rerr := d.RemoveLabels(svc, []string{policy.AllowLabel, policy.SeenLabel}); rerr != nil {
 				advice = append(advice, svc+": it allows itself exceptions to the deploy gate ("+policy.AllowLabel+") and om could not remove them: "+rerr.Error())
+			} else if hasSeen {
+				changes = append(changes, svc+": removed "+policy.AllowLabel+" (and "+policy.SeenLabel+") — imported files do not carry waivers; for an already-approved workspace service, om start writes and keeps them while "+policy.SeenLabel+" matches")
 			} else {
-				changes = append(changes, svc+": removed "+policy.AllowLabel+" — a file cannot allow itself exceptions; om asks you when it starts")
+				changes = append(changes, svc+": removed "+policy.AllowLabel+" — an imported file cannot allow itself exceptions; om asks you when it starts (and writes "+policy.AllowLabel+" + "+policy.SeenLabel+" once approved)")
 			}
 		}
 	}

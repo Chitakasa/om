@@ -424,3 +424,165 @@ func NoNetworkServices(content string) []string {
 	}
 	return out
 }
+
+// ServiceNetworkModes returns service -> network_mode value for services in a compose file that declare one.
+func ServiceNetworkModes(content string) map[string]string {
+	out := map[string]string{}
+	inServices, cur, svcIndent, keyIndent := false, "", -1, -1
+	for _, raw := range py.SplitLines(content) {
+		line := strings.TrimRight(raw, " \t\r")
+		trim := strings.TrimLeft(line, " \t")
+		if trim == "" || strings.HasPrefix(trim, "#") {
+			continue
+		}
+		indent := len(line) - len(trim)
+		if indent == 0 {
+			inServices, cur, svcIndent, keyIndent = strings.HasPrefix(trim, "services:"), "", -1, -1
+			continue
+		}
+		if !inServices {
+			continue
+		}
+		if svcIndent < 0 {
+			svcIndent = indent
+		}
+		if indent == svcIndent {
+			if i := strings.Index(trim, ":"); i > 0 {
+				cur, keyIndent = stripQuotes(trim[:i]), -1
+			}
+			continue
+		}
+		if keyIndent < 0 {
+			keyIndent = indent
+		}
+		if indent == keyIndent && cur != "" && strings.HasPrefix(trim, "network_mode:") {
+			v := strings.TrimSpace(strings.SplitN(trim[len("network_mode:"):], "#", 2)[0])
+			if v = stripQuotes(v); v != "" {
+				out[cur] = v
+			}
+		}
+	}
+	return out
+}
+
+// ExternalNetworks returns service -> resolved external network names for services in a compose file that attach to
+// a top-level network marked `external: true`.
+func ExternalNetworks(content string) map[string][]string {
+	extNames := map[string]string{} // compose network key -> resolved network name
+	extFlag := map[string]bool{}
+	svcNets := map[string][]string{}
+	section, curNet, netIndent, netKeyIndent := "", "", -1, -1
+	curSvc, svcIndent, svcKeyIndent, inSvcNets := "", -1, -1, false
+
+	for _, raw := range py.SplitLines(content) {
+		line := strings.TrimRight(raw, " \t\r")
+		trim := strings.TrimLeft(line, " \t")
+		if trim == "" || strings.HasPrefix(trim, "#") {
+			continue
+		}
+		noComment := strings.TrimSpace(strings.SplitN(trim, "#", 2)[0])
+		indent := len(line) - len(trim)
+		if indent == 0 {
+			switch {
+			case strings.HasPrefix(noComment, "networks:"):
+				section = "networks"
+			case strings.HasPrefix(noComment, "services:"):
+				section = "services"
+			default:
+				section = ""
+			}
+			curNet, netIndent, netKeyIndent = "", -1, -1
+			curSvc, svcIndent, svcKeyIndent, inSvcNets = "", -1, -1, false
+			continue
+		}
+		switch section {
+		case "networks":
+			if netIndent < 0 {
+				netIndent = indent
+			}
+			if indent == netIndent {
+				if i := strings.Index(noComment, ":"); i > 0 {
+					curNet, netKeyIndent = stripQuotes(noComment[:i]), -1
+					extNames[curNet] = curNet
+				}
+				continue
+			}
+			if curNet == "" {
+				continue
+			}
+			if netKeyIndent < 0 {
+				netKeyIndent = indent
+			}
+			if indent == netKeyIndent {
+				if k, v, ok := strings.Cut(noComment, ":"); ok {
+					k, v = stripQuotes(strings.TrimSpace(k)), stripQuotes(strings.TrimSpace(v))
+					switch k {
+					case "external":
+						if strings.EqualFold(v, "true") {
+							extFlag[curNet] = true
+						}
+					case "name":
+						if v != "" {
+							extNames[curNet] = v
+						}
+					}
+				}
+			}
+		case "services":
+			if svcIndent < 0 {
+				svcIndent = indent
+			}
+			if indent == svcIndent {
+				if i := strings.Index(noComment, ":"); i > 0 {
+					curSvc, svcKeyIndent, inSvcNets = stripQuotes(noComment[:i]), -1, false
+				}
+				continue
+			}
+			if curSvc == "" {
+				continue
+			}
+			if svcKeyIndent < 0 {
+				svcKeyIndent = indent
+			}
+			if indent == svcKeyIndent {
+				inSvcNets = strings.HasPrefix(noComment, "networks:")
+				continue
+			}
+			if inSvcNets && indent > svcKeyIndent {
+				switch {
+				case strings.HasPrefix(noComment, "- "):
+					n := stripQuotes(strings.TrimSpace(strings.TrimPrefix(noComment, "- ")))
+					if n != "" {
+						svcNets[curSvc] = append(svcNets[curSvc], n)
+					}
+				case strings.Contains(noComment, ":"):
+					if k, _, ok := strings.Cut(noComment, ":"); ok && indent <= svcKeyIndent+4 {
+						n := stripQuotes(strings.TrimSpace(k))
+						if n != "" && n != "ipv4_address" && n != "ipv6_address" && n != "aliases" && n != "mac_address" && n != "priority" {
+							svcNets[curSvc] = append(svcNets[curSvc], n)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	out := map[string][]string{}
+	for svc, list := range svcNets {
+		seen := map[string]bool{}
+		for _, key := range list {
+			if !extFlag[key] {
+				continue
+			}
+			resolved := extNames[key]
+			if resolved == "" {
+				resolved = key
+			}
+			if !seen[resolved] {
+				seen[resolved] = true
+				out[svc] = append(out[svc], resolved)
+			}
+		}
+	}
+	return out
+}

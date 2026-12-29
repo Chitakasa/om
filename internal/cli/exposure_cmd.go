@@ -93,23 +93,71 @@ func isLoopbackNet(n string) bool {
 	return false
 }
 
+// externalEgressNets returns external non-internal networks joined by svc in ws (ignoring the workspace's own
+// internal <ws>_net). If a compose service joins an external network with no engine answer, it is kept so om
+// never falsely reports "no way out".
+func (a *App) externalEgressNets(ws, svc string) []string {
+	reg := a.Reg.Read()
+	root, _ := reg[ws]["path"].(string)
+	if st, err := os.Stat(root); root == "" || err != nil || !st.IsDir() {
+		return nil
+	}
+	rt := a.Runtime()
+	seen := map[string]bool{}
+	var out []string
+	for _, t := range workspace.DiscoverComposeDirs(root, "") {
+		cf, _ := workspace.FindComposeFile(t.Dir)
+		b, err := os.ReadFile(cf)
+		if err != nil {
+			continue
+		}
+		for _, n := range routes.ExternalNetworks(string(b))[svc] {
+			if strings.HasPrefix(n, "${WORKSPACE_NET") || n == ws+"_net" || seen[n] {
+				continue
+			}
+			if internal, known := a.Eng.NetworkInternal(rt, n); known && internal {
+				continue
+			}
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func (a *App) egressSummary(ws, svc string) string {
 	rule, ok := a.Egress.LoadRules(ws)[svc]
+	ext := a.externalEgressNets(ws, svc)
+	extNote := ""
+	if len(ext) > 0 {
+		extNote = "direct (via external network " + strings.Join(ext, ", ") + ")"
+	}
 	switch {
 	case !ok:
+		if extNote != "" {
+			return extNote
+		}
 		return "none (no way out)"
 	case rule.Mode == "":
 		s := "s"
 		if len(rule.Hosts) == 1 {
 			s = ""
 		}
-		return fmt.Sprintf("%d host%s", len(rule.Hosts), s)
+		msg := fmt.Sprintf("%d host%s", len(rule.Hosts), s)
+		if extNote != "" {
+			return msg + " + " + extNote
+		}
+		return msg
 	case rule.Mode == egress.Internet:
 		return "ANY public host"
 	case rule.Mode == egress.Learn:
 		return "ANY public host (learning)"
 	case rule.Mode == egress.Audit:
 		return "ANY public host (audit)"
+	}
+	if extNote != "" {
+		return rule.Mode + " + " + extNote
 	}
 	return rule.Mode
 }

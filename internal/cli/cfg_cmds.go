@@ -475,16 +475,17 @@ func (a *App) routesData(wsID string) []map[string]any {
 		public := perr == nil
 		urls := map[string]any{"this_machine": a.BaseURL(wsID+"."+svc+".localhost") + "/"}
 		if slot, ok := slots[wsID+"/"+svc]; ok {
+			privBase, pubBase, _, _ := a.Settings().PortBases()
 			var v, g []any
 			for _, h := range vpn {
-				v = append(v, fmt.Sprintf("http://%s:%d/", h, state.PrivatePortBase+slot))
-				g = append(g, fmt.Sprintf("http://%s:%d/", h, state.PublicPortBase+slot))
+				v = append(v, fmt.Sprintf("http://%s:%d/", h, privBase+slot))
+				g = append(g, fmt.Sprintf("http://%s:%d/", h, pubBase+slot))
 			}
 			urls["vpn"] = orEmpty(v)
 			if public {
 				l := []any{}
 				for _, h := range lans {
-					l = append(l, fmt.Sprintf("http://%s:%d/", h, state.PublicPortBase+slot))
+					l = append(l, fmt.Sprintf("http://%s:%d/", h, pubBase+slot))
 				}
 				urls["lan"] = l
 				urls["vpn_guests"] = orEmpty(g)
